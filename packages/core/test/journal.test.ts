@@ -155,3 +155,14 @@ test('a reversal needs its own id', () => {
     code('DUPLICATE_ID'),
   );
 });
+
+test('entry dates must fall between 1900 and 2200', async () => {
+  const { draftEntry, JournalError } = await import('../src/journal.ts');
+  const { money } = await import('../src/money.ts');
+  const lines = [{ accountId: 'a', amount: money(1n, 'USD') }, { accountId: 'b', amount: money(-1n, 'USD') }];
+  for (const date of ['0000-01-01', '1899-12-31', '2201-01-01']) {
+    assert.throws(() => draftEntry({ id: 'x', date, baseCurrency: 'USD', lines }),
+      (e: unknown) => e instanceof JournalError && e.code === 'INVALID_DATE', date);
+  }
+  for (const date of ['1900-01-01', '2200-12-31']) assert.ok(draftEntry({ id: 'x', date, baseCurrency: 'USD', lines }));
+});

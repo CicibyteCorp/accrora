@@ -70,3 +70,11 @@ test('ledger amounts are sent and validated as strings, never numbers', async ()
   assert.equal(seen[0]?.init.method, 'PUT');
   assert.deepEqual(JSON.parse(String(seen[0]?.init.body)), { lockedThrough: '2026-01-31' });
 });
+
+test('the contract bounds amount digits and dates', async () => {
+  const { Amount, IsoDate } = await import('../src/contract.ts');
+  assert.ok(Amount.safeParse('999999999999999.99').success);
+  assert.equal(Amount.safeParse('9999999999999999.00').success, false);
+  assert.ok(IsoDate.safeParse('2026-11-28').success);
+  for (const d of ['0000-01-01', '1899-12-31', '2201-01-01']) assert.equal(IsoDate.safeParse(d).success, false, d);
+});

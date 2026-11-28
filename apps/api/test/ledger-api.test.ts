@@ -275,3 +275,82 @@ describe('journal workflow', () => {
     assert.equal(count.rows[0].n, 0);
   });
 });
+
+describe('review fixes (M2 verification)', () => {
+  test('the subtype of an account with history cannot be changed through the API', async () => {
+    const e = await createEntry(owner, { post: true, date: '2026-11-27', lines: [line(acc.retained_earnings!, '-5.00'), line(acc.cash_bank!, '5.00')] });
+    assert.equal(e.statusCode, 201, e.body);
+    const r = await owner.patch(`${base()}/accounts/${acc.retained_earnings}`, { subtype: 'current_earnings' });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json().error.code, 'account_subtype_locked');
+  });
+
+  test('four eyes: an admin who rewrote the lines cannot submit and approve', async (t) => {
+    t.after(async () => { await owner.patch(`${base()}/ledger/settings`, { requireApproval: false }); });
+    assert.equal((await owner.patch(`${base()}/ledger/settings`, { requireApproval: true })).statusCode, 200);
+    const draft = JournalEntry.parse((await createEntry(accountant, { lines: [line(acc.cash_bank!, '10.00'), line(acc.sales!, '-10.00')] })).json());
+    const edited = await admin.patch(`${base()}/journal-entries/${draft.id}`, { lines: [line(acc.cash_bank!, '99999.00'), line(acc.sales!, '-99999.00')] });
+    assert.equal(edited.statusCode, 200, edited.body);
+    assert.equal((await admin.post(`${base()}/journal-entries/${draft.id}/submit`)).statusCode, 200);
+    const self = await admin.post(`${base()}/journal-entries/${draft.id}/approve`);
+    assert.equal(self.statusCode, 403);
+    assert.equal(self.json().error.code, 'approver_must_differ');
+    assert.equal((await owner.post(`${base()}/journal-entries/${draft.id}/approve`)).statusCode, 200);
+    await owner.patch(`${base()}/ledger/settings`, { requireApproval: false });
+  });
+
+  test('amounts that do not fit 64-bit minor units are a 400, not a 500', async () => {
+    for (const amount of ['999999999999999999.00', '92233720368547758.08', '1000000000000000']) {
+      const r = await createEntry(owner, { lines: [line(acc.cash_bank!, amount), line(acc.sales!, `-${amount}`)] });
+      assert.equal(r.statusCode, 400, `${amount}: ${r.body}`);
+    }
+  });
+
+  test('account and entry totals beyond int64 are exact strings', async () => {
+    const big = '999999999999999.99'; // 15 hane tam kısım: tek satır sınırın altında
+    const n = 100; // 100 satır toplamı int64'ü aşar
+    const lines = [...Array(n)].flatMap(() => [line(acc.prepayment!, big), line(acc.sales!, `-${big}`)]);
+    const r = await createEntry(owner, { post: true, date: '2026-11-27', lines });
+    assert.equal(r.statusCode, 201, r.body.slice(0, 300));
+    const ledger = AccountLedger.parse((await owner.get(`${base()}/accounts/${acc.prepayment}/ledger`)).json());
+    assert.equal(ledger.balance, '99999999999999999.00');
+    const list = (await owner.get(`${base()}/journal-entries`)).json() as { id: string; total: string }[];
+    assert.equal(list.find((e) => e.id === r.json().id)?.total, '99999999999999999.00');
+  });
+
+  test('dates outside a sensible range are a 400, not a 500', async () => {
+    for (const date of ['0000-01-01', '1899-12-31', '2201-01-01']) {
+      const r = await createEntry(owner, { date, lines: [line(acc.cash_bank!, '1.00'), line(acc.sales!, '-1.00')] });
+      assert.equal(r.statusCode, 400, `${date}: ${r.body}`);
+    }
+    assert.equal((await owner.put(`${base()}/ledger/lock-date`, { lockedThrough: '0000-01-01' })).statusCode, 400);
+    const posted = JournalEntry.parse((await createEntry(owner, { post: true, date: '2026-11-27', lines: [line(acc.cash_bank!, '2.00'), line(acc.sales!, '-2.00')] })).json());
+    assert.equal((await owner.post(`${base()}/journal-entries/${posted.id}/reverse`, { date: '0000-01-01' })).statusCode, 400);
+  });
+
+  test('replaying a reversal with the same key returns the first result; another entry with that key is a conflict', async () => {
+    const mk = async () => JournalEntry.parse((await createEntry(owner, { post: true, date: '2026-11-27', lines: [line(acc.cash_bank!, '3.00'), line(acc.sales!, '-3.00')] })).json());
+    const a = await mk();
+    const b = await mk();
+    const body = { date: '2026-11-28', idempotencyKey: 'reverse-a' };
+    const first = await owner.post(`${base()}/journal-entries/${a.id}/reverse`, body);
+    assert.equal(first.statusCode, 201, first.body);
+    const again = await owner.post(`${base()}/journal-entries/${a.id}/reverse`, body);
+    assert.equal(again.statusCode, 200, again.body);
+    assert.deepEqual(again.json(), first.json());
+    const other = await owner.post(`${base()}/journal-entries/${b.id}/reverse`, body);
+    assert.equal(other.statusCode, 409);
+    assert.equal(other.json().error.code, 'idempotency_conflict');
+  });
+
+  test('a posted entry on an archived account can still be reversed through the API', async () => {
+    const acct = Account.parse((await owner.post(`${base()}/accounts`, { code: '6890', name: 'Old cost', type: 'expense', subtype: 'other_expense' })).json());
+    const e = JournalEntry.parse((await createEntry(owner, { post: true, date: '2026-11-27', lines: [line(acct.id, '4.00'), line(acc.cash_bank!, '-4.00')] })).json());
+    await owner.post(`${base()}/accounts/${acct.id}/archive`);
+    const blocked = await createEntry(owner, { post: true, date: '2026-11-27', lines: [line(acct.id, '1.00'), line(acc.cash_bank!, '-1.00')] });
+    assert.equal(blocked.statusCode, 409);
+    const rev = await owner.post(`${base()}/journal-entries/${e.id}/reverse`, { date: '2026-11-28' });
+    assert.equal(rev.statusCode, 201, rev.body);
+  });
+});
+

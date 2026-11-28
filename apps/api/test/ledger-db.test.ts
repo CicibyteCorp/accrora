@@ -430,6 +430,111 @@ describe('posting workflow', () => {
   });
 });
 
+describe('review fixes (M2 verification)', () => {
+  test('A12 the subtype of an account with history cannot change, even to current earnings', async () => {
+    const retained = await createAccount(A, '3150', 'equity', 'retained_earnings');
+    await postEntry(A, [[retained, -500], [acc.cash!, 500]], { date: '2026-11-26', description: 'retained' });
+    await assert.rejects(asApp(db.app, A, (c) =>
+      c.query(`update account set subtype = 'current_earnings' where id = $1`, [retained])), fails('account_subtype_locked'));
+    await assert.rejects(db.owner.query(`update account set subtype = 'owner_equity' where id = $1`, [retained]), fails('account_subtype_locked'));
+    // Geçmişi olmayan hesapta alt tür değişebilir.
+    const fresh = await createAccount(A, '3160', 'equity', 'retained_earnings');
+    const r = await asApp(db.app, A, (c) => c.query(`update account set subtype = 'owner_equity' where id = $1`, [fresh]));
+    assert.equal(r.rowCount, 1);
+  });
+
+  async function approvalDraft(author: Context): Promise<string> {
+    await asApp(db.app, A, (c) => c.query(`update ledger_settings set require_approval = true where tenant_id = $1`, [orgA]));
+    return asApp(db.app, author, async (c) => {
+      const id = await insertEntry(c, orgA, { date: '2026-11-26', description: 'four eyes' });
+      await insertLines(c, orgA, id, [[acc.cash!, 10], [acc.revenue!, -10]]);
+      return id;
+    });
+  }
+  const daveCtx = () => ({ userId: dave, tenantId: orgA });
+  const approve = (ctx: Context, id: string) => asApp(db.app, ctx, (c) => c.query(`update journal_entry set status = 'approved' where id = $1`, [id]));
+  const submit = (ctx: Context, id: string) => asApp(db.app, ctx, (c) => c.query(`update journal_entry set status = 'pending_approval' where id = $1`, [id]));
+  const approvalOff = () => asApp(db.app, A, (c) => c.query(`update ledger_settings set require_approval = false where tenant_id = $1`, [orgA]));
+
+  test('four eyes: whoever changed the lines cannot approve', async (t) => {
+    t.after(approvalOff);
+    const id = await approvalDraft({ userId: carol, tenantId: orgA });
+    await asApp(db.app, daveCtx(), (c) => c.query(`update journal_line set amount_minor = amount_minor * 9999 where entry_id = $1`, [id]));
+    await submit(daveCtx(), id);
+    await assert.rejects(approve(daveCtx(), id), fails('approver_must_differ'));
+    await approve(A, id); // ne yazan ne düzenleyen
+    await approvalOff();
+  });
+
+  test('four eyes: whoever edited the header or submitted cannot approve', async (t) => {
+    t.after(approvalOff);
+    const edited = await approvalDraft({ userId: carol, tenantId: orgA });
+    await asApp(db.app, daveCtx(), (c) => c.query(`update journal_entry set description = 'changed by dave' where id = $1`, [edited]));
+    await submit({ userId: carol, tenantId: orgA }, edited);
+    await assert.rejects(approve(daveCtx(), edited), fails('approver_must_differ'));
+    const submitted = await approvalDraft({ userId: carol, tenantId: orgA });
+    await submit(daveCtx(), submitted);
+    await assert.rejects(approve(daveCtx(), submitted), fails('approver_must_differ'));
+    const added = await approvalDraft({ userId: carol, tenantId: orgA });
+    await asApp(db.app, daveCtx(), (c) => insertLines(c, orgA, added, [[acc.bank!, 1]]).then(() =>
+      c.query(`delete from journal_line where entry_id = $1 and account_id = $2`, [added, acc.bank])));
+    await submit({ userId: carol, tenantId: orgA }, added);
+    await assert.rejects(approve(daveCtx(), added), fails('approver_must_differ'));
+    await approvalOff();
+  });
+
+  test('A1 an amount beyond the int64 range is rejected', async () => {
+    await assert.rejects(asApp(db.app, A, async (c) => {
+      const id = await insertEntry(c, orgA);
+      await insertLines(c, orgA, id, [[acc.cash!, '9223372036854775808']]);
+    }), code('22003'));
+  });
+
+  test('A1 entry and account totals beyond int64 are computed exactly', async () => {
+    const max = 9223372036854775807n;
+    await postEntry(A, [[acc.bank!, max], [acc.bank!, max], [acc.revenue!, -max], [acc.revenue!, -max]], { date: '2026-11-26', description: 'huge' });
+    const r = await db.owner.query(`select sum(amount_minor)::text as s from journal_line where account_id = $1 and amount_minor = $2`, [acc.bank, max.toString()]);
+    assert.equal(r.rows[0].s, (2n * max).toString());
+  });
+
+  test('entry dates outside 1900–2200 are rejected', async () => {
+    for (const date of ['1899-12-31', '2201-01-01']) {
+      await assert.rejects(asApp(db.app, A, (c) => insertEntry(c, orgA, { date })), code('23514'), date);
+    }
+  });
+
+  test('a reversal may use an archived account, a new standard entry may not', async () => {
+    const old = await createAccount(A, '6800', 'expense', 'other_expense');
+    const original = await postEntry(A, [[old, 300], [acc.cash!, -300]], { date: '2026-11-26' });
+    await asApp(db.app, A, (c) => c.query(`update account set status = 'archived' where id = $1`, [old]));
+    await assert.rejects(postEntry(A, [[old, 1], [acc.cash!, -1]], { date: '2026-11-26' }), fails('account_archived'));
+    const rev = await postEntry(A, [[old, -300], [acc.cash!, 300]], { type: 'reversal', reversalOf: original, date: '2026-11-27' });
+    assert.ok(rev);
+  });
+
+  test('a reversal draft on an archived account that no longer mirrors the original cannot be posted', async () => {
+    const old = await createAccount(A, '6810', 'expense', 'other_expense');
+    const original = await postEntry(A, [[old, 400], [acc.cash!, -400]], { date: '2026-11-26' });
+    await asApp(db.app, A, (c) => c.query(`update account set status = 'archived' where id = $1`, [old]));
+    const draft = await asApp(db.app, A, async (c) => {
+      const id = await insertEntry(c, orgA, { type: 'reversal', reversalOf: original, date: '2026-11-27' });
+      await insertLines(c, orgA, id, [[old, -400], [acc.cash!, 400]]);
+      return id;
+    });
+    // Taslak düzenlenip ayna olmaktan çıkar: arşivli hesaba fazladan tutar.
+    await asApp(db.app, A, (c) => c.query(
+      `update journal_line set amount_minor = -900 where entry_id = $1 and account_id = $2`, [draft, old]));
+    await asApp(db.app, A, (c) => c.query(
+      `update journal_line set amount_minor = 900 where entry_id = $1 and account_id = $2`, [draft, acc.cash]));
+    await assert.rejects(asApp(db.app, A, (c) => post(c, draft)), fails('reversal_mismatch'));
+    // Arşivli hesaba normal (ters olmayan) taslak satırı hiç eklenemez.
+    await assert.rejects(asApp(db.app, A, async (c) => {
+      const id = await insertEntry(c, orgA);
+      await insertLines(c, orgA, id, [[old, 1]]);
+    }), fails('account_archived'));
+  });
+});
+
 describe('ledger tenant isolation', () => {
   test('every ledger table is invisible to another tenant and without context', async () => {
     for (const table of ['account', 'journal_entry', 'journal_line', 'ledger_settings']) {

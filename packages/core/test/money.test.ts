@@ -112,3 +112,15 @@ test('exposes the supported currencies with their decimal places', async () => {
   assert.equal(isSupportedCurrency('XXX'), false);
   assert.throws(() => currencyExponent('XXX'), (e: unknown) => e instanceof MoneyError && e.code === 'UNKNOWN_CURRENCY');
 });
+
+test('parsing refuses amounts outside the signed 64-bit range of minor units', () => {
+  assert.equal(parseMoney('9223372036854775807', 'JPY').minor, 9223372036854775807n);
+  assert.equal(parseMoney('-9223372036854775808', 'JPY').minor, -9223372036854775808n);
+  assert.throws(() => parseMoney('9223372036854775808', 'JPY'), code('OUT_OF_RANGE'));
+  assert.throws(() => parseMoney('999999999999999999.00', 'USD'), code('OUT_OF_RANGE'));
+});
+
+test('totals computed from parsed amounts may exceed 64 bits without loss', () => {
+  const max = parseMoney('92233720368547758.07', 'USD');
+  assert.equal(toDecimalString(add(max, max)), '184467440737095516.14');
+});
