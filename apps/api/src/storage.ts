@@ -46,3 +46,20 @@ export class AttachmentStore {
 }
 
 export const sha256 = (data: Buffer) => createHash('sha256').update(data).digest('hex');
+
+/**
+ * Karantina: zararlı bulunan yüklemeler incelenmek üzere ayrı özel dizinde (700/600) saklanır, hiçbir uç
+ * noktadan sunulmaz ve ek kaydı oluşmaz. Ad sunucuda üretilir: "<tenant_id>/<uuid>".
+ */
+export class QuarantineStore {
+  readonly #store: AttachmentStore;
+  constructor(root: string) {
+    this.#store = new AttachmentStore(root);
+  }
+  get root(): string {
+    return this.#store.root;
+  }
+  async put(tenantId: string, data: Buffer): Promise<{ key: string; sha256: string }> {
+    return this.#store.put(tenantId, data);
+  }
+}

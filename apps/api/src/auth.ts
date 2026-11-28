@@ -17,6 +17,12 @@ export const CLIENT_IP_HEADER = 'x-accrora-client-ip';
 /** E-posta dili: doğrulanmış yönlendirme yolunun dil öneki (dışarıdan gelen değer silinir). */
 export const MAIL_LOCALE_HEADER = 'x-accrora-mail-locale';
 
+/** Sunucunun koyduğu iç başlık: hesap kovası dolu isteklerde e-posta gönderilmez (istemciden gelen değer silinir). */
+export const MAIL_SUPPRESS_HEADER = 'x-accrora-mail-suppress';
+
+/** https kökte kimlik çerezlerinin adı `__Host-accrora.<çerez>` olur (K73). */
+export const HOST_COOKIE_PREFIX = '__Host-accrora';
+
 /** Parola sıfırlama belirtecinin ömrü (saniye). */
 export const RESET_TOKEN_TTL_SECONDS = 30 * 60;
 
@@ -95,6 +101,7 @@ export function createAuth(options: AuthOptions) {
       // Bağlantı doğrudan web sıfırlama sayfasına gider; belirteç parçada (#) durur, sunucu günlüğüne
       // ve Referer'a düşmez. E-posta arka planda gönderilir: yanıt süresi hesabın varlığını göstermez.
       async sendResetPassword({ user, token }, request) {
+        if (request?.headers.get(MAIL_SUPPRESS_HEADER) === '1') return;
         const locale = mailLocale(request);
         const url = `${publicWebUrl}/${locale}/reset-password#token=${encodeURIComponent(token)}`;
         mail.enqueue('password_reset', resetMail(locale, { to: user.email, name: user.name, url }));
@@ -112,6 +119,7 @@ export function createAuth(options: AuthOptions) {
       // Arka planda: gönderim hatası kaydı yarım bırakmaz (kullanıcı oluşur, yeniden gönderme yolu açıktır)
       // ve yanıt süresi SMTP'ye bağlı olmaz.
       async sendVerificationEmail({ user, url }, request) {
+        if (request?.headers.get(MAIL_SUPPRESS_HEADER) === '1') return;
         const locale = mailLocale(request);
         mail.enqueue('verification', verificationMail(locale, { to: user.email, name: user.name, url }));
       },
@@ -137,10 +145,14 @@ export function createAuth(options: AuthOptions) {
         '/two-factor/*': { window: 60, max: 5 },
       },
     },
+    // https kökte (üretim) tüm kimlik çerezleri `__Host-` önekli: Secure, Path=/, Domain yok (K73). Better Auth
+    // yalnız `__Secure-` ekleyebildiği için kendi öneki kapatılır ve ad önekle verilir; Secure özniteliği açıkça
+    // konur. Alan adı (crossSubDomainCookies) hiç kullanılmaz. http'de (geliştirme/hazırlık) adlar değişmez.
     advanced: {
-      useSecureCookies: secure,
+      useSecureCookies: false,
+      ...(secure ? { cookiePrefix: HOST_COOKIE_PREFIX } : {}),
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
-      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure },
+      defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure, path: '/' },
     },
     plugins: [twoFactor({ issuer: 'Accrora' })],
     databaseHooks: {

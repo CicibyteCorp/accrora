@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { SpamNote } from './spam-note.tsx';
 
 /** Parola sıfırlama isteği: hesap var olsun ya da olmasın aynı ileti gösterilir. */
 export function ForgotPasswordForm({ locale }: { locale: Locale }) {
@@ -21,7 +22,14 @@ export function ForgotPasswordForm({ locale }: { locale: Locale }) {
     else setError(t(locale, result.status === 429 ? 'auth.error.rateLimited' : 'error.generic'));
   }
 
-  if (sentTo) return <p role="status">{t(locale, 'auth.forgot.sent', { email: sentTo })}</p>;
+  if (sentTo) {
+    return (
+      <div className="stack">
+        <p role="status">{t(locale, 'auth.forgot.sent', { email: sentTo })}</p>
+        <SpamNote locale={locale} />
+      </div>
+    );
+  }
   return (
     <form className="stack card" onSubmit={onSubmit}>
       <label>

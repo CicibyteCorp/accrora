@@ -39,6 +39,7 @@ import {
   CreatedInvitation,
   Invitation,
   Me,
+  SessionList,
   Member,
   Organization,
   type CreateInvitationBody,
@@ -102,6 +103,9 @@ export function createClient(options: ClientOptions) {
   return {
     health: () => call(HealthResponse, 'GET', '/v1/health'),
     me: () => call(Me, 'GET', '/v1/me'),
+    listSessions: () => call(SessionList, 'GET', '/v1/me/sessions'),
+    revokeSession: (sessionId: string) => call(z.object({ ok: z.literal(true), current: z.boolean() }), 'DELETE', `/v1/me/sessions/${encodeURIComponent(sessionId)}`),
+    revokeOtherSessions: () => call(z.object({ ok: z.literal(true), revoked: z.number() }), 'POST', '/v1/me/sessions/revoke-others', {}),
     listOrganizations: () => call(z.array(Organization), 'GET', '/v1/organizations'),
     createOrganization: (body: CreateOrganizationBody) => call(Organization, 'POST', '/v1/organizations', body),
     getOrganization: (id: string) => call(Organization, 'GET', org(id)),

@@ -58,12 +58,16 @@ describe('per-address limits on mail-triggering routes (K50 residual risk)', () 
     assert.equal(rows.rows[0].n, 3, 'throttled sign-ups create no user');
   });
 
-  test('verification resends are limited per address and per account', async () => {
+  test('verification resends are limited per address (429) and per account (same answer, no mail)', async () => {
     const ip = '198.51.100.52';
     const a = await from(ip, '/auth/send-verification-email', { email: 'real@x.test' });
     const b = await from(ip, '/auth/send-verification-email', { email: 'real@x.test' });
+    const before = await sentCount('verification');
+    // Hesap kovası dolu: yanıt aynı kalır (hesabın varlığı veya sınır anlaşılmaz, K51), e-posta gönderilmez.
     const c = await from('198.51.100.53', '/auth/send-verification-email', { email: 'real@x.test' });
-    assert.deepEqual([a.statusCode, b.statusCode, c.statusCode], [200, 200, 429], 'third resend for one account is refused even from a new address');
+    assert.deepEqual([a.statusCode, b.statusCode, c.statusCode], [200, 200, 200]);
+    assert.equal(c.body, a.body);
+    assert.equal(await sentCount('verification'), before, 'the third resend for one account sends nothing, even from a new address');
     const d = await from(ip, '/auth/send-verification-email', { email: 'flood0@x.test' });
     assert.equal(d.statusCode, 429, 'the address is out of resends');
   });
@@ -76,13 +80,23 @@ describe('per-address limits on mail-triggering routes (K50 residual risk)', () 
     assert.deepEqual(codes, [200, 200, 429, 429]);
   });
 
-  test('reset requests for one account are limited across addresses', async () => {
-    const codes: number[] = [];
-    for (let i = 0; i < 3; i++) codes.push((await from(`198.51.100.${60 + i}`, '/auth/request-password-reset', { email: 'target@x.test' })).statusCode);
-    assert.deepEqual(codes, [200, 200, 429]);
+  test('reset requests for one account are limited across addresses without changing the answer', async () => {
+    await signUp(t, 'target@x.test');
+    const resets = async () => (await t.mailIdle(), t.mailer.sent.filter((m) => m.to === 'target@x.test' && /reset-password/.test(m.text)).length);
+    const bodies: string[] = [];
+    for (let i = 0; i < 3; i++) {
+      const r = await from(`198.51.100.${60 + i}`, '/auth/request-password-reset', { email: 'target@x.test' });
+      assert.equal(r.statusCode, 200);
+      bodies.push(r.body);
+    }
+    assert.equal(new Set(bodies).size, 1, 'the response never changes');
+    assert.equal(await resets(), 2, 'only two reset mails for one account per hour');
     // Hesap adı büyük/küçük harf ve boşlukla değiştirilerek atlatılamaz.
-    const r = await from('198.51.100.64', '/auth/request-password-reset', { email: 'TARGET@x.test' });
-    assert.equal(r.statusCode, 429);
+    const r = await from('198.51.100.64', '/auth/request-password-reset', { email: ' TARGET@x.test' });
+    assert.ok([200, 400].includes(r.statusCode));
+    const upper = await from('198.51.100.65', '/auth/request-password-reset', { email: 'TARGET@x.test' });
+    assert.equal(upper.statusCode, 200);
+    assert.equal(await resets(), 2);
   });
 });
 

@@ -76,3 +76,12 @@ td:has(> .num), th:last-child { text-align: right; }
 .inline { display: inline-flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 tfoot th { border-top: 2px solid var(--border); }
 .warning { border-color: var(--danger); }
+
+/* Hesap güvenliği ve e-posta notları */
+.muted { color: var(--muted); }
+.spam-note { font-size: 0.9em; }
+.qr { width: 192px; height: 192px; background: #fff; padding: 8px; border-radius: 8px; }
+.codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 4px 16px; padding-left: 1.2em; }
+.sessions { list-style: none; padding: 0; }
+.session { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--border, #ddd); }
+.badge { font-size: 0.8em; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }

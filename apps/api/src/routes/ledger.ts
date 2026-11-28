@@ -36,7 +36,7 @@ import { account, invoice, journalEntry, journalLine, ledgerDocument, ledgerSett
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
 
-type InTenant = <T>(
+export type InTenant = <T>(
   request: FastifyRequest,
   permission: Permission,
   fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role }) => Promise<T>,

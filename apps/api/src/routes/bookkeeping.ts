@@ -21,6 +21,9 @@ import { contentDisposition, detectFileType, MAX_ATTACHMENT_BYTES, safeDisplayNa
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
 import { sha256, type AttachmentStore } from '../storage.ts';
+import type { QuarantineStore } from '../storage.ts';
+import type { MalwareScanner } from '../malware.ts';
+import { uploadGuard } from './uploads.ts';
 import type { registerLedger } from './ledger.ts';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Auth } from '../auth.ts';
@@ -39,6 +42,8 @@ export interface BookkeepingOptions {
   user: (request: FastifyRequest) => { id: string };
   ledger: Awaited<ReturnType<typeof registerLedger>>;
   store: AttachmentStore;
+  quarantine: QuarantineStore;
+  scanner: MalwareScanner;
   auth: Auth;
 }
 
@@ -67,6 +72,7 @@ function positiveMinor(text: string, currency: string): bigint {
 
 export async function registerBookkeeping(app: FastifyInstance, options: BookkeepingOptions): Promise<void> {
   const { db, inTenant, meta, ledger, store } = options;
+  const guardUpload = uploadGuard({ scanner: options.scanner, quarantine: options.quarantine, inTenant, meta });
   const base = '/v1/organizations/:id';
 
   // Ham dosya gövdesi yalnız bu içerik türüyle ve yalnız ek uç noktasında; sınır bu ayrıştırıcıda.
@@ -371,6 +377,8 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
   };
 
   app.post(`${base}/documents/:documentId/attachments`, { onRequest: beforeBody }, async (request, reply) => {
+    // Depoya yazmadan önce zararlı yazılım taraması (K74).
+    await guardUpload(request, 'document', idParam(request, 'documentId'));
     const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
       const documentId = idParam(request, 'documentId');
       await loadDocument(tx, ctx.tenantId, documentId);

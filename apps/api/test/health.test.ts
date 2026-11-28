@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { HealthResponse } from '@accrora/api-client/contract';
 import { buildApp } from '../src/app.ts';
 import { MemoryMailer } from '../src/mail.ts';
+import { UnconfiguredScanner } from '../src/malware.ts';
 
 // Veritabanı gerekmez: havuz ilk sorguya kadar bağlanmaz.
 const options = {
@@ -11,6 +12,8 @@ const options = {
   publicWebUrl: 'http://web.accrora.test',
   authSecret: 'test-secret-that-is-long-enough-0123456789',
   attachmentsDir: '/tmp/accrora-health-unused',
+  quarantineDir: '/tmp/accrora-health-quarantine-unused',
+  scanner: new UnconfiguredScanner(),
 };
 
 test('health endpoint answers with the contract shape', async () => {

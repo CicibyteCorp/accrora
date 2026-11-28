@@ -51,10 +51,23 @@ export const UpdateOrganizationBody = z
 export type UpdateOrganizationBody = z.infer<typeof UpdateOrganizationBody>;
 
 export const Me = z.object({
-  user: z.object({ id: z.string(), email: z.email(), name: z.string(), emailVerified: z.boolean() }),
+  user: z.object({ id: z.string(), email: z.email(), name: z.string(), emailVerified: z.boolean(), twoFactorEnabled: z.boolean() }),
   organizations: z.array(Organization),
 });
 export type Me = z.infer<typeof Me>;
+
+/** Oturum listesi (K75): belirteç içermez. */
+export const SessionInfo = z.strictObject({
+  id: z.string(),
+  createdAt: z.iso.datetime(),
+  lastActiveAt: z.iso.datetime(),
+  expiresAt: z.iso.datetime(),
+  ipAddress: z.string().nullable(),
+  userAgent: z.string().nullable(),
+  current: z.boolean(),
+});
+export type SessionInfo = z.infer<typeof SessionInfo>;
+export const SessionList = z.object({ sessions: z.array(SessionInfo) });
 
 export const Member = z.object({
   userId: z.string(),

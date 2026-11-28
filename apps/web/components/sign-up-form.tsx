@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
 import { ResendVerification } from './resend-verification.tsx';
+import { SpamNote } from './spam-note.tsx';
 
 export function SignUpForm({ locale }: { locale: Locale }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -31,6 +32,7 @@ export function SignUpForm({ locale }: { locale: Locale }) {
     return (
       <div className="stack">
         <p role="status">{t(locale, 'auth.checkEmail', { email: sentTo })}</p>
+        <SpamNote locale={locale} />
         <ResendVerification locale={locale} email={sentTo} />
       </div>
     );

@@ -27,7 +27,14 @@ fi
 secrets="$HOME/accrora/secrets"
 # Fiş deposu: web kökü dışında, yalnız sahibin okuyabildiği dizin (700); dosyalar 600.
 attachments="$HOME/accrora/data/attachments-staging"
-mkdir -p -- "$attachments" && chmod 700 "$HOME/accrora/data" "$attachments"
+quarantine="$HOME/accrora/data/quarantine-staging"
+mkdir -p -- "$attachments" "$quarantine" && chmod 700 "$HOME/accrora/data" "$attachments" "$quarantine"
+# Zararlı yazılım taraması (K74): accrora-clamav çalışıyorsa hazırlık ağına da bağlanır; yoksa yüklemeler reddedilir (503).
+scan_env=()
+if docker container inspect accrora-clamav >/dev/null 2>&1; then
+  docker network connect accrora-net accrora-clamav 2>/dev/null || true
+  scan_env=(-e CLAMD_HOST=accrora-clamav -e CLAMD_PORT=3310)
+fi
 test_env="$secrets/test.env"
 staging_env="$secrets/staging.env"
 [ -f "$test_env" ] || { echo "$test_env yok" >&2; exit 1; }
@@ -61,6 +68,7 @@ docker run -d --rm --name accrora-staging --cpus 2 --memory 2g --network accrora
   --env-file "$staging_env" --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -p "$ts_ip:$port:$port" \
   -e ACCRORA_ATTACHMENTS_DIR=/attachments -v "$attachments":/attachments \
+  -e ACCRORA_QUARANTINE_DIR=/quarantine -v "$quarantine":/quarantine "${scan_env[@]}" \
   -v "$HOME/accrora/ci/staging":/work node:24-bookworm-slim bash -c "
     cd /work/apps/api && node src/server.ts &
     cd /work/apps/web && node_modules/.bin/next start -p $port -H 0.0.0.0 &

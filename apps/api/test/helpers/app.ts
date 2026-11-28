@@ -5,6 +5,7 @@ import type { FastifyInstance, InjectOptions } from 'fastify';
 import { buildApp, mailServiceOf } from '../../src/app.ts';
 import { MailDeliveryError, MemoryMailer, type Mail, type Mailer } from '../../src/mail.ts';
 import type { MailLimits } from '../../src/mail-service.ts';
+import type { AuthLimits } from '../../src/rate-limit.ts';
 import type { TestDatabase } from './db.ts';
 
 export const PUBLIC_WEB_URL = 'http://web.accrora.test';
@@ -58,7 +59,7 @@ export interface TestAppOptions {
   /** Fastify trustProxy (yalnız IP/CIDR listesi). */
   trustProxy?: string[];
   /** Kimlik uç noktalarının IP/hesap sınırları (src/rate-limit.ts). */
-  authLimits?: Record<string, number>;
+  authLimits?: Partial<AuthLimits>;
   /** Bellek içi test tarayıcısı yerine (ör. sahte clamd'ye bağlı ClamdScanner). */
   scanner?: { scan(data: Buffer): Promise<{ clean: true } | { clean: false; signature: string }> };
   publicWebUrl?: string;

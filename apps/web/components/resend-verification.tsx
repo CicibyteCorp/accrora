@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { SpamNote } from './spam-note.tsx';
 
 /** Doğrulama e-postasını yeniden gönderir; sonuç, adresin durumundan bağımsız aynı iletidir. */
 export function ResendVerification({ locale, email }: { locale: Locale; email: string }) {
@@ -19,6 +20,7 @@ export function ResendVerification({ locale, email }: { locale: Locale; email: s
         {t(locale, 'auth.resend.submit')}
       </button>
       {state === 'sent' && <p role="status">{t(locale, 'auth.resend.sent')}</p>}
+      {state === 'sent' && <SpamNote locale={locale} />}
       {state === 'limited' && <p className="error" role="alert">{t(locale, 'auth.error.rateLimited')}</p>}
       {state === 'error' && <p className="error" role="alert">{t(locale, 'error.generic')}</p>}
     </div>

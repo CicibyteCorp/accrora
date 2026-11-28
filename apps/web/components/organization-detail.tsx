@@ -5,6 +5,7 @@ import { ApiError, type AuditEntry, type Invitation, type Member, type Organizat
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
 import { LedgerNav } from './ledger/common.tsx';
+import { SpamNote } from './spam-note.tsx';
 
 const invitable = ['admin', 'accountant', 'member', 'viewer'] as const;
 
@@ -84,6 +85,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
       <h1>{org.displayName}</h1>
       <p className="muted">{org.legalName ?? ''} {org.baseCurrency} · {org.timezone}</p>
       {message && <p role="status">{message}</p>}
+      {message && <SpamNote locale={locale} kind="invitee" />}
       {notice && <p className="error" role="alert">{notice}</p>}
 
       <section className="card">

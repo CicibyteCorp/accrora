@@ -32,6 +32,9 @@ import { HttpError, notFound, parse } from '../http.ts';
 import { PdfBusyError, pdfText, renderInvoicePdf } from '../invoice-pdf.ts';
 import { can, type Permission } from '../permissions.ts';
 import type { AttachmentStore } from '../storage.ts';
+import type { QuarantineStore } from '../storage.ts';
+import type { MalwareScanner } from '../malware.ts';
+import { uploadGuard } from './uploads.ts';
 import { MAX_ATTACHMENTS_PER_DOCUMENT, MAX_DOCUMENT_BYTES } from './bookkeeping.ts';
 import type { registerLedger } from './ledger.ts';
 
@@ -48,6 +51,8 @@ export interface InvoicingOptions {
   user: (request: FastifyRequest) => { id: string };
   ledger: Awaited<ReturnType<typeof registerLedger>>;
   store: AttachmentStore;
+  quarantine: QuarantineStore;
+  scanner: MalwareScanner;
   auth: Auth;
 }
 
@@ -108,6 +113,7 @@ function parseInvoiceLines(lines: z.output<typeof CreateCreditNoteBody>['lines']
 
 export async function registerInvoicing(app: FastifyInstance, options: InvoicingOptions): Promise<void> {
   const { db, inTenant, meta, ledger, store } = options;
+  const guardUpload = uploadGuard({ scanner: options.scanner, quarantine: options.quarantine, inTenant, meta });
   const base = '/v1/organizations/:id';
 
   const doAudit = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: string, targetType: string, targetId: string, metadata: Record<string, unknown> = {}) =>
@@ -705,6 +711,8 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
   };
 
   app.post(`${base}/invoices/:invoiceId/attachments`, { onRequest: beforeBody }, async (request, reply) => {
+    // Depoya yazmadan önce zararlı yazılım taraması (K74).
+    await guardUpload(request, 'invoice', idParam(request, 'invoiceId'));
     const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
       const invoiceId = idParam(request, 'invoiceId');
       await loadInvoice(tx, ctx.tenantId, invoiceId);

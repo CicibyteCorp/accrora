@@ -29,14 +29,19 @@ import { registerLedger } from './ledger.ts';
 import { registerBookkeeping } from './bookkeeping.ts';
 import { registerReports } from './reports.ts';
 import { registerInvoicing } from './invoicing.ts';
-import type { AttachmentStore } from '../storage.ts';
+import type { AttachmentStore, QuarantineStore } from '../storage.ts';
+import type { MalwareScanner } from '../malware.ts';
+import type { RateLimiter } from '../rate-limit.ts';
 
 export interface V1Options {
   db: Db;
   store: AttachmentStore;
+  quarantine: QuarantineStore;
+  scanner: MalwareScanner;
   auth: Auth;
   mail: MailService;
   publicWebUrl: string;
+  limiter: RateLimiter;
 }
 
 interface SessionUser {
@@ -44,11 +49,14 @@ interface SessionUser {
   email: string;
   name: string;
   emailVerified: boolean;
+  twoFactorEnabled: boolean;
 }
 
 declare module 'fastify' {
   interface FastifyRequest {
     accroraUser?: SessionUser;
+    /** Bu isteğin oturum kimliği (oturum listesinde "bu cihaz"). */
+    accroraSessionId?: string;
   }
 }
 
@@ -91,7 +99,9 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       email: session.user.email,
       name: session.user.name,
       emailVerified: session.user.emailVerified,
+      twoFactorEnabled: (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true,
     };
+    request.accroraSessionId = session.session.id;
   });
 
   const meta = (request: FastifyRequest) => ({
@@ -140,6 +150,46 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     const me = user(request);
     const organizations = await withContext(db, { userId: me.id }, (tx) => organizationsOf(tx, me.id));
     return { user: me, organizations };
+  });
+
+  // ---------------------------------------------------------------- oturumlar (K75)
+  // Liste belirteç içermez; iptal oturum kimliğiyle ve yalnız kullanıcının kendi oturumunda.
+  app.get('/v1/me/sessions', async (request) => {
+    const me = user(request);
+    const rows = await db.execute<{ id: string; created_at: Date; updated_at: Date; expires_at: Date; ip_address: string | null; user_agent: string | null }>(sql`
+      select id, created_at, updated_at, expires_at, ip_address, user_agent from auth_session
+       where user_id = ${me.id} and expires_at > now() order by created_at desc`);
+    return {
+      sessions: rows.rows.map((r) => ({
+        id: r.id,
+        createdAt: iso(r.created_at),
+        lastActiveAt: iso(r.updated_at),
+        expiresAt: iso(r.expires_at),
+        ipAddress: r.ip_address,
+        userAgent: r.user_agent ? r.user_agent.slice(0, 300) : null,
+        current: r.id === request.accroraSessionId,
+      })),
+    };
+  });
+
+  app.delete('/v1/me/sessions/:sessionId', async (request) => {
+    const me = user(request);
+    const sessionId = param(request, 'sessionId');
+    if (!sessionId || sessionId.length > 200) throw notFound();
+    const r = await db.execute<{ token: string }>(sql`select token from auth_session where id = ${sessionId} and user_id = ${me.id}`);
+    const token = r.rows[0]?.token;
+    if (!token) throw notFound();
+    await auth.api.revokeSession({ body: { token }, headers: fromNodeHeaders(request.headers) });
+    await audit(db, { tenantId: null, actorUserId: me.id, action: 'auth.session_revoked', targetType: 'session', targetId: sessionId, ...meta(request) });
+    return { ok: true as const, current: sessionId === request.accroraSessionId };
+  });
+
+  app.post('/v1/me/sessions/revoke-others', async (request) => {
+    const me = user(request);
+    const others = await db.execute<{ id: string }>(sql`select id from auth_session where user_id = ${me.id} and id <> ${request.accroraSessionId ?? ''}`);
+    await auth.api.revokeOtherSessions({ headers: fromNodeHeaders(request.headers) });
+    await audit(db, { tenantId: null, actorUserId: me.id, action: 'auth.sessions_revoked', targetType: 'user', targetId: me.id, metadata: { count: others.rows.length }, ...meta(request) });
+    return { ok: true as const, revoked: others.rows.length };
   });
 
   app.get('/v1/organizations', async (request) => {
@@ -299,6 +349,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   }
 
   app.post('/v1/organizations/:id/invitations', async (request, reply) => {
+    // IP başına (K71); gönderen ve organizasyon sınırları gönderim ayırmasında (K50).
+    if (!(await options.limiter.invitation(request.ip))) throw new HttpError(429, 'rate_limited', 'too many requests');
     const issued = await inTenant(request, 'invitations.manage', async (tx, ctx) => {
       const body = parse(CreateInvitationBody, request.body);
       const email = body.email.toLowerCase();
@@ -334,6 +386,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   // Yeniden gönderme: bekleyen (veya süresi dolmuş) davet iptal edilir, yeni belirteçli bir davet açılır;
   // eski bağlantı geçersizleşir. Aynı gönderim sınırları geçerlidir.
   app.post('/v1/organizations/:id/invitations/:invitationId/resend', async (request, reply) => {
+    if (!(await options.limiter.invitation(request.ip))) throw new HttpError(429, 'rate_limited', 'too many requests');
     const issued = await inTenant(request, 'invitations.manage', async (tx, ctx) => {
       const invitationId = param(request, 'invitationId');
       if (!uuid.safeParse(invitationId).success) throw notFound();
@@ -408,7 +461,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     }));
 
   const ledger = await registerLedger(app, { db, inTenant, meta, user });
-  await registerBookkeeping(app, { db, inTenant, meta, user, ledger, store: options.store, auth });
+  const uploads = { store: options.store, quarantine: options.quarantine, scanner: options.scanner };
+  await registerBookkeeping(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
   await registerReports(app, inTenant);
-  await registerInvoicing(app, { db, inTenant, meta, user, ledger, store: options.store, auth });
+  await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
 }

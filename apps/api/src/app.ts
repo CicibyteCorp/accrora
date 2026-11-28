@@ -3,13 +3,15 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
 import { fromNodeHeaders } from 'better-auth/node';
-import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, PUBLIC_API_PREFIX, createAuth, invalidateResetTokens } from './auth.ts';
+import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, invalidateResetTokens } from './auth.ts';
 import { createDb } from './db/client.ts';
 import { HttpError, sendError } from './http.ts';
 import { isPlainAddress, type Mailer } from './mail.ts';
 import { MailService, type MailLimits } from './mail-service.ts';
+import type { MalwareScanner } from './malware.ts';
+import { RateLimiter, type AuthLimits } from './rate-limit.ts';
 import { registerV1 } from './routes/v1.ts';
-import { AttachmentStore } from './storage.ts';
+import { AttachmentStore, QuarantineStore } from './storage.ts';
 
 export interface AppOptions {
   /** Uygulama rolü (accrora_app) bağlantısı. */
@@ -20,11 +22,17 @@ export interface AppOptions {
   authSecret: string;
   /** Fiş deposu: web kökü dışında özel dizin (700/600). */
   attachmentsDir: string;
+  /** Zararlı bulunan yüklemelerin karantinası: depodan ayrı özel dizin (700/600); dosyalar hiç sunulmaz. */
+  quarantineDir: string;
+  /** Her yükleme depoya yazılmadan önce taranır (K74); ulaşılamazsa yükleme reddedilir. */
+  scanner: MalwareScanner;
   logger?: boolean;
   /** Günlüğü bu akışa yazar (testler günlükte sır olmadığını böyle denetler); logger'ı açar. */
   logStream?: { write(line: string): void };
-  /** Fastify trustProxy: yalnız önündeki vekil (web/Next veya tünel) için ayarlanır. */
-  trustProxy?: boolean | string | string[];
+  /** Fastify trustProxy: yalnız kenar vekilinin IP/CIDR listesi (K70; `true` kabul edilmez, bkz. client-ip.ts). */
+  trustProxy?: string[];
+  /** Kimlik ve davet uç noktalarının IP/hesap sınırları (varsayılan: rate-limit.ts defaultAuthLimits). */
+  authLimits?: Partial<AuthLimits>;
   /** E-posta gönderim sınırları (varsayılan: mail-service.ts defaultMailLimits). */
   mailLimits?: Partial<MailLimits>;
   /** Hesabın varlığını süreden belli etmemek için parola sıfırlama ve doğrulama yeniden gönderme yanıtlarının en kısa süresi. */
@@ -98,6 +106,8 @@ export function redactRequestUrl(url: string): string {
 const REDIRECT_FIELDS = ['callbackURL', 'redirectTo', 'newUserCallbackURL', 'errorCallbackURL'] as const;
 /** Yanıt süresi en az `authResponseFloorMs` olan, hesabın varlığını sızdırabilecek kimlik uç noktaları. */
 const FLOORED_AUTH_PATHS = new Set([`${AUTH_BASE_PATH}/request-password-reset`, `${AUTH_BASE_PATH}/send-verification-email`]);
+/** Better Auth uçları: ham oturum belirteci döndürür veya ister; yerine /v1/me/sessions (K75). */
+const BLOCKED_AUTH_ENDPOINTS = new Set(['/list-sessions', '/revoke-session']);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -236,7 +246,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       ? { redact, serializers, stream: options.logStream }
       : options.logger ? { redact, serializers } : false,
     bodyLimit: 1024 * 1024,
-    trustProxy: options.trustProxy ?? false,
+    trustProxy: options.trustProxy && options.trustProxy.length ? options.trustProxy : false,
   });
 
   const routes: RouteInfo[] = [];
@@ -281,8 +291,22 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   }
   const auth = createAuth({ db, mail, log: app.log, publicWebUrl, secret: options.authSecret });
   const floorMs = options.authResponseFloorMs ?? 300;
+  const limiter = new RateLimiter(db, options.authLimits);
 
-  await app.register(helmet, { contentSecurityPolicy: false });
+  // Güvenlik başlıkları (K73): API yalnız JSON ve indirme verir; hiçbir kaynak yüklenmez, çerçevelenmez.
+  // HSTS yalnız https kökte (geliştirme/hazırlık http'de tarayıcıyı kilitlemesin). Ek indirmeleri kendi
+  // sandbox CSP'lerini yazar (K40).
+  const httpsSite = publicWebUrl.startsWith('https://');
+  await app.register(helmet, {
+    contentSecurityPolicy: {
+      useDefaults: false,
+      directives: { defaultSrc: ["'none'"], frameAncestors: ["'none'"], baseUri: ["'none'"], formAction: ["'none'"] },
+    },
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'no-referrer' },
+    hsts: httpsSite ? { maxAge: 63072000, includeSubDomains: false, preload: false } : false,
+    crossOriginResourcePolicy: { policy: 'same-origin' },
+  });
   await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute' });
 
   app.setErrorHandler((error, _request, reply) => {
@@ -349,6 +373,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       const started = performance.now();
       const url = new URL(`${publicWebUrl}${PUBLIC_API_PREFIX}${request.url}`);
       if (!url.pathname.startsWith(`${AUTH_BASE_PATH}/`)) return sendError(reply, 404, 'not_found', 'not found');
+      // Ham oturum belirteci döndüren / isteyen uçlar dışarı kapalı: liste ve iptal /v1/me/sessions'ta (K75).
+      const authEndpoint = url.pathname.slice(AUTH_BASE_PATH.length).replace(/\/+$/, '').toLowerCase();
+      if (BLOCKED_AUTH_ENDPOINTS.has(authEndpoint)) return sendError(reply, 404, 'not_found', 'not found');
       // Köken (K45): durum değiştiren her kimlik isteği yalnız web kökeninden; kardeş alt alan adı da reddedilir.
       // Better Auth çerezsiz isteklerde kökeni denetlemediği için (ör. parola sıfırlama isteği) burada zorlanır.
       if (request.method !== 'GET' && request.headers.origin !== allowedOrigin) {
@@ -370,10 +397,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (body && 'email' in body && !isPlainAddress(body.email)) {
         return sendError(reply, 400, 'invalid_request', 'invalid email address');
       }
+      // IP ve hesap başına kalıcı sınırlar (K71): e-posta tetikleyen uçlarda tek adres tür havuzunu tüketemez (K50).
+      const accountEmail = typeof body?.email === 'string' ? body.email : undefined;
+      const limit = request.method === 'POST' ? await limiter.beforeAuth(authEndpoint, request.ip, accountEmail) : 'ok';
+      if (limit === 'limited') return sendError(reply, 429, 'rate_limited', 'too many requests');
       const headers = fromNodeHeaders(request.headers);
       // İstemcinin gönderdiği değerler ezilir: hız sınırı gerçek bağlantı adresine, e-posta dili doğrulanmış yola göre.
       headers.set(CLIENT_IP_HEADER, request.ip);
       headers.delete(MAIL_LOCALE_HEADER);
+      headers.delete(MAIL_SUPPRESS_HEADER);
+      // Hesap kovası dolu sıfırlama/doğrulama isteği: yanıt aynı kalır (K51), yalnız e-posta gönderilmez.
+      if (limit === 'silent') headers.set(MAIL_SUPPRESS_HEADER, '1');
       if (locale === 'tr' || locale === 'en') headers.set(MAIL_LOCALE_HEADER, locale);
       const init: RequestInit = { method: request.method, headers };
       if (request.body !== undefined && request.method !== 'GET') init.body = JSON.stringify(request.body);
@@ -402,6 +436,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         return res;
       });
       if (response === 'busy') return sendError(reply, 409, 'concurrent_change', 'another password change is in progress; retry');
+      // Başarısız giriş hesap kovasına yazılır (başarılı giriş sayılmaz).
+      if (authEndpoint === '/sign-in/email' && response.status === 401 && accountEmail !== undefined) await limiter.signInFailed(accountEmail);
       // Hesabın var olup olmadığı yanıt süresinden anlaşılmasın.
       if (FLOORED_AUTH_PATHS.has(url.pathname.replace(/\/+$/, ''))) {
         const remaining = started + floorMs - performance.now();
@@ -417,6 +453,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
   });
 
-  await registerV1(app, { db, store: new AttachmentStore(options.attachmentsDir), auth, mail, publicWebUrl });
+  await registerV1(app, {
+    db, store: new AttachmentStore(options.attachmentsDir), quarantine: new QuarantineStore(options.quarantineDir),
+    scanner: options.scanner, auth, mail, publicWebUrl, limiter,
+  });
   return app;
 }

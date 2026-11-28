@@ -5,8 +5,16 @@ const out = [];
 out.push(['health', await (await fetch(base + '/api/v1/health')).text()]);
 const root = await fetch(base + '/', { redirect: 'manual', headers: { 'accept-language': 'en-US,en' } });
 out.push(['root redirect', root.status, root.headers.get('location')]);
-const tr = await (await fetch(base + '/tr/organizations')).text();
+const trResponse = await fetch(base + '/tr/organizations');
+const tr = await trResponse.text();
 out.push(['tr page lang', tr.match(/<html lang="[a-z]+"/)?.[0]]);
+// K73: sayfa CSP'si nonce'lu ve her <script> etiketi aynı nonce'u taşır; API CSP'si default-src 'none'.
+const csp = trResponse.headers.get('content-security-policy') ?? '';
+const nonce = /'nonce-([A-Za-z0-9+/=]+)'/.exec(csp)?.[1];
+const scripts = [...tr.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+out.push(['page csp nonce', Boolean(nonce) && scripts.length > 0 && scripts.every((tag) => tag.includes(`nonce="${nonce}"`))]);
+out.push(['page frame-ancestors', /frame-ancestors 'none'/.test(csp)]);
+out.push(['api csp', /default-src 'none'/.test((await fetch(base + '/api/v1/health')).headers.get('content-security-policy') ?? '')]);
 out.push(['signup', (await fetch(base + '/api/auth/sign-up/email', { method: 'POST', headers: h, body: JSON.stringify({ email: 'smoke@x.test', password: 'smoke password 123456', name: 'Smoke' }) })).status]);
 out.push(['signin unverified', (await fetch(base + '/api/auth/sign-in/email', { method: 'POST', headers: h, body: JSON.stringify({ email: 'smoke@x.test', password: 'smoke password 123456' }) })).status]);
 out.push(['me anon', (await fetch(base + '/api/v1/me')).status]);
@@ -30,6 +38,9 @@ const expected = {
   health: '{"status":"ok"}',
   'root redirect': 307,
   'tr page lang': '<html lang="tr"',
+  'page csp nonce': true,
+  'page frame-ancestors': true,
+  'api csp': true,
   signup: 200,
   'signin unverified': 403,
   'me anon': 401,

@@ -1,5 +1,7 @@
 import { buildApp } from './app.ts';
+import { parseTrustProxy } from './client-ip.ts';
 import { mailerFromEnv } from './mail.ts';
+import { scannerFromEnv } from './malware.ts';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -9,7 +11,10 @@ function required(name: string): string {
 
 const port = Number(process.env.PORT ?? 8061);
 const host = process.env.HOST ?? '127.0.0.1';
-const trustProxy = process.env.TRUST_PROXY;
+// Yalnız kenar vekilinin IP/CIDR listesi (K70); `true` veya ad reddedilir, sunucu başlamaz.
+const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
+// Zararlı yazılım taraması (K74): production'da CLAMD_HOST zorunlu; kapatma yalnız açık NODE_ENV=test/development ile.
+const scanner = scannerFromEnv(process.env);
 
 let app: Awaited<ReturnType<typeof buildApp>> | undefined;
 // E-posta: SMTP ayarları tam → SMTP; kısmi → başlamaz; yok → production dışında gönderim kapalı (K24).
@@ -20,8 +25,10 @@ app = await buildApp({
   publicWebUrl: required('PUBLIC_WEB_URL'),
   authSecret: required('BETTER_AUTH_SECRET'),
   attachmentsDir: required('ACCRORA_ATTACHMENTS_DIR'),
+  quarantineDir: required('ACCRORA_QUARANTINE_DIR'),
+  scanner,
   mailer,
   logger: true,
-  ...(trustProxy ? { trustProxy: trustProxy === 'true' ? true : trustProxy.split(',') } : {}),
+  ...(trustProxy ? { trustProxy } : {}),
 });
 await app.listen({ port, host });

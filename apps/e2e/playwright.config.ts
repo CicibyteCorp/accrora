@@ -13,7 +13,8 @@ export default defineConfig({
     trace: 'off',
   },
   projects: [
-    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } } },
-    { name: 'mobile', use: { ...devices['Pixel 7'] } },
+    // Her proje ayrı istemci adresi (belgeleme aralığı); API, web vekiline (127.0.0.1) güvenir (scripts/e2e/run.sh).
+    { name: 'desktop', use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 }, extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.11' } } },
+    { name: 'mobile', use: { ...devices['Pixel 7'], extraHTTPHeaders: { 'x-forwarded-for': '198.51.100.12' } } },
   ],
 });
