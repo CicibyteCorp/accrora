@@ -178,6 +178,29 @@ const domainErrors: Record<string, [number, string]> = {
   document_entry_mismatch: [400, 'the document does not match its journal entry'],
   document_link_immutable: [409, 'the document link of this entry cannot change'],
   attachment_limit: [409, 'a document holds at most 20 receipts and 50 MiB'],
+  // Fatura ve borçlar (drizzle/0015_invoicing_rules.sql)
+  invoice_immutable: [409, 'only a draft invoice can be changed; void it or issue a credit note instead'],
+  invoice_identity_immutable: [400, 'this field cannot change'],
+  invoice_number_at_issue: [400, 'the number is assigned only when the invoice is issued'],
+  invoice_entry_mismatch: [400, 'the invoice does not match its journal entry'],
+  invoice_control_account: [400, 'this control account does not fit this kind of invoice'],
+  credit_note_original: [400, 'a credit note needs a sales invoice of the same customer'],
+  invoice_line_account: [400, 'this account does not fit this kind of invoice line'],
+  invoice_mismatch: [409, 'the journal entry no longer matches its invoice or payment'],
+  invoice_not_open: [409, 'the invoice is not issued or has been voided'],
+  invoice_has_payments: [409, 'void the payments and credit notes of this invoice first'],
+  credit_exceeds_open_balance: [409, 'the credit note exceeds the open balance of the invoice'],
+  payment_exceeds_open_balance: [409, 'the payment exceeds the open balance of the invoice'],
+  dated_before_invoice: [400, 'this cannot be dated before the invoice'],
+  payment_immutable: [409, 'only a draft payment can be changed; void it instead'],
+  payment_identity_immutable: [400, 'this field cannot change'],
+  payment_entry_mismatch: [400, 'the payment does not match its journal entry'],
+  payment_invoice_kind: [400, 'receipts apply to sales invoices and payments to bills'],
+  payment_account_type: [400, 'this account cannot receive or make payments'],
+  void_mismatch: [409, 'this void does not match the document'],
+  linked_entry_reverse_forbidden: [409, 'this entry belongs to an invoice or payment; void it there'],
+  attachment_invoice_kind: [409, 'only supplier bills hold attachments'],
+  ledger_is_append_only: [409, 'this record cannot be changed or deleted'],
 };
 
 /** Benzersizlik ihlalleri: kısıt adına göre anlamlı kod. */
@@ -186,6 +209,10 @@ const uniqueErrors: Record<string, [number, string, string]> = {
   journal_entry_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
   account_tenant_code_uq: [409, 'account_code_taken', 'an account with this code already exists'],
   ledger_document_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
+  invoice_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
+  payment_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
+  document_void_invoice_uq: [409, 'already_voided', 'this document has already been voided'],
+  document_void_payment_uq: [409, 'already_voided', 'this payment has already been voided'],
 };
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -272,7 +299,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (dbError?.code === '23503') return sendError(reply, 400, 'invalid_reference', 'a referenced record does not exist in this organization');
     if (dbError?.code === '22003') return sendError(reply, 400, 'invalid_amount', 'the amount is out of range');
     if (dbError?.code === '22008' || dbError?.code === '22007') return sendError(reply, 400, 'invalid_request', 'the date is out of range');
-    if (dbError?.code === '40001') return sendError(reply, 409, 'concurrent_change', 'a concurrent change happened; retry');
+    if (dbError?.code === '40001' || dbError?.code === '40P01') return sendError(reply, 409, 'concurrent_change', 'a concurrent change happened; retry');
+    // Metinde NUL veya kodlamaya uymayan bayt: istemci hatası.
+    if (dbError?.code === '22021' || dbError?.code === '22P05' || dbError?.code === '54000') return sendError(reply, 400, 'invalid_request', 'invalid request');
     if (dbError?.code === '23514' || dbError?.code === '22P02') {
       return sendError(reply, 400, 'invalid_request', 'invalid request');
     }
@@ -290,7 +319,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // kökeninden ve yalnız JSON gövdeyle (ek yüklemede ham dosya) kabul edilir. SameSite=Lax alt alan
   // adlarını aynı site saydığı için tek başına yetmez. Gövde ayrıştırılmadan önce çalışır.
   const allowedOrigin = new URL(publicWebUrl).origin;
-  const UPLOAD_ROUTE = '/v1/organizations/:id/documents/:documentId/attachments';
+  const UPLOAD_ROUTES = new Set(['/v1/organizations/:id/documents/:documentId/attachments', '/v1/organizations/:id/invoices/:invoiceId/attachments']);
   app.addHook('onRequest', async (request) => {
     // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
     const route = request.routeOptions.url;
@@ -302,7 +331,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || request.headers['transfer-encoding'] !== undefined;
     if (!type && !hasBody) return;
     // Ek yükleme rotası türünü kendisi denetler (oturum ve üyelikten sonra, gövdeden önce).
-    if (request.method === 'POST' && request.routeOptions.url === UPLOAD_ROUTE) return;
+    if (request.method === 'POST' && UPLOAD_ROUTES.has(request.routeOptions.url ?? '')) return;
     if (type !== 'application/json') throw new HttpError(415, 'unsupported_media_type', 'send JSON');
   });
 

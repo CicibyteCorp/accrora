@@ -417,3 +417,190 @@ export const GeneralLedger = z.object({
   })),
 });
 export type GeneralLedger = z.infer<typeof GeneralLedger>;
+
+// ---------------- Fatura ve borçlar (M4) ----------------
+
+/** Serbest metin: NUL ve denetim karakterleri (satır sonu ve sekme dışında) reddedilir. */
+export const SafeText = (max: number) =>
+  z.string().max(max).refine((v) => !/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/.test(v), 'control characters are not allowed');
+const OneLine = (max: number) =>
+  z.string().trim().min(1).max(max).refine((v) => !/[\u0000-\u001f\u007f]/.test(v), 'control characters are not allowed');
+
+export const MAX_INVOICE_LINES = 200;
+export const InvoiceKind = z.enum(['sales', 'credit_note', 'bill']);
+export type InvoiceKind = z.infer<typeof InvoiceKind>;
+
+export const InvoiceLineInput = z.strictObject({
+  description: SafeText(500).default(''),
+  accountId: z.uuid(),
+  quantity: z.number().int().min(1).max(1_000_000).default(1),
+  unitPrice: PositiveAmount,
+  /** Vergi elle girilen bir satırdır (K57); otomatik hesap yok, miktarı 1. */
+  isTax: z.boolean().default(false),
+}).refine((l) => !l.isTax || l.quantity === 1, { message: 'a tax line has quantity 1', path: ['quantity'] });
+export type InvoiceLineInput = z.input<typeof InvoiceLineInput>;
+
+const invoiceFields = {
+  contactId: z.uuid(),
+  issueDate: IsoDate,
+  dueDate: IsoDate,
+  controlAccountId: z.uuid().optional(),
+  terms: OneLine(200).optional(),
+  notes: SafeText(2000).default(''),
+  lines: z.array(InvoiceLineInput).min(1).max(MAX_INVOICE_LINES),
+  idempotencyKey: z.string().min(1).max(200).optional(),
+};
+
+export const CreateInvoiceBody = z.discriminatedUnion('kind', [
+  z.strictObject({ kind: z.literal('sales'), ...invoiceFields }),
+  z.strictObject({ kind: z.literal('bill'), supplierReference: OneLine(100), ...invoiceFields }),
+]).refine((b) => b.dueDate >= b.issueDate, { message: 'the due date cannot be before the issue date', path: ['dueDate'] });
+export type CreateInvoiceBody = z.input<typeof CreateInvoiceBody>;
+
+export const UpdateInvoiceBody = z.strictObject({
+  contactId: z.uuid().optional(),
+  issueDate: IsoDate.optional(),
+  dueDate: IsoDate.optional(),
+  controlAccountId: z.uuid().optional(),
+  supplierReference: OneLine(100).optional(),
+  terms: OneLine(200).nullable().optional(),
+  notes: SafeText(2000).optional(),
+  lines: z.array(InvoiceLineInput).min(1).max(MAX_INVOICE_LINES).optional(),
+}).refine((v) => Object.keys(v).length > 0, 'nothing to update');
+export type UpdateInvoiceBody = z.input<typeof UpdateInvoiceBody>;
+
+export const CreateCreditNoteBody = z.strictObject({
+  issueDate: IsoDate,
+  notes: SafeText(2000).default(''),
+  lines: z.array(InvoiceLineInput).min(1).max(MAX_INVOICE_LINES),
+  idempotencyKey: z.string().min(1).max(200).optional(),
+});
+export type CreateCreditNoteBody = z.input<typeof CreateCreditNoteBody>;
+
+export const RecordPaymentBody = z.strictObject({
+  date: IsoDate,
+  amount: PositiveAmount,
+  cashAccountId: z.uuid(),
+  reference: OneLine(100).optional(),
+  description: SafeText(500).default(''),
+  idempotencyKey: z.string().min(1).max(200).optional(),
+});
+export type RecordPaymentBody = z.input<typeof RecordPaymentBody>;
+
+export const VoidBody = z.strictObject({
+  date: IsoDate,
+  reason: SafeText(500).optional(),
+  idempotencyKey: z.string().min(1).max(200).optional(),
+});
+export type VoidBody = z.input<typeof VoidBody>;
+
+export const InvoiceStatus = z.enum(['draft', 'pending_approval', 'approved', 'issued', 'partially_paid', 'paid', 'credited', 'void_pending', 'voided']);
+export type InvoiceStatus = z.infer<typeof InvoiceStatus>;
+export const PaymentStatus = z.enum(['draft', 'pending_approval', 'approved', 'posted', 'void_pending', 'voided']);
+export type PaymentStatus = z.infer<typeof PaymentStatus>;
+
+export const InvoiceSummary = z.object({
+  id: z.uuid(),
+  kind: InvoiceKind,
+  /** Yalnız kesinleşince verilir (INV-000001, CN-000001); taslakta null. Tedarikçi faturasında her zaman null. */
+  number: z.string().nullable(),
+  supplierReference: z.string().nullable(),
+  contact: z.object({ id: z.uuid(), name: z.string() }),
+  issueDate: IsoDate,
+  dueDate: IsoDate.nullable(),
+  currency: z.string(),
+  total: DecimalText,
+  paid: DecimalText,
+  credited: DecimalText,
+  open: DecimalText,
+  status: InvoiceStatus,
+  /** Hesaplanır, saklanmaz: açık bakiye var ve vade bugünden (organizasyon saat dilimi) önce. */
+  overdue: z.boolean(),
+});
+export type InvoiceSummary = z.infer<typeof InvoiceSummary>;
+
+export const PaymentView = z.object({
+  id: z.uuid(),
+  kind: z.enum(['receipt', 'payment']),
+  invoiceId: z.uuid(),
+  date: IsoDate,
+  amount: DecimalText,
+  currency: z.string(),
+  cashAccountId: z.uuid(),
+  reference: z.string().nullable(),
+  description: z.string(),
+  status: PaymentStatus,
+  journalEntryId: z.uuid(),
+  voidEntryId: z.uuid().nullable(),
+});
+export type PaymentView = z.infer<typeof PaymentView>;
+
+export const InvoiceLineView = z.object({
+  lineNo: z.number().int(),
+  description: z.string(),
+  accountId: z.uuid(),
+  accountCode: z.string(),
+  accountName: z.string(),
+  quantity: z.number().int(),
+  unitPrice: DecimalText,
+  amount: DecimalText,
+  isTax: z.boolean(),
+});
+
+export const Invoice = InvoiceSummary.extend({
+  terms: z.string().nullable(),
+  notes: z.string(),
+  controlAccountId: z.uuid(),
+  journalEntryId: z.uuid(),
+  voidEntryId: z.uuid().nullable(),
+  originalInvoice: z.object({ id: z.uuid(), number: z.string().nullable() }).nullable(),
+  lines: z.array(InvoiceLineView),
+  payments: z.array(PaymentView),
+  creditNotes: z.array(InvoiceSummary),
+  attachments: z.array(AttachmentInfo),
+  /** Tedarikçi faturası: aynı tedarikçi ve aynı fatura numarası (engellenmez, gösterilir). */
+  possibleDuplicates: z.array(InvoiceSummary),
+});
+export type Invoice = z.infer<typeof Invoice>;
+
+export const InvoiceProfile = z.object({
+  legalName: z.string(),
+  address: z.string(),
+  taxId: z.string(),
+  email: z.string(),
+  phone: z.string(),
+  footer: z.string(),
+});
+export type InvoiceProfile = z.infer<typeof InvoiceProfile>;
+export const UpdateInvoiceProfileBody = z.strictObject({
+  legalName: SafeText(300).optional(),
+  address: SafeText(500).optional(),
+  taxId: SafeText(50).optional(),
+  email: SafeText(320).optional(),
+  phone: SafeText(50).optional(),
+  footer: SafeText(500).optional(),
+}).refine((v) => Object.keys(v).length > 0, 'nothing to update');
+export type UpdateInvoiceProfileBody = z.input<typeof UpdateInvoiceProfileBody>;
+
+export const agingBuckets = ['current', 'days_1_30', 'days_31_60', 'days_61_90', 'days_over_90'] as const;
+export const AgingBucket = z.enum(agingBuckets);
+const BucketAmounts = z.object({
+  current: DecimalText, days_1_30: DecimalText, days_31_60: DecimalText, days_61_90: DecimalText, days_over_90: DecimalText, total: DecimalText,
+});
+export const AgingReport = z.object({
+  kind: z.enum(['receivable', 'payable']),
+  asOf: IsoDate,
+  currency: z.string(),
+  contacts: z.array(BucketAmounts.extend({ contact: z.object({ id: z.uuid(), name: z.string() }) })),
+  invoices: z.array(z.object({
+    invoiceId: z.uuid(), number: z.string().nullable(), supplierReference: z.string().nullable(),
+    contact: z.object({ id: z.uuid(), name: z.string() }), issueDate: IsoDate, dueDate: IsoDate,
+    daysOverdue: z.number().int(), bucket: AgingBucket, open: DecimalText,
+  })),
+  totals: BucketAmounts,
+  /** Kontrol hesaplarının (alacak/borç alt türü) defter bakiyesi; yaşlandırma toplamıyla farkı her zaman gösterilir. */
+  ledgerBalance: DecimalText,
+  difference: DecimalText,
+  consistent: z.boolean(),
+});
+export type AgingReport = z.infer<typeof AgingReport>;

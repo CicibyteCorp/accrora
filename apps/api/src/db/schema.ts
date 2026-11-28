@@ -288,6 +288,9 @@ export const ledgerSettings = pgTable(
   nextEntryNumber: bigint('next_entry_number', { mode: 'bigint' }).notNull().default(sql`1`),
   /** Mali yılın başladığı ay (1–12); raporlarda dönem kârı / geçmiş yıllar ayrımı buna göre yapılır (A14). */
   fiscalYearStartMonth: smallint('fiscal_year_start_month').notNull().default(1),
+  /** Satış faturası ve alacak dekontu numara sayaçları (M4): yalnız kesinleştirmede, boşluksuz ilerler. */
+  nextInvoiceNumber: bigint('next_invoice_number', { mode: 'bigint' }).notNull().default(sql`1`),
+  nextCreditNoteNumber: bigint('next_credit_note_number', { mode: 'bigint' }).notNull().default(sql`1`),
   updatedAt: updatedAt(),
   },
   (t) => [
@@ -484,7 +487,9 @@ export const attachment = pgTable(
   {
     id: uuid('id').primaryKey().defaultRandom(),
     tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
-    documentId: uuid('document_id').notNull(),
+    documentId: uuid('document_id'),
+    /** M4: tedarikçi faturası eki. Ek ya bir belgeye ya bir faturaya bağlıdır (ikisi birden değil). */
+    invoiceId: uuid('invoice_id'),
     /** Sunucunun ürettiği ad: "<tenant_id>/<uuid>". Kullanıcı adından türetilmez. */
     storageKey: text('storage_key').notNull().unique(),
     displayName: text('display_name').notNull(),
@@ -496,11 +501,193 @@ export const attachment = pgTable(
   },
   (t) => [
     index('attachment_document_idx').on(t.tenantId, t.documentId),
+    index('attachment_invoice_idx').on(t.tenantId, t.invoiceId),
     foreignKey({ name: 'attachment_document_fk', columns: [t.tenantId, t.documentId], foreignColumns: [ledgerDocument.tenantId, ledgerDocument.id] }).onDelete('restrict'),
+    foreignKey({ name: 'attachment_invoice_fk', columns: [t.tenantId, t.invoiceId], foreignColumns: [invoice.tenantId, invoice.id] }).onDelete('restrict'),
+    check('attachment_owner_check', sql`num_nonnulls(${t.documentId}, ${t.invoiceId}) = 1`),
     check('attachment_storage_key_check', sql`${t.storageKey} ~ ('^' || ${t.tenantId}::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')`),
     check('attachment_content_type_check', sql.raw(`content_type in (${attachmentContentTypes.map((c) => `'${c}'`).join(', ')})`)),
     check('attachment_size_check', sql`${t.sizeBytes} between 1 and 10485760`),
     check('attachment_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
     check('attachment_name_check', sql`length(${t.displayName}) between 1 and 200 and ${t.displayName} !~ '[/\\\\[:cntrl:]]'`),
+  ],
+);
+
+// ---------------- Fatura ve borçlar (M4) ----------------
+
+export const invoiceKindValues = ['sales', 'credit_note', 'bill'] as const;
+export const paymentKindValues = ['receipt', 'payment'] as const;
+export const MAX_INVOICE_LINES = 200;
+
+/** Fatura üzerinde görünen organizasyon bilgileri (yasal ad, adres, vergi no). Kiracı başına bir satır. */
+export const invoiceProfile = pgTable(
+  'invoice_profile',
+  {
+    tenantId: uuid('tenant_id').primaryKey().references(() => organization.id, { onDelete: 'restrict' }),
+    legalName: text('legal_name').notNull().default(''),
+    address: text('address').notNull().default(''),
+    taxId: text('tax_id').notNull().default(''),
+    email: text('email').notNull().default(''),
+    phone: text('phone').notNull().default(''),
+    footer: text('footer').notNull().default(''),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    check('invoice_profile_legal_name_check', sql`length(${t.legalName}) <= 300`),
+    check('invoice_profile_address_check', sql`length(${t.address}) <= 500`),
+    check('invoice_profile_tax_id_check', sql`length(${t.taxId}) <= 50`),
+    check('invoice_profile_email_check', sql`length(${t.email}) <= 320`),
+    check('invoice_profile_phone_check', sql`length(${t.phone}) <= 50`),
+    check('invoice_profile_footer_check', sql`length(${t.footer}) <= 500`),
+  ],
+);
+
+/**
+ * Satış faturası, alacak dekontu ve tedarikçi faturası. Muhasebe etkisi yalnız bağlı yevmiye kaydındadır
+ * (journal_entry_id); durum o kayıttan ve bağlı tahsilat/ödeme/dekont kayıtlarından hesaplanır (saklanmaz).
+ * Numara yalnız kesinleştirmede verilir; kayıt taslaktan çıkınca fatura ve satırları değişmez.
+ */
+export const invoice = pgTable(
+  'invoice',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    kind: text('kind').notNull(),
+    contactId: uuid('contact_id').notNull(),
+    issueDate: date('issue_date', { mode: 'string' }).notNull(),
+    dueDate: date('due_date', { mode: 'string' }),
+    number: bigint('number', { mode: 'bigint' }),
+    supplierReference: text('supplier_reference'),
+    terms: text('terms'),
+    notes: text('notes').notNull().default(''),
+    originalInvoiceId: uuid('original_invoice_id'),
+    controlAccountId: uuid('control_account_id').notNull(),
+    currency: text('currency').notNull().references(() => currency.code, { onDelete: 'restrict' }),
+    totalMinor: bigint('total_minor', { mode: 'bigint' }).notNull(),
+    journalEntryId: uuid('journal_entry_id').notNull(),
+    idempotencyKey: text('idempotency_key'),
+    requestHash: text('request_hash'),
+    createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('invoice_tenant_id_uq').on(t.tenantId, t.id),
+    uniqueIndex('invoice_entry_uq').on(t.journalEntryId),
+    uniqueIndex('invoice_number_uq').on(t.tenantId, t.kind, t.number).where(sql`${t.number} is not null`),
+    uniqueIndex('invoice_idempotency_uq').on(t.tenantId, t.idempotencyKey).where(sql`${t.idempotencyKey} is not null`),
+    index('invoice_tenant_date_idx').on(t.tenantId, t.issueDate),
+    index('invoice_contact_idx').on(t.tenantId, t.contactId),
+    index('invoice_original_idx').on(t.tenantId, t.originalInvoiceId),
+    foreignKey({ name: 'invoice_entry_fk', columns: [t.tenantId, t.journalEntryId], foreignColumns: [journalEntry.tenantId, journalEntry.id] }).onDelete('restrict'),
+    foreignKey({ name: 'invoice_contact_fk', columns: [t.tenantId, t.contactId], foreignColumns: [contact.tenantId, contact.id] }).onDelete('restrict'),
+    foreignKey({ name: 'invoice_control_fk', columns: [t.tenantId, t.controlAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
+    foreignKey({ name: 'invoice_original_fk', columns: [t.tenantId, t.originalInvoiceId], foreignColumns: [t.tenantId, t.id] }).onDelete('restrict'),
+    foreignKey({ name: 'invoice_org_currency_fk', columns: [t.tenantId, t.currency], foreignColumns: [organization.id, organization.baseCurrency] }),
+    check('invoice_kind_check', sql`${t.kind} in ('sales', 'credit_note', 'bill')`),
+    check('invoice_total_check', sql`${t.totalMinor} > 0`),
+    check('invoice_date_range_check', sql`${t.issueDate} between '1900-01-01' and '2200-12-31' and (${t.dueDate} is null or ${t.dueDate} between '1900-01-01' and '2200-12-31')`),
+    check('invoice_due_check', sql`(${t.kind} = 'credit_note' and ${t.dueDate} is null) or (${t.kind} <> 'credit_note' and ${t.dueDate} is not null and ${t.dueDate} >= ${t.issueDate})`),
+    check('invoice_number_check', sql`${t.number} is null or (${t.kind} <> 'bill' and ${t.number} > 0)`),
+    check('invoice_original_check', sql`(${t.kind} = 'credit_note') = (${t.originalInvoiceId} is not null)`),
+    check('invoice_supplier_reference_check', sql`(${t.kind} = 'bill' and ${t.supplierReference} is not null and length(${t.supplierReference}) between 1 and 100) or (${t.kind} <> 'bill' and ${t.supplierReference} is null)`),
+    check('invoice_terms_check', sql`${t.terms} is null or length(${t.terms}) between 1 and 200`),
+    check('invoice_notes_check', sql`length(${t.notes}) <= 2000`),
+    check('invoice_idempotency_check', sql`${t.idempotencyKey} is null or length(${t.idempotencyKey}) between 1 and 200`),
+  ],
+);
+
+/** Fatura satırı: tutar = miktar × birim fiyat (tam sayı, yuvarlama yok). Vergi satırı elle girilir (otomatik hesap yok). */
+export const invoiceLine = pgTable(
+  'invoice_line',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    invoiceId: uuid('invoice_id').notNull(),
+    lineNo: integer('line_no').notNull(),
+    description: text('description').notNull().default(''),
+    accountId: uuid('account_id').notNull(),
+    quantity: integer('quantity').notNull(),
+    unitPriceMinor: bigint('unit_price_minor', { mode: 'bigint' }).notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    isTax: boolean('is_tax').notNull().default(false),
+  },
+  (t) => [
+    uniqueIndex('invoice_line_no_uq').on(t.tenantId, t.invoiceId, t.lineNo),
+    foreignKey({ name: 'invoice_line_invoice_fk', columns: [t.tenantId, t.invoiceId], foreignColumns: [invoice.tenantId, invoice.id] }).onDelete('restrict'),
+    foreignKey({ name: 'invoice_line_account_fk', columns: [t.tenantId, t.accountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
+    check('invoice_line_no_check', sql.raw(`line_no between 1 and ${MAX_INVOICE_LINES}`)),
+    check('invoice_line_quantity_check', sql`${t.quantity} between 1 and 1000000`),
+    check('invoice_line_price_check', sql`${t.unitPriceMinor} > 0`),
+    check('invoice_line_amount_check', sql`${t.amountMinor} = ${t.quantity}::bigint * ${t.unitPriceMinor}`),
+    check('invoice_line_tax_quantity_check', sql`not ${t.isTax} or ${t.quantity} = 1`),
+    check('invoice_line_description_check', sql`length(${t.description}) <= 500`),
+  ],
+);
+
+/** Müşteri tahsilatı veya tedarikçi ödemesi: yalnız kayıt, para hareketi yok. Tek faturaya, kısmi olabilir. */
+export const payment = pgTable(
+  'payment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    kind: text('kind').notNull(),
+    invoiceId: uuid('invoice_id').notNull(),
+    payDate: date('pay_date', { mode: 'string' }).notNull(),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull().references(() => currency.code, { onDelete: 'restrict' }),
+    cashAccountId: uuid('cash_account_id').notNull(),
+    reference: text('reference'),
+    description: text('description').notNull().default(''),
+    journalEntryId: uuid('journal_entry_id').notNull(),
+    idempotencyKey: text('idempotency_key'),
+    requestHash: text('request_hash'),
+    createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('payment_tenant_id_uq').on(t.tenantId, t.id),
+    uniqueIndex('payment_entry_uq').on(t.journalEntryId),
+    uniqueIndex('payment_idempotency_uq').on(t.tenantId, t.idempotencyKey).where(sql`${t.idempotencyKey} is not null`),
+    index('payment_invoice_idx').on(t.tenantId, t.invoiceId),
+    foreignKey({ name: 'payment_invoice_fk', columns: [t.tenantId, t.invoiceId], foreignColumns: [invoice.tenantId, invoice.id] }).onDelete('restrict'),
+    foreignKey({ name: 'payment_entry_fk', columns: [t.tenantId, t.journalEntryId], foreignColumns: [journalEntry.tenantId, journalEntry.id] }).onDelete('restrict'),
+    foreignKey({ name: 'payment_cash_fk', columns: [t.tenantId, t.cashAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
+    foreignKey({ name: 'payment_org_currency_fk', columns: [t.tenantId, t.currency], foreignColumns: [organization.id, organization.baseCurrency] }),
+    check('payment_kind_check', sql`${t.kind} in ('receipt', 'payment')`),
+    check('payment_amount_check', sql`${t.amountMinor} > 0`),
+    check('payment_date_range_check', sql`${t.payDate} between '1900-01-01' and '2200-12-31'`),
+    check('payment_reference_check', sql`${t.reference} is null or length(${t.reference}) between 1 and 100`),
+    check('payment_description_check', sql`length(${t.description}) <= 500`),
+    check('payment_idempotency_check', sql`${t.idempotencyKey} is null or length(${t.idempotencyKey}) between 1 and 200`),
+  ],
+);
+
+/**
+ * Fatura, dekont veya ödemenin iptali: iptal ters kayıttır ve bu satır o ters kaydı belge yoluna bağlar.
+ * Faturaya/ödemeye bağlı bir kaydın ters kaydı yalnız bu satırla kesinleşir (genel yevmiyeden ters çevrilemez).
+ */
+export const documentVoid = pgTable(
+  'document_void',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    invoiceId: uuid('invoice_id'),
+    paymentId: uuid('payment_id'),
+    reversalEntryId: uuid('reversal_entry_id').notNull(),
+    reason: text('reason').notNull().default(''),
+    createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex('document_void_entry_uq').on(t.reversalEntryId),
+    uniqueIndex('document_void_invoice_uq').on(t.tenantId, t.invoiceId).where(sql`${t.invoiceId} is not null`),
+    uniqueIndex('document_void_payment_uq').on(t.tenantId, t.paymentId).where(sql`${t.paymentId} is not null`),
+    foreignKey({ name: 'document_void_invoice_fk', columns: [t.tenantId, t.invoiceId], foreignColumns: [invoice.tenantId, invoice.id] }).onDelete('restrict'),
+    foreignKey({ name: 'document_void_payment_fk', columns: [t.tenantId, t.paymentId], foreignColumns: [payment.tenantId, payment.id] }).onDelete('restrict'),
+    foreignKey({ name: 'document_void_entry_fk', columns: [t.tenantId, t.reversalEntryId], foreignColumns: [journalEntry.tenantId, journalEntry.id] }).onDelete('restrict'),
+    check('document_void_target_check', sql`num_nonnulls(${t.invoiceId}, ${t.paymentId}) = 1`),
+    check('document_void_reason_check', sql`length(${t.reason}) <= 500`),
   ],
 );

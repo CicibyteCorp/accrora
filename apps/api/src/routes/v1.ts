@@ -28,6 +28,7 @@ import { can, canChangeRole, type Permission } from '../permissions.ts';
 import { registerLedger } from './ledger.ts';
 import { registerBookkeeping } from './bookkeeping.ts';
 import { registerReports } from './reports.ts';
+import { registerInvoicing } from './invoicing.ts';
 import type { AttachmentStore } from '../storage.ts';
 
 export interface V1Options {
@@ -409,4 +410,5 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   const ledger = await registerLedger(app, { db, inTenant, meta, user });
   await registerBookkeeping(app, { db, inTenant, meta, user, ledger, store: options.store, auth });
   await registerReports(app, inTenant);
+  await registerInvoicing(app, { db, inTenant, meta, user, ledger, store: options.store, auth });
 }

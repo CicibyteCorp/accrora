@@ -84,7 +84,7 @@ describe('acceptance flow', () => {
   });
 });
 
-const ledgerIds = { account: '', entry: '', contact: '', document: '', attachment: '' };
+const ledgerIds = { account: '', entry: '', contact: '', document: '', attachment: '', invoice: '', payment: '' };
 
 describe('cross-tenant access', () => {
   before(async () => {
@@ -108,12 +108,22 @@ describe('cross-tenant access', () => {
     ledgerIds.document = doc.json().id;
     const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
     ledgerIds.attachment = (await alice.upload(`/v1/organizations/${orgA}/documents/${ledgerIds.document}/attachments`, png, 'r.png')).json().id;
+    // M4: kesilmiş bir satış faturası ve tahsilatı (gerçek kimliklerle denenir).
+    const customer = (await alice.post(`/v1/organizations/${orgA}/contacts`, { kind: 'customer', name: 'Customer A' })).json().id;
+    const inv = await alice.post(`/v1/organizations/${orgA}/invoices`, {
+      kind: 'sales', contactId: customer, issueDate: '2026-11-20', dueDate: '2026-12-20', lines: [{ accountId: sales, unitPrice: '40.00' }],
+    });
+    ledgerIds.invoice = inv.json().id;
+    assert.equal((await alice.post(`/v1/organizations/${orgA}/invoices/${ledgerIds.invoice}/post`)).statusCode, 200);
+    const pay = await alice.post(`/v1/organizations/${orgA}/invoices/${ledgerIds.invoice}/payments`, { date: '2026-11-21', amount: '10.00', cashAccountId: cash });
+    ledgerIds.payment = pay.json().id;
+    assert.equal(pay.statusCode, 201, pay.body);
   });
 
   test('every tenant route answers 404 to a non-member', async () => {
     const tenantRoutes = registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/organizations/:id'));
     assert.ok(tenantRoutes.length >= 25, `expected tenant routes, got ${tenantRoutes.length}`);
-    assert.ok(ledgerIds.account && ledgerIds.entry && ledgerIds.document && ledgerIds.attachment, 'fixtures exist');
+    assert.ok(ledgerIds.account && ledgerIds.entry && ledgerIds.document && ledgerIds.attachment && ledgerIds.invoice && ledgerIds.payment, 'fixtures exist');
     const members = Member.array().parse((await alice.get(`/v1/organizations/${orgA}/members`)).json());
     const someUser = members[0]!.userId;
     for (const route of tenantRoutes) {
@@ -125,7 +135,10 @@ describe('cross-tenant access', () => {
         .replace(':entryId', ledgerIds.entry)
         .replace(':contactId', ledgerIds.contact)
         .replace(':documentId', ledgerIds.document)
-        .replace(':attachmentId', ledgerIds.attachment);
+        .replace(':attachmentId', ledgerIds.attachment)
+        .replace(':invoiceId', ledgerIds.invoice)
+        .replace(':paymentId', ledgerIds.payment);
+      assert.ok(!url.includes('/:'), `unreplaced parameter in ${url}`);
       const payload = route.method === 'GET' || route.method === 'DELETE'
         ? undefined
         : route.url.endsWith('/invitations') ? { email: 'mallory@b.test', role: 'admin' } : { role: 'viewer' };
@@ -143,7 +156,11 @@ describe('cross-tenant access', () => {
     const org = Organization.parse((await alice.get(`/v1/organizations/${orgA}`)).json());
     assert.equal(org.displayName, 'Org A');
     const entries = await db.owner.query(`select status, count(*)::int as n from journal_entry where tenant_id = $1 group by status`, [orgA]);
-    assert.deepEqual(entries.rows.sort((a, b) => a.status.localeCompare(b.status)), [{ status: 'draft', n: 1 }, { status: 'posted', n: 1 }], 'no reversal, extra draft or change from tenant B');
+    assert.deepEqual(entries.rows.sort((a, b) => a.status.localeCompare(b.status)), [{ status: 'draft', n: 1 }, { status: 'posted', n: 3 }], 'no reversal, extra draft or change from tenant B');
+    const invoicing = await db.owner.query(`select (select count(*) from invoice where tenant_id = $1)::int as invoices, (select count(*) from payment where tenant_id = $1)::int as payments,
+      (select count(*) from document_void where tenant_id = $1)::int as voids, (select count(*) from invoice_profile where tenant_id = $1)::int as profiles,
+      (select notes from invoice where id = $2) as notes`, [orgA, ledgerIds.invoice]);
+    assert.deepEqual(invoicing.rows[0], { invoices: 1, payments: 1, voids: 0, profiles: 0, notes: '' }, 'tenant B changed no invoice, payment or profile');
     const attachments = await db.owner.query(`select count(*)::int as n from attachment where tenant_id = $1`, [orgA]);
     assert.equal(attachments.rows[0].n, 1, 'tenant B could not attach');
     const contact = await db.owner.query(`select name, status from contact where id = $1`, [ledgerIds.contact]);
@@ -233,7 +250,9 @@ describe('unauthenticated access', () => {
         .replace(':accountId', ledgerIds.account).replace(':entryId', ledgerIds.entry)
         .replace(':contactId', ledgerIds.contact)
         .replace(':documentId', ledgerIds.document)
-        .replace(':attachmentId', ledgerIds.attachment);
+        .replace(':attachmentId', ledgerIds.attachment)
+        .replace(':invoiceId', ledgerIds.invoice)
+        .replace(':paymentId', ledgerIds.payment);
       const r = await anon.request({ method: route.method, url, ...(['POST', 'PATCH', 'PUT'].includes(route.method) ? { payload: {} } : {}) });
       assert.equal(r.statusCode, 401, `${route.method} ${route.url}`);
     }

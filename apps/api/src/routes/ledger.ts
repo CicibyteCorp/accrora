@@ -32,7 +32,7 @@ import {
 import { isLocale } from '@accrora/i18n';
 import { audit } from '../audit.ts';
 import { withContext, type Db, type Tx } from '../db/client.ts';
-import { account, journalEntry, journalLine, ledgerDocument, ledgerSettings, organization } from '../db/schema.ts';
+import { account, invoice, journalEntry, journalLine, ledgerDocument, ledgerSettings, organization, payment } from '../db/schema.ts';
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
 
@@ -464,8 +464,17 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
    * Ters kayıt (tek yol): satırlar packages/core reverseEntry ile üretilir; kaynak bağlantısı korunur (A8, A13).
    * Aynı idempotency anahtarı ve özet → mevcut ters kayıt (replayed); farklı özet → 409.
    */
+  /** Kayıt bir faturaya, dekonta veya tahsilat/ödemeye bağlı mı (M4)? */
+  async function invoicingLink(tx: Tx, tenantId: string, entryId: string): Promise<boolean> {
+    const [i] = await tx.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.tenantId, tenantId), eq(invoice.journalEntryId, entryId)));
+    if (i) return true;
+    const [p] = await tx.select({ id: payment.id }).from(payment).where(and(eq(payment.tenantId, tenantId), eq(payment.journalEntryId, entryId)));
+    return !!p;
+  }
+
   async function reverseInTx(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, entryId: string,
-    date: string, key: string | undefined, hash: string): Promise<{ id: string; replayed: boolean }> {
+    date: string, key: string | undefined, hash: string,
+    options: { linked?: boolean; beforeStatus?: (reversalId: string) => Promise<void> } = {}): Promise<{ id: string; replayed: boolean }> {
     if (key) {
       const [existing] = await tx.select({ id: journalEntry.id, hash: journalEntry.requestHash }).from(journalEntry)
         .where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.idempotencyKey, key)));
@@ -482,6 +491,14 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
       const [doc] = await tx.select({ id: ledgerDocument.id }).from(ledgerDocument)
         .where(and(eq(ledgerDocument.tenantId, ctx.tenantId), eq(ledgerDocument.journalEntryId, original.entry.reversalOf)));
       if (doc) throw new HttpError(409, 'document_void_final', 'a voided document stays voided; record a new document instead');
+      if (await invoicingLink(tx, ctx.tenantId, original.entry.reversalOf)) {
+        throw new HttpError(409, 'document_void_final', 'a voided document stays voided; record a new document instead');
+      }
+    }
+    // Faturaya/ödemeye bağlı kayıt genel yevmiyeden ters çevrilmez; yalnız belge yolunun iptaliyle (veritabanı
+    // kesinleştirmede iptal satırını ister; onay bekleyen yol için burada baştan reddedilir).
+    if (!options.linked && await invoicingLink(tx, ctx.tenantId, entryId)) {
+      throw new HttpError(409, 'linked_entry_reverse_forbidden', 'this entry belongs to an invoice or payment; void it there');
     }
     const posted = coreEntryFrom(original);
     const id = randomUUID();
@@ -500,6 +517,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     });
     await insertLines(tx, ctx.tenantId, id, reversal.baseCurrency,
       reversal.lines.map((l) => ({ accountId: l.accountId, amount: l.amount, description: null })));
+    if (options.beforeStatus) await options.beforeStatus(id);
     const status = settings?.requireApproval ? 'pending_approval' : 'posted';
     await tx.update(journalEntry).set({ status }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, id)));
     await auditEntry(tx, request, ctx, 'journal.reversed', entryId, { reversalId: id, status });
@@ -531,5 +549,5 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     }
   });
 
-  return { loadEntry, entryView, coreEntryFrom, insertLines, setEntryStatus, reverseInTx, requestHash, auditEntry, baseCurrency, uniqueViolation };
+  return { loadEntry, entryView, coreEntryFrom, insertLines, setEntryStatus, reverseInTx, requestHash, auditEntry, baseCurrency, uniqueViolation, invoicingLink };
 }

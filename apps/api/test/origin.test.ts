@@ -30,6 +30,12 @@ before(async () => {
   ids.userId = members[0].userId;
   ids.invitationId = (await owner.post(`/v1/organizations/${org}/invitations`, { email: 'x@origin.test', role: 'viewer' })).json().id;
   ids.attachmentId = '00000000-0000-4000-8000-000000000000';
+  const customer = (await owner.post(`/v1/organizations/${org}/contacts`, { kind: 'customer', name: 'C' })).json().id;
+  ids.invoiceId = (await owner.post(`/v1/organizations/${org}/invoices`, { kind: 'sales', contactId: customer, issueDate: '2026-11-20', dueDate: '2026-11-30',
+    lines: [{ accountId: by('4000'), unitPrice: '5.00' }] })).json().id;
+  await owner.post(`/v1/organizations/${org}/invoices/${ids.invoiceId}/post`);
+  ids.paymentId = (await owner.post(`/v1/organizations/${org}/invoices/${ids.invoiceId}/payments`, { date: '2026-11-21', amount: '1.00', cashAccountId: by('1010') })).json().id;
+  assert.ok(ids.invoiceId && ids.paymentId, 'invoice fixtures');
 });
 
 after(async () => {
@@ -55,7 +61,11 @@ async function snapshot() {
            (select count(*) from account where status = 'archived')::int as archived,
            (select count(*) from invitation where revoked_at is not null)::int as revoked,
            (select count(*) from organization)::int as orgs,
-           (select count(*) from attachment)::int as attachments`);
+           (select count(*) from attachment)::int as attachments,
+           (select count(*) from invoice)::int as invoices,
+           (select count(*) from payment)::int as payments,
+           (select count(*) from document_void)::int as voids,
+           (select count(*) from invoice_profile)::int as profiles`);
   return r.rows[0];
 }
 
