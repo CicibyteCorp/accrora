@@ -43,6 +43,20 @@
       "when": 1795878892297,
       "tag": "0005_ledger_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795880538181,
+      "tag": "0006_four_eyes_ranges",
+      "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1795880538629,
+      "tag": "0007_review_fixes",
+      "breakpoints": true
     }
   ]
 }

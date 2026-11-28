@@ -454,9 +454,23 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
 
   // Ters kayıt: satırlar packages/core reverseEntry ile üretilir; kaynak bağlantısı korunur (A8, A13).
   app.post(`${base}/journal-entries/:entryId/reverse`, async (request, reply) => {
+    let key: string | undefined;
+    let hash = '';
+    try {
     const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
       const entryId = idParam(request, 'entryId');
       const body = parse(ReverseEntryBody, request.body);
+      key = body.idempotencyKey;
+      // Özet ters çevrilen kaydı da içerir: aynı anahtar başka bir kayıtla gelirse çakışmadır.
+      hash = requestHash({ reverse: entryId, date: body.date });
+      if (key) {
+        const [existing] = await tx.select({ id: journalEntry.id, hash: journalEntry.requestHash }).from(journalEntry)
+          .where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.idempotencyKey, key)));
+        if (existing) {
+          if (existing.hash !== hash) throw new HttpError(409, 'idempotency_conflict', 'this idempotency key was used with a different request');
+          return { status: 200, view: entryView(await loadEntry(tx, ctx.tenantId, existing.id)) };
+        }
+      }
       const original = await loadEntry(tx, ctx.tenantId, entryId);
       if (original.entry.status !== 'posted') throw new HttpError(409, 'not_posted', 'only a posted entry can be reversed');
       if (original.reversedBy) throw new HttpError(409, 'already_reversed', 'this entry has already been reversed');
@@ -473,15 +487,23 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
         id, tenantId: ctx.tenantId, entryType: 'reversal', entryDate: reversal.date, currency: reversal.baseCurrency,
         description: original.entry.description, reversalOf: entryId,
         sourceType: original.entry.sourceType, sourceId: original.entry.sourceId,
-        idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? requestHash(body) : null,
+        idempotencyKey: key ?? null, requestHash: key ? hash : null,
       });
       await insertLines(tx, ctx.tenantId, id, reversal.baseCurrency,
         reversal.lines.map((l) => ({ accountId: l.accountId, amount: l.amount, description: null })));
       const status = settings?.requireApproval ? 'pending_approval' : 'posted';
       await tx.update(journalEntry).set({ status }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, id)));
       await auditEntry(tx, request, ctx, 'journal.reversed', entryId, { reversalId: id, status });
-      return entryView(await loadEntry(tx, ctx.tenantId, id));
+      return { status: 201, view: entryView(await loadEntry(tx, ctx.tenantId, id)) };
     });
-    return reply.status(201).send(created);
+    return reply.status(created.status).send(created.view);
+    } catch (error) {
+      // Eşzamanlı aynı anahtar: ilk sonucun aynısı döner (gövde aynıysa).
+      if (key && uniqueViolation(error, 'journal_entry_idempotency_uq')) {
+        const replayed = await replay(request, reply, key, hash);
+        if (replayed) return replayed;
+      }
+      throw error;
+    }
   });
 }

@@ -29,4 +29,6 @@ Normal bakiye: varlık ve gider borç; borç, özkaynak ve gelir alacak. Ters (c
 
 Veritabanında ek olarak (M2): kayıt organizasyonun ana para biriminde olmalı (K6, bileşik yabancı anahtar); satır yalnız aynı
 kiracının hesabına ve kaydına bağlanır; dönem kârı (`current_earnings`) hesabına kayıt atılmaz (A14'ün veritabanı tarafı);
-açılış bakiyesi yalnız bilanço hesaplarına yazılır; onay zorunluysa yazar kendi kaydını onaylayamaz.
+açılış bakiyesi yalnız bilanço hesaplarına yazılır; onay zorunluysa kaydı oluşturan, gönderen veya düzenleyen onaylayamaz (K35);
+geçmişi olan hesabın türü ve alt türü değişmez; arşivli hesaba yalnız orijinalin aynası olan ters kayıt yazılabilir (K36);
+saklanan tutar işaretli 64 bit en küçük birimdir, kayıt tarihi 1900–2200 aralığındadır (K37).

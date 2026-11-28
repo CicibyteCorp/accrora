@@ -103,3 +103,56 @@ test('upgrading a database from 0003 keeps data and backfills ledger settings', 
     await rm(old, { recursive: true, force: true });
   }
 });
+
+test('upgrading from 0005 backfills contributors on open entries', async () => {
+  const { bootstrapCluster, createDatabase, dropDatabase } = await import('../src/db/bootstrap.ts');
+  const { runMigrations } = await import('../src/db/migrate.ts');
+  const { default: pg } = await import('pg');
+  const { mkdir, writeFile, copyFile, readFile } = await import('node:fs/promises');
+  const admin = process.env.DATABASE_ADMIN_URL!;
+  const ownerPassword = process.env.ACCRORA_OWNER_PASSWORD!;
+  const appPassword = process.env.ACCRORA_APP_PASSWORD!;
+  const name = `accrora_test_upgrade_${randomBytes(4).toString('hex')}`;
+  const url = (user: string, password: string) => {
+    const u = new URL(admin); u.username = user; u.password = password; u.pathname = `/${name}`; return u.toString();
+  };
+  const rel = `.upgrade-${randomBytes(4).toString('hex')}`;
+  const old = join(apiDir, rel);
+  await mkdir(join(old, 'meta'), { recursive: true });
+  const journal = JSON.parse(await readFile(join(apiDir, 'drizzle/meta/_journal.json'), 'utf8'));
+  journal.entries = journal.entries.filter((e: { idx: number }) => e.idx <= 5);
+  await writeFile(join(old, 'meta/_journal.json'), JSON.stringify(journal));
+  for (const e of journal.entries) await copyFile(join(apiDir, 'drizzle', `${e.tag}.sql`), join(old, `${e.tag}.sql`));
+  await bootstrapCluster(admin, { ownerPassword, appPassword });
+  await createDatabase(admin, name);
+  const ownerPool = new pg.Pool({ connectionString: url('accrora_owner', ownerPassword) });
+  const appPool = new pg.Pool({ connectionString: url('accrora_app', appPassword) });
+  try {
+    await runMigrations(url('accrora_owner', ownerPassword), old);
+    await ownerPool.query(`insert into auth_user (id, name, email, email_verified) values ('u5', 'U5', 'u5@u.test', true)`);
+    const c = await appPool.connect();
+    let entry = '';
+    try {
+      await c.query('begin');
+      await c.query(`select set_config('app.user_id', 'u5', true)`);
+      const org = (await c.query(`select app.create_organization('Five', null, 'USD', 'en', 'UTC') as id`)).rows[0].id;
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [org]);
+      const a = (code: string, type: string, subtype: string) => c.query(
+        `insert into account (tenant_id, code, name, type, subtype) values ($1, $2, $2, $3, $4) returning id`, [org, code, type, subtype]);
+      const cash = (await a('1000', 'asset', 'cash_bank')).rows[0].id;
+      const sales = (await a('4000', 'income', 'sales')).rows[0].id;
+      entry = (await c.query(`insert into journal_entry (tenant_id, entry_date, currency) values ($1, '2026-11-28', 'USD') returning id`, [org])).rows[0].id;
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, 1, $3, 5, 'USD'), ($1, $2, 2, $4, -5, 'USD')`, [org, entry, cash, sales]);
+      await c.query(`update journal_entry set status = 'pending_approval' where id = $1`, [entry]);
+      await c.query('commit');
+    } finally { c.release(); }
+    await runMigrations(url('accrora_owner', ownerPassword));
+    const r = await ownerPool.query(`select contributors, status from journal_entry where id = $1`, [entry]);
+    assert.deepEqual(r.rows[0], { contributors: ['u5'], status: 'pending_approval' });
+  } finally {
+    await ownerPool.end();
+    await appPool.end();
+    await dropDatabase(admin, name);
+    await rm(old, { recursive: true, force: true });
+  }
+});

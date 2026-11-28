@@ -460,7 +460,7 @@ describe('review fixes (M2 verification)', () => {
     t.after(approvalOff);
     const id = await approvalDraft({ userId: carol, tenantId: orgA });
     await asApp(db.app, daveCtx(), (c) => c.query(`update journal_line set amount_minor = amount_minor * 9999 where entry_id = $1`, [id]));
-    await submit(daveCtx(), id);
+    await submit({ userId: carol, tenantId: orgA }, id); // gönderen yazar: yalnız satır düzenlemesi engellemeli
     await assert.rejects(approve(daveCtx(), id), fails('approver_must_differ'));
     await approve(A, id); // ne yazan ne düzenleyen
     await approvalOff();
@@ -476,8 +476,10 @@ describe('review fixes (M2 verification)', () => {
     await submit(daveCtx(), submitted);
     await assert.rejects(approve(daveCtx(), submitted), fails('approver_must_differ'));
     const added = await approvalDraft({ userId: carol, tenantId: orgA });
-    await asApp(db.app, daveCtx(), (c) => insertLines(c, orgA, added, [[acc.bank!, 1]]).then(() =>
-      c.query(`delete from journal_line where entry_id = $1 and account_id = $2`, [added, acc.bank])));
+    await asApp(db.app, daveCtx(), async (c) => {
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, 3, $3, 1, 'USD')`, [orgA, added, acc.bank]);
+      await c.query(`delete from journal_line where entry_id = $1 and line_no = 3`, [added]);
+    });
     await submit({ userId: carol, tenantId: orgA }, added);
     await assert.rejects(approve(daveCtx(), added), fails('approver_must_differ'));
     await approvalOff();

@@ -42,10 +42,21 @@ export class JournalError extends Error {
   }
 }
 
-function assertCalendarDate(date: string): void {
+/** Kayıt tarihinin kabul edilen yıl aralığı (veritabanı CHECK kısıtı ve API sözleşmesiyle aynı). */
+export const MIN_ENTRY_YEAR = 1900;
+export const MAX_ENTRY_YEAR = 2200;
+
+/** Gerçek bir takvim günü ve yıl aralığı içinde mi (YYYY-MM-DD). */
+export function isSupportedDate(date: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return false;
+  const year = Number(date.slice(0, 4));
+  if (year < MIN_ENTRY_YEAR || year > MAX_ENTRY_YEAR) return false;
   const parsed = new Date(`${date}T00:00:00Z`);
-  const real = !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
-  if (!real) throw new JournalError('INVALID_DATE', JSON.stringify(date));
+  return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === date;
+}
+
+function assertCalendarDate(date: string): void {
+  if (!isSupportedDate(date)) throw new JournalError('INVALID_DATE', JSON.stringify(date));
 }
 
 function assertValid({ date, baseCurrency, lines }: JournalInput): void {

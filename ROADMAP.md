@@ -58,6 +58,7 @@ Muhasebe işleri:
 - [x] Veritabanında değiştirilemezlik (tablo sahibine karşı da; TRUNCATE yok), ertelenmiş kısıt tetikleyicisiyle denge ve en az iki satır, bileşik yabancı anahtarlar, kiracı başına boşluksuz kayıt numarası
 - [x] RLS ve kiracılar arası testler: `account`, `journal_entry`, `journal_line`, `ledger_settings` (+ `currency` başvuru tablosu)
 - [x] Defter ekranları TR/EN: hesap planı, hesap dökümü, yevmiye listesi/formu/ayrıntısı, defter ayarları
+- [x] Bağımsız doğrulama düzeltmeleri (2026-11-28, migrasyon `0006`, `0007`): geçmişli hesapta alt tür kilidi; dört göz (oluşturan, gönderen, düzenleyen onaylayamaz — K35); int64 tutar sınırı (400) ve 64 biti aşan toplamların doğru gösterimi; tarih aralığı 1900–2200 (400); ters kayıtta idempotency yeniden oynatma; arşivli hesapta aynalık şartıyla ters kayıt (K36)
 - [ ] Alt türlerin arayüzde çevirisi (şimdilik anahtar gösteriliyor)
 - [ ] Taslak düzenleme ekranı (API var: `PATCH /journal-entries/:id`; arayüzde yalnız yeni kayıt ve eylemler)
 - [ ] Tarayıcı uçtan uca testi (Playwright) — M1'den açık
@@ -65,11 +66,13 @@ Muhasebe işleri:
 **Kabul:** ACCOUNTING_RULES.md'deki her kuralın otomatik testi var ve geçiyor.
 Durum (2026-11-28): M2 sütunundaki A1, A2, A5–A13 için veritabanı testleri geçiyor; her kural için zorlama geçici olarak geri alınınca ilgili test başarısız oluyor (mutasyon denetimi). A14 ve A15 M3'tedir.
 
-Son test koşusu (2026-11-28): core 40, i18n 5, api-client 7, web 5, api 152 — hepsi geçti; `next build` başarılı; duman testi geçti.
+Son test koşusu (2026-11-28, doğrulama düzeltmelerinden sonra): core 43, i18n 5, api-client 8, web 5, api 168 — hepsi geçti; `next build` başarılı; duman testi geçti.
 
 M1'den süren açık maddeler: gerçek e-posta gönderimi, parola sıfırlama, **vekil arkasında tek hız sınırı kovası (üretim engeli)**, MFA arayüzü.
 
 ## M3 — Günlük defter tutma (ilk kullanılabilir sürüm)
+
+- [ ] Raporlar (mizan, defter-i kebir, bilanço) **bakiyesi olan arşivli hesapları göstermek zorunda**: ters kayıt arşivli hesapta bakiye oluşturabilir (K36)
 
 - [ ] Gelir ve gider kaydı, müşteri/tedarikçi, fiş eki
 - [ ] Mizan, defter-i kebir, gelir tablosu, bilanço; CSV dışa aktarma

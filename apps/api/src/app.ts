@@ -68,6 +68,7 @@ const domainErrors: Record<string, [number, string]> = {
   account_archived: [409, 'the account is archived'],
   account_has_history: [409, 'an account with history cannot be deleted; archive it'],
   account_type_locked: [409, 'the type of an account with history cannot change'],
+  account_subtype_locked: [409, 'the subtype of an account with history cannot change'],
   account_identity_immutable: [400, 'this field cannot change'],
   current_earnings_not_postable: [400, 'current period earnings are computed and cannot be posted to'],
   opening_balance_accounts: [400, 'opening balances use only balance sheet accounts'],
@@ -125,6 +126,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       return sendError(reply, 409, 'conflict', 'already exists');
     }
     if (dbError?.code === '23503') return sendError(reply, 400, 'invalid_reference', 'a referenced record does not exist in this organization');
+    if (dbError?.code === '22003') return sendError(reply, 400, 'invalid_amount', 'the amount is out of range');
+    if (dbError?.code === '22008' || dbError?.code === '22007') return sendError(reply, 400, 'invalid_request', 'the date is out of range');
     if (dbError?.code === '40001') return sendError(reply, 409, 'concurrent_change', 'a concurrent change happened; retry');
     if (dbError?.code === '23514' || dbError?.code === '22P02') {
       return sendError(reply, 400, 'invalid_request', 'invalid request');

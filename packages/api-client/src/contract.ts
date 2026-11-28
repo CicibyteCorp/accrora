@@ -1,6 +1,6 @@
 // /v1 API sözleşmesi: sunucu (apps/api) ve istemciler aynı şemaları kullanır.
 import { z } from 'zod';
-import { accountSubtypes, accountTypes, isValidSubtype, supportedCurrencies } from '@accrora/core';
+import { accountSubtypes, accountTypes, isSupportedDate, isValidSubtype, supportedCurrencies } from '@accrora/core';
 
 export const roles = ['owner', 'admin', 'accountant', 'member', 'viewer'] as const;
 export const Role = z.enum(roles);
@@ -99,8 +99,12 @@ export type AuditEntry = z.infer<typeof AuditEntry>;
 // ---------------- Defter (M2) ----------------
 
 /** Tutarlar her zaman metindir ("-1234.50"); JSON sayısı kabul edilmez (A1). Basamak denetimi sunucuda para birimine göre (A2). */
-export const Amount = z.string().regex(/^-?\d{1,18}(\.\d{1,4})?$/, 'amount must be a decimal string');
-export const IsoDate = z.iso.date();
+// Tam kısım en çok 15 hane: en büyük basamaklı para birimiyle (KWD, 3) bile 64 bit en küçük birime sığar.
+// Kesin sınır para birimine göre sunucuda (parseMoney, OUT_OF_RANGE) denetlenir.
+export const Amount = z.string().regex(/^-?\d{1,15}(\.\d{1,4})?$/, 'amount must be a decimal string with at most 15 integer digits');
+/** Yanıtlardaki tutar ve toplamlar: sınırsız ondalık metin (toplamlar 64 biti aşabilir). */
+export const DecimalText = z.string().regex(/^-?\d+(\.\d+)?$/);
+export const IsoDate = z.iso.date().refine(isSupportedDate, { message: 'date must be between 1900-01-01 and 2200-12-31' });
 
 export const AccountType = z.enum(accountTypes);
 export const AccountSubtype = z.enum(Object.values(accountSubtypes).flat() as [string, ...string[]]);
@@ -191,7 +195,7 @@ export const JournalLine = z.object({
   accountId: z.uuid(),
   accountCode: z.string(),
   accountName: z.string(),
-  amount: Amount,
+  amount: DecimalText,
   description: z.string().nullable(),
 });
 
@@ -217,7 +221,7 @@ export const JournalEntry = z.object({
 });
 export type JournalEntry = z.infer<typeof JournalEntry>;
 
-export const JournalEntrySummary = JournalEntry.omit({ lines: true }).extend({ total: Amount });
+export const JournalEntrySummary = JournalEntry.omit({ lines: true }).extend({ total: DecimalText });
 export type JournalEntrySummary = z.infer<typeof JournalEntrySummary>;
 
 export const LedgerSettings = z.object({
@@ -234,8 +238,8 @@ export const AccountLedger = z.object({
   account: Account,
   lines: z.array(z.object({
     entryId: z.uuid(), entryNumber: z.string(), date: IsoDate, description: z.string(),
-    amount: Amount, balance: Amount,
+    amount: DecimalText, balance: DecimalText,
   })),
-  balance: Amount,
+  balance: DecimalText,
 });
 export type AccountLedger = z.infer<typeof AccountLedger>;

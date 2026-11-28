@@ -296,6 +296,13 @@ describe('review fixes (M2 verification)', () => {
     assert.equal(self.statusCode, 403);
     assert.equal(self.json().error.code, 'approver_must_differ');
     assert.equal((await owner.post(`${base()}/journal-entries/${draft.id}/approve`)).statusCode, 200);
+    // Düzenleyen göndermese de onaylayamaz.
+    const second = JournalEntry.parse((await createEntry(accountant, { lines: [line(acc.cash_bank!, '11.00'), line(acc.sales!, '-11.00')] })).json());
+    await admin.patch(`${base()}/journal-entries/${second.id}`, { lines: [line(acc.cash_bank!, '88888.00'), line(acc.sales!, '-88888.00')] });
+    assert.equal((await accountant.post(`${base()}/journal-entries/${second.id}/submit`)).statusCode, 200);
+    const editor = await admin.post(`${base()}/journal-entries/${second.id}/approve`);
+    assert.equal(editor.statusCode, 403);
+    assert.equal(editor.json().error.code, 'approver_must_differ');
     await owner.patch(`${base()}/ledger/settings`, { requireApproval: false });
   });
 

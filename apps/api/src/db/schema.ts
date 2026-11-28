@@ -242,7 +242,9 @@ export const currency = pgTable(
 );
 
 /** Kiracı başına defter ayarları: onay zorunluluğu, kilit tarihi, kayıt numarası sayacı. */
-export const ledgerSettings = pgTable('ledger_settings', {
+export const ledgerSettings = pgTable(
+  'ledger_settings',
+  {
   tenantId: uuid('tenant_id').primaryKey().references(() => organization.id, { onDelete: 'restrict' }),
   requireApproval: boolean('require_approval').notNull().default(false),
   lockedThrough: date('locked_through', { mode: 'string' }),
@@ -250,7 +252,9 @@ export const ledgerSettings = pgTable('ledger_settings', {
   lockChangeReason: text('lock_change_reason'),
   nextEntryNumber: bigint('next_entry_number', { mode: 'bigint' }).notNull().default(sql`1`),
   updatedAt: updatedAt(),
-});
+  },
+  (t) => [check('ledger_settings_lock_range_check', sql`${t.lockedThrough} is null or ${t.lockedThrough} between '1900-01-01' and '2200-12-31'`)],
+);
 
 export const account = pgTable(
   'account',
@@ -301,6 +305,8 @@ export const journalEntry = pgTable(
     idempotencyKey: text('idempotency_key'),
     /** İsteğin özeti: aynı anahtarla farklı içerik gelirse çakışma olarak reddedilir. */
     requestHash: text('request_hash'),
+    /** Kaydı oluşturan ve içeriğini (başlık veya satır) değiştiren herkes; tetikleyiciler doldurur. Onaylayamazlar. */
+    contributors: text('contributors').array().notNull().default(sql`'{}'::text[]`),
     createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -327,6 +333,7 @@ export const journalEntry = pgTable(
     check('journal_entry_source_check', sql`(${t.sourceType} is null and ${t.sourceId} is null) or (length(${t.sourceType}) between 1 and 50 and length(${t.sourceId}) between 1 and 200)`),
     check('journal_entry_idempotency_check', sql`${t.idempotencyKey} is null or length(${t.idempotencyKey}) between 1 and 200`),
     check('journal_entry_description_check', sql`length(${t.description}) <= 500`),
+    check('journal_entry_date_range_check', sql`${t.entryDate} between '1900-01-01' and '2200-12-31'`),
   ],
 );
 

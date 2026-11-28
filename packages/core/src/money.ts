@@ -31,7 +31,8 @@ export type MoneyErrorCode =
   | 'INVALID_AMOUNT'
   | 'TOO_PRECISE'
   | 'CURRENCY_MISMATCH'
-  | 'INVALID_WEIGHTS';
+  | 'INVALID_WEIGHTS'
+  | 'OUT_OF_RANGE';
 
 export class MoneyError extends Error {
   readonly code: MoneyErrorCode;
@@ -63,6 +64,10 @@ export function money(minor: bigint, currency: string): Money {
   return Object.freeze({ minor, currency });
 }
 
+/** Saklanan tutarın sınırı: veritabanındaki `bigint` (işaretli 64 bit) en küçük birim. Toplamlar bu sınırla kısıtlı değildir. */
+export const MAX_STORED_MINOR = 9223372036854775807n;
+export const MIN_STORED_MINOR = -9223372036854775808n;
+
 export function parseMoney(text: string, currency: string): Money {
   const exponent = exponentOf(currency);
   const { negative, whole, fraction } = splitDecimal(text);
@@ -70,7 +75,11 @@ export function parseMoney(text: string, currency: string): Money {
     throw new MoneyError('TOO_PRECISE', `${text} ${currency} allows ${exponent} decimals`);
   }
   const units = BigInt(whole + fraction.padEnd(exponent, '0'));
-  return money(negative ? -units : units, currency);
+  const minor = negative ? -units : units;
+  if (minor > MAX_STORED_MINOR || minor < MIN_STORED_MINOR) {
+    throw new MoneyError('OUT_OF_RANGE', `${text} ${currency} does not fit 64-bit minor units`);
+  }
+  return money(minor, currency);
 }
 
 export function toDecimalString({ minor, currency }: Money): string {

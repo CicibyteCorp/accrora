@@ -1,0 +1,3 @@
+ALTER TABLE "journal_entry" ADD COLUMN "contributors" text[] DEFAULT '{}'::text[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "journal_entry" ADD CONSTRAINT "journal_entry_date_range_check" CHECK ("journal_entry"."entry_date" between '1900-01-01' and '2200-12-31');--> statement-breakpoint
+ALTER TABLE "ledger_settings" ADD CONSTRAINT "ledger_settings_lock_range_check" CHECK ("ledger_settings"."locked_through" is null or "ledger_settings"."locked_through" between '1900-01-01' and '2200-12-31');
