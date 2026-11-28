@@ -73,7 +73,7 @@ Durum (2026-11-28): M2 sütunundaki A1, A2, A5–A13 için veritabanı testleri 
 
 Son test koşusu (2026-11-28, doğrulama düzeltmelerinden sonra): core 43, i18n 5, api-client 8, web 5, api 168 — hepsi geçti; `next build` başarılı; duman testi geçti.
 
-M1'den süren açık maddeler: gerçek e-posta gönderimi (SMTP hazır, bağlama onayı bekliyor), **vekil arkasında tek hız sınırı kovası (üretim engeli)**, MFA arayüzü. Parola sıfırlama `m1-email-reset` dalında.
+M1'den süren açık maddeler: gerçek e-posta gönderimi (SMTP hazır, bağlama onayı bekliyor), **vekil arkasında tek hız sınırı kovası (üretim engeli)**, MFA arayüzü. Parola sıfırlama `main`'de.
 
 ## M3 — Günlük defter tutma (ilk kullanılabilir sürüm)
 
@@ -100,7 +100,9 @@ Durum (2026-11-28): web için **otomatik testle sağlandı** (`apps/e2e/tests/bo
 
 Son test koşusu (2026-11-28, doğrulama düzeltmelerinden sonra): core 43, i18n 6, api-client 8, web 5, api 239 — hepsi geçti; `next build` başarılı; duman testi geçti; Playwright 2/2.
 
-### Dal `m1-email-reset` (2026-11-28, `main`'e birleştirilmedi; kurucu onayı bekliyor)
+### E-posta ve parola sıfırlama (dal `m1-email-reset`)
+
+Kurucu onayıyla 2026-11-29'da `main`'e birleştirildi (bağımsız doğrulama `74f0c6b` üzerinde: 365 test, duman testi, Playwright 4/4, 22 kötüye kullanım denemesi). Açık: davet akışının tarayıcı testi yok; gönderim süreç içinde yapılır, süreç kesilirse e-posta kaybolur.
 
 SMTP bağdaştırıcısı, parola sıfırlama, e-posta içerikleri, gönderim sınırları, yeniden gönderme yolları, `/v1` kancalarında `routeOptions.url`. Migrasyon `0011_mail_delivery`, `0012_mail_rules`, `0013_mail_pools` (yeni tablo ve iki fonksiyon, 0013 `app.reserve_mail`'i yeniden tanımlar; mevcut veri değişmez). Mutasyon denetimi: 27 + 8 zorlamanın her biri geri alınınca ilgili test başarısız oldu.
 
