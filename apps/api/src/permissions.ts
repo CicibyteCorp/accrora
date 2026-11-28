@@ -1,0 +1,27 @@
+// Rol matrisi: sunucu tarafındaki tek yetki kaynağı. RLS politikaları aynı kuralları ikinci kez zorlar.
+import type { Role } from '@accrora/api-client/contract';
+
+const everyone: readonly Role[] = ['owner', 'admin', 'accountant', 'member', 'viewer'];
+const managers: readonly Role[] = ['owner', 'admin'];
+
+export const permissionMatrix = {
+  'organization.read': everyone,
+  'organization.update': managers,
+  'members.read': everyone,
+  'members.manage': managers,
+  'invitations.manage': managers,
+  'audit.read': managers,
+} as const satisfies Record<string, readonly Role[]>;
+
+export type Permission = keyof typeof permissionMatrix;
+
+export function can(role: Role, permission: Permission): boolean {
+  return (permissionMatrix[permission] as readonly Role[]).includes(role);
+}
+
+/** Sahip rolünü yalnız sahip verebilir veya alabilir; yönetici sahip satırına dokunamaz. */
+export function canChangeRole(actor: Role, from: Role, to: Role): boolean {
+  if (!can(actor, 'members.manage')) return false;
+  if (from === 'owner' || to === 'owner') return actor === 'owner';
+  return true;
+}

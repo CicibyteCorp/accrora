@@ -26,7 +26,12 @@ export async function createTestApp(db: TestDatabase): Promise<TestApp> {
 
 export class Session {
   cookie = '';
-  constructor(readonly t: TestApp, readonly ip: string) {}
+  readonly t: TestApp;
+  readonly ip: string;
+  constructor(t: TestApp, ip: string) {
+    this.t = t;
+    this.ip = ip;
+  }
 
   async request(options: InjectOptions & { method: string; url: string }) {
     const headers: Record<string, string> = { origin: PUBLIC_WEB_URL, ...(options.headers as Record<string, string>) };
@@ -89,7 +94,11 @@ export async function signUp(t: TestApp, email: string, name = email.split('@')[
   const r = await s.post('/auth/sign-up/email', { email, password: PASSWORD, name });
   if (r.statusCode !== 200) throw new Error(`sign-up ${r.statusCode} ${r.body}`);
   const v = await s.get(linkPath(lastMailTo(t.mailer, email), 'verify-email'));
-  if (v.statusCode !== 200) throw new Error(`verify ${v.statusCode} ${v.body}`);
+  // Doğrulama bağlantısı callbackURL taşır: başarıda hatasız yönlendirme döner.
+  const location = String(v.headers.location ?? '');
+  if (!(v.statusCode === 200 || (v.statusCode === 302 && !location.includes('error')))) {
+    throw new Error(`verify ${v.statusCode} ${location} ${v.body}`);
+  }
   const i = await s.post('/auth/sign-in/email', { email, password: PASSWORD });
   if (i.statusCode !== 200) throw new Error(`sign-in ${i.statusCode} ${i.body}`);
   return s;

@@ -16,6 +16,9 @@ importers:
       '@accrora/core':
         specifier: workspace:*
         version: link:../../packages/core
+      '@accrora/i18n':
+        specifier: workspace:*
+        version: link:../../packages/i18n
       '@fastify/helmet':
         specifier: 13.2.0
         version: 13.2.0

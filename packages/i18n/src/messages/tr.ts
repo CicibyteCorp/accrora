@@ -39,6 +39,10 @@ export const tr = {
   'role.member': 'Üye',
   'role.viewer': 'Görüntüleyici',
   'audit.title': 'Denetim kaydı',
+  'mail.verify.subject': "Accrora e-posta adresinizi doğrulayın",
+  'mail.verify.body': "Merhaba {name},\n\nAccrora hesabınızı etkinleştirmek için bu bağlantıyı açın:\n{url}\n\nBu isteği siz yapmadıysanız bu e-postayı yok sayın.",
+  'mail.invite.subject': "{org} sizi Accrora'ya davet etti",
+  'mail.invite.body': "Merhaba,\n\n{inviter}, sizi Accrora'da {org} organizasyonuna {role} olarak davet etti.\nDaveti kabul etmek için bu bağlantıyı açın (7 gün geçerli):\n{url}\n\nBu daveti beklemiyorsanız bu e-postayı yok sayın.",
   'error.generic': 'Bir hata oluştu. Lütfen tekrar deneyin.',
   'error.notFound': 'Sayfa bulunamadı.',
 } as const;

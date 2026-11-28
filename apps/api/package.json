@@ -9,11 +9,13 @@
   "scripts": {
     "start": "node src/server.ts",
     "test": "node --test --test-concurrency=1 \"test/*.test.ts\"",
-    "typecheck": "tsc -p tsconfig.json"
+    "typecheck": "tsc -p tsconfig.json",
+    "db:generate": "drizzle-kit generate"
   },
   "dependencies": {
     "@accrora/api-client": "workspace:*",
     "@accrora/core": "workspace:*",
+    "@accrora/i18n": "workspace:*",
     "@fastify/helmet": "13.2.0",
     "@fastify/rate-limit": "11.3.0",
     "better-auth": "1.7.28",

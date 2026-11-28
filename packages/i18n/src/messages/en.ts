@@ -39,6 +39,10 @@ export const en = {
   'role.member': 'Member',
   'role.viewer': 'Viewer',
   'audit.title': 'Audit log',
+  'mail.verify.subject': "Verify your Accrora email address",
+  'mail.verify.body': "Hello {name},\n\nOpen this link to activate your Accrora account:\n{url}\n\nIf you did not request this, ignore this email.",
+  'mail.invite.subject': "{org} invited you to Accrora",
+  'mail.invite.body': "Hello,\n\n{inviter} invited you to join {org} on Accrora as {role}.\nOpen this link to accept (valid for 7 days):\n{url}\n\nIf you were not expecting this invitation, ignore this email.",
   'error.generic': 'Something went wrong. Please try again.',
   'error.notFound': 'Page not found.',
 } as const satisfies Messages;

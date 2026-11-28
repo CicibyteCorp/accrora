@@ -95,13 +95,15 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   fi
 
   # doku başka işler de taşıyor: CPU ve bellek sınırlıdır.
-  printf '%s\n' "$test_script" | docker run "${args[@]}" node:24-bookworm-slim bash -s
+  status=0
+  printf '%s\n' "$test_script" | docker run "${args[@]}" node:24-bookworm-slim bash -s || status=$?
 
-  if [ ! -f pnpm-lock.yaml ] || ! cmp -s "$target_real/pnpm-lock.yaml" pnpm-lock.yaml; then
+  # Kilit dosyası testler başarısız olsa da geri alınır (kurulum başarılıysa).
+  if [ -f "$target_real/pnpm-lock.yaml" ] && { [ ! -f pnpm-lock.yaml ] || ! cmp -s "$target_real/pnpm-lock.yaml" pnpm-lock.yaml; }; then
     cp -- "$target_real/pnpm-lock.yaml" pnpm-lock.yaml
     echo "pnpm-lock.yaml güncellendi; depoya ekle."
   fi
-  exit 0
+  exit "$status"
 fi
 
 # ---------------- ssh kipi (laptop) ----------------

@@ -36,6 +36,14 @@ export const CreateOrganizationBody = z.object({
 });
 export type CreateOrganizationBody = z.infer<typeof CreateOrganizationBody>;
 
+export const UpdateOrganizationBody = z
+  .object({
+    displayName: z.string().trim().min(1).max(200).optional(),
+    legalName: z.string().trim().min(1).max(300).nullable().optional(),
+  })
+  .refine((v) => v.displayName !== undefined || v.legalName !== undefined, 'nothing to update');
+export type UpdateOrganizationBody = z.infer<typeof UpdateOrganizationBody>;
+
 export const Me = z.object({
   user: z.object({ id: z.string(), email: z.email(), name: z.string(), emailVerified: z.boolean() }),
   organizations: z.array(Organization),

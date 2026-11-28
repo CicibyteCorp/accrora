@@ -1,0 +1,347 @@
+// /v1 uç noktaları: organizasyon, üyelik, davet, denetim kaydı.
+// Her kiracı uç noktası `inTenant` üzerinden geçer: oturum → kiracı kimliği doğrulama →
+// üyelik ve rol denetimi → RLS bağlamında işlem. Üye olmayana kaynak varlığı sızdırılmaz (404).
+import { createHash, randomBytes } from 'node:crypto';
+import type { FastifyInstance, FastifyRequest } from 'fastify';
+import { and, desc, eq, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { fromNodeHeaders } from 'better-auth/node';
+import {
+  AcceptInvitationBody,
+  ChangeRoleBody,
+  CreateInvitationBody,
+  CreateOrganizationBody,
+  UpdateOrganizationBody,
+  type Role,
+} from '@accrora/api-client/contract';
+import { isLocale, t } from '@accrora/i18n';
+import type { Auth } from '../auth.ts';
+import { audit } from '../audit.ts';
+import { setTenant, withContext, type Db, type Tx } from '../db/client.ts';
+import { auditLog, authUser, invitation, membership, organization } from '../db/schema.ts';
+import { HttpError, notFound, parse } from '../http.ts';
+import type { Mailer } from '../mail.ts';
+import { can, canChangeRole, type Permission } from '../permissions.ts';
+
+export interface V1Options {
+  db: Db;
+  auth: Auth;
+  mailer: Mailer;
+  publicWebUrl: string;
+}
+
+interface SessionUser {
+  id: string;
+  email: string;
+  name: string;
+  emailVerified: boolean;
+}
+
+declare module 'fastify' {
+  interface FastifyRequest {
+    accroraUser?: SessionUser;
+  }
+}
+
+const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+const uuid = z.uuid();
+const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+
+function iso(value: Date | string): string {
+  return (value instanceof Date ? value : new Date(value)).toISOString();
+}
+
+function user(request: FastifyRequest): SessionUser {
+  if (!request.accroraUser) throw new HttpError(401, 'unauthenticated', 'sign in required');
+  return request.accroraUser;
+}
+
+function param(request: FastifyRequest, name: string): string | undefined {
+  return (request.params as Record<string, string | undefined>)[name];
+}
+
+function invitationStatus(row: { acceptedAt: Date | null; revokedAt: Date | null; expiresAt: Date }) {
+  if (row.acceptedAt) return 'accepted' as const;
+  if (row.revokedAt) return 'revoked' as const;
+  if (row.expiresAt.getTime() <= Date.now()) return 'expired' as const;
+  return 'pending' as const;
+}
+
+export async function registerV1(app: FastifyInstance, options: V1Options): Promise<void> {
+  const { db, auth, mailer, publicWebUrl } = options;
+
+  // Oturum: /v1/health dışındaki her uç nokta oturum ister. Gövde doğrulamasından önce çalışır.
+  app.addHook('preHandler', async (request) => {
+    if (!request.url.startsWith('/v1/') || request.url === '/v1/health') return;
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+    if (!session) throw new HttpError(401, 'unauthenticated', 'sign in required');
+    request.accroraUser = {
+      id: session.user.id,
+      email: session.user.email,
+      name: session.user.name,
+      emailVerified: session.user.emailVerified,
+    };
+  });
+
+  const meta = (request: FastifyRequest) => ({
+    ipAddress: request.ip,
+    userAgent: request.headers['user-agent'] ?? null,
+  });
+
+  /** Kiracı uç noktalarının tek girişi. */
+  async function inTenant<T>(
+    request: FastifyRequest,
+    permission: Permission,
+    fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role }) => Promise<T>,
+  ): Promise<T> {
+    const me = user(request);
+    const tenantId = param(request, 'id');
+    if (!uuid.safeParse(tenantId).success) throw notFound();
+    return withContext(db, { userId: me.id, tenantId: tenantId! }, async (tx) => {
+      const r = await tx.execute<{ role: Role | null }>(sql`select app.member_role(${tenantId}::uuid) as role`);
+      const role = r.rows[0]?.role;
+      if (!role) throw notFound();
+      if (!can(role, permission)) throw new HttpError(403, 'forbidden', 'not allowed for your role');
+      return fn(tx, { userId: me.id, tenantId: tenantId!, role });
+    });
+  }
+
+  async function organizationsOf(tx: Tx, userId: string, tenantId?: string) {
+    const rows = await tx
+      .select({
+        id: organization.id,
+        displayName: organization.displayName,
+        legalName: organization.legalName,
+        baseCurrency: organization.baseCurrency,
+        locale: organization.locale,
+        timezone: organization.timezone,
+        role: membership.role,
+      })
+      .from(organization)
+      .innerJoin(membership, and(eq(membership.tenantId, organization.id), eq(membership.userId, userId)))
+      .where(tenantId ? eq(organization.id, tenantId) : undefined)
+      .orderBy(organization.createdAt);
+    return rows.map((r) => ({ ...r, role: r.role as Role }));
+  }
+
+  // ---------------------------------------------------------------- kullanıcı
+  app.get('/v1/me', async (request) => {
+    const me = user(request);
+    const organizations = await withContext(db, { userId: me.id }, (tx) => organizationsOf(tx, me.id));
+    return { user: me, organizations };
+  });
+
+  app.get('/v1/organizations', async (request) => {
+    const me = user(request);
+    return withContext(db, { userId: me.id }, (tx) => organizationsOf(tx, me.id));
+  });
+
+  app.post('/v1/organizations', async (request, reply) => {
+    const me = user(request);
+    const body = parse(CreateOrganizationBody, request.body);
+    if (!me.emailVerified) throw new HttpError(403, 'email_not_verified', 'verify your email first');
+    const created = await withContext(db, { userId: me.id }, async (tx) => {
+      const r = await tx.execute<{ id: string }>(sql`select app.create_organization(
+        ${body.displayName}, ${body.legalName ?? null}, ${body.baseCurrency}, ${body.locale}, ${body.timezone}) as id`);
+      const id = r.rows[0]!.id;
+      await setTenant(tx, id);
+      await audit(tx, {
+        tenantId: id, actorUserId: me.id, action: 'organization.created',
+        targetType: 'organization', targetId: id,
+        metadata: { baseCurrency: body.baseCurrency, locale: body.locale, timezone: body.timezone },
+        ...meta(request),
+      });
+      return (await organizationsOf(tx, me.id, id))[0]!;
+    });
+    return reply.status(201).send(created);
+  });
+
+  // ---------------------------------------------------------------- organizasyon
+  app.get('/v1/organizations/:id', async (request) =>
+    inTenant(request, 'organization.read', async (tx, ctx) => (await organizationsOf(tx, ctx.userId, ctx.tenantId))[0]!));
+
+  app.patch('/v1/organizations/:id', async (request) =>
+    inTenant(request, 'organization.update', async (tx, ctx) => {
+      const body = parse(UpdateOrganizationBody, request.body);
+      const changes: { displayName?: string; legalName?: string | null; updatedAt: Date } = { updatedAt: new Date() };
+      if (body.displayName !== undefined) changes.displayName = body.displayName;
+      if (body.legalName !== undefined) changes.legalName = body.legalName;
+      await tx.update(organization).set(changes).where(eq(organization.id, ctx.tenantId));
+      await audit(tx, {
+        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'organization.updated',
+        targetType: 'organization', targetId: ctx.tenantId, metadata: { fields: Object.keys(body) }, ...meta(request),
+      });
+      return (await organizationsOf(tx, ctx.userId, ctx.tenantId))[0]!;
+    }));
+
+  // ---------------------------------------------------------------- üyeler
+  app.get('/v1/organizations/:id/members', async (request) =>
+    inTenant(request, 'members.read', async (tx, ctx) => {
+      const rows = await tx
+        .select({ userId: membership.userId, email: authUser.email, name: authUser.name, role: membership.role, joinedAt: membership.createdAt })
+        .from(membership)
+        .innerJoin(authUser, eq(authUser.id, membership.userId))
+        .where(eq(membership.tenantId, ctx.tenantId))
+        .orderBy(membership.createdAt);
+      return rows.map((r) => ({ ...r, joinedAt: iso(r.joinedAt) }));
+    }));
+
+  app.patch('/v1/organizations/:id/members/:userId', async (request) =>
+    inTenant(request, 'members.manage', async (tx, ctx) => {
+      const target = param(request, 'userId')!;
+      const { role } = parse(ChangeRoleBody, request.body);
+      const current = await tx
+        .select({ role: membership.role })
+        .from(membership)
+        .where(and(eq(membership.tenantId, ctx.tenantId), eq(membership.userId, target)));
+      const from = current[0]?.role as Role | undefined;
+      if (!from) throw notFound();
+      if (!canChangeRole(ctx.role, from, role)) throw new HttpError(403, 'forbidden', 'only an owner can grant or change ownership');
+      await tx
+        .update(membership)
+        .set({ role, updatedAt: new Date() })
+        .where(and(eq(membership.tenantId, ctx.tenantId), eq(membership.userId, target)));
+      await audit(tx, {
+        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'membership.role_changed',
+        targetType: 'user', targetId: target, metadata: { from, to: role }, ...meta(request),
+      });
+      return { ok: true as const };
+    }));
+
+  app.delete('/v1/organizations/:id/members/:userId', async (request) =>
+    inTenant(request, 'members.manage', async (tx, ctx) => {
+      const target = param(request, 'userId')!;
+      const current = await tx
+        .select({ role: membership.role })
+        .from(membership)
+        .where(and(eq(membership.tenantId, ctx.tenantId), eq(membership.userId, target)));
+      const from = current[0]?.role as Role | undefined;
+      if (!from) throw notFound();
+      if (from === 'owner' && ctx.role !== 'owner') throw new HttpError(403, 'forbidden', 'only an owner can remove an owner');
+      await tx.delete(membership).where(and(eq(membership.tenantId, ctx.tenantId), eq(membership.userId, target)));
+      await audit(tx, {
+        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'membership.removed',
+        targetType: 'user', targetId: target, metadata: { role: from }, ...meta(request),
+      });
+      return { ok: true as const };
+    }));
+
+  // ---------------------------------------------------------------- davetler
+  const invitationColumns = {
+    id: invitation.id,
+    email: invitation.email,
+    role: invitation.role,
+    expiresAt: invitation.expiresAt,
+    acceptedAt: invitation.acceptedAt,
+    revokedAt: invitation.revokedAt,
+  };
+  const invitationView = (r: { id: string; email: string; role: string; expiresAt: Date; acceptedAt: Date | null; revokedAt: Date | null }) => ({
+    id: r.id, email: r.email, role: r.role, expiresAt: iso(r.expiresAt), status: invitationStatus(r),
+  });
+
+  app.get('/v1/organizations/:id/invitations', async (request) =>
+    inTenant(request, 'invitations.manage', async (tx, ctx) => {
+      const rows = await tx.select(invitationColumns).from(invitation)
+        .where(eq(invitation.tenantId, ctx.tenantId)).orderBy(desc(invitation.createdAt));
+      return rows.map(invitationView);
+    }));
+
+  app.post('/v1/organizations/:id/invitations', async (request, reply) => {
+    const { view, mail } = await inTenant(request, 'invitations.manage', async (tx, ctx) => {
+      const body = parse(CreateInvitationBody, request.body);
+      const email = body.email.toLowerCase();
+      const existing = await tx
+        .select({ userId: membership.userId })
+        .from(membership)
+        .innerJoin(authUser, eq(authUser.id, membership.userId))
+        .where(and(eq(membership.tenantId, ctx.tenantId), sql`lower(${authUser.email}) = ${email}`));
+      if (existing.length) throw new HttpError(409, 'already_member', 'this person is already a member');
+
+      const token = randomBytes(32).toString('base64url');
+      const [row] = await tx.insert(invitation).values({
+        tenantId: ctx.tenantId,
+        email,
+        role: body.role,
+        tokenHash: hashToken(token),
+        invitedBy: ctx.userId,
+        expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+      }).returning(invitationColumns);
+      await audit(tx, {
+        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'invitation.created',
+        targetType: 'invitation', targetId: row!.id, metadata: { email, role: body.role }, ...meta(request),
+      });
+      const [org] = await tx.select({ name: organization.displayName, locale: organization.locale })
+        .from(organization).where(eq(organization.id, ctx.tenantId));
+      const locale = isLocale(org?.locale) ? org.locale : 'en';
+      const me = user(request);
+      const url = `${publicWebUrl}/${locale}/invitations/accept?token=${token}`;
+      return {
+        view: invitationView(row!),
+        mail: {
+          to: email,
+          subject: t(locale, 'mail.invite.subject', { org: org!.name }),
+          text: t(locale, 'mail.invite.body', {
+            inviter: me.name || me.email, org: org!.name, role: t(locale, `role.${body.role}`), url,
+          }),
+        },
+      };
+    });
+    // E-posta yalnız işlem kesinleştikten sonra gönderilir.
+    await mailer.send(mail);
+    return reply.status(201).send(view);
+  });
+
+  app.delete('/v1/organizations/:id/invitations/:invitationId', async (request) =>
+    inTenant(request, 'invitations.manage', async (tx, ctx) => {
+      const invitationId = param(request, 'invitationId');
+      if (!uuid.safeParse(invitationId).success) throw notFound();
+      const updated = await tx.update(invitation)
+        .set({ revokedAt: new Date() })
+        .where(and(
+          eq(invitation.id, invitationId!), eq(invitation.tenantId, ctx.tenantId),
+          sql`${invitation.acceptedAt} is null and ${invitation.revokedAt} is null`,
+        ))
+        .returning({ id: invitation.id });
+      if (!updated.length) throw notFound();
+      await audit(tx, {
+        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'invitation.revoked',
+        targetType: 'invitation', targetId: invitationId!, ...meta(request),
+      });
+      return { ok: true as const };
+    }));
+
+  app.post('/v1/invitations/accept', async (request) => {
+    const me = user(request);
+    const { token } = parse(AcceptInvitationBody, request.body);
+    return withContext(db, { userId: me.id }, async (tx) => {
+      const r = await tx.execute<{ tenant_id: string; role: Role }>(
+        sql`select * from app.accept_invitation(${hashToken(token)})`,
+      );
+      const row = r.rows[0]!;
+      await setTenant(tx, row.tenant_id);
+      await audit(tx, {
+        tenantId: row.tenant_id, actorUserId: me.id, action: 'invitation.accepted',
+        targetType: 'user', targetId: me.id, metadata: { role: row.role }, ...meta(request),
+      });
+      return { organizationId: row.tenant_id, role: row.role };
+    });
+  });
+
+  // ---------------------------------------------------------------- denetim kaydı
+  app.get('/v1/organizations/:id/audit', async (request) =>
+    inTenant(request, 'audit.read', async (tx, ctx) => {
+      const rows = await tx.select().from(auditLog)
+        .where(eq(auditLog.tenantId, ctx.tenantId))
+        .orderBy(desc(auditLog.id))
+        .limit(200);
+      return rows.map((r) => ({
+        id: r.id.toString(),
+        action: r.action,
+        actorUserId: r.actorUserId,
+        targetType: r.targetType,
+        targetId: r.targetId,
+        metadata: r.metadata,
+        createdAt: iso(r.createdAt),
+      }));
+    }));
+}
