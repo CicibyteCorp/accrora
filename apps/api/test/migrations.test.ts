@@ -156,3 +156,62 @@ test('upgrading from 0005 backfills contributors on open entries', async () => {
     await rm(old, { recursive: true, force: true });
   }
 });
+
+test('upgrading from 0007 keeps posted entries and adds bookkeeping with a default fiscal year', async () => {
+  const { bootstrapCluster, createDatabase, dropDatabase } = await import('../src/db/bootstrap.ts');
+  const { runMigrations } = await import('../src/db/migrate.ts');
+  const { default: pg } = await import('pg');
+  const { mkdir, writeFile, copyFile, readFile } = await import('node:fs/promises');
+  const admin = process.env.DATABASE_ADMIN_URL!;
+  const ownerPassword = process.env.ACCRORA_OWNER_PASSWORD!;
+  const appPassword = process.env.ACCRORA_APP_PASSWORD!;
+  const name = `accrora_test_upgrade_${randomBytes(4).toString('hex')}`;
+  const url = (user: string, password: string) => {
+    const u = new URL(admin); u.username = user; u.password = password; u.pathname = `/${name}`; return u.toString();
+  };
+  const rel = `.upgrade-${randomBytes(4).toString('hex')}`;
+  const old = join(apiDir, rel);
+  await mkdir(join(old, 'meta'), { recursive: true });
+  const journal = JSON.parse(await readFile(join(apiDir, 'drizzle/meta/_journal.json'), 'utf8'));
+  journal.entries = journal.entries.filter((e: { idx: number }) => e.idx <= 7);
+  await writeFile(join(old, 'meta/_journal.json'), JSON.stringify(journal));
+  for (const e of journal.entries) await copyFile(join(apiDir, 'drizzle', `${e.tag}.sql`), join(old, `${e.tag}.sql`));
+  await bootstrapCluster(admin, { ownerPassword, appPassword });
+  await createDatabase(admin, name);
+  const ownerPool = new pg.Pool({ connectionString: url('accrora_owner', ownerPassword) });
+  const appPool = new pg.Pool({ connectionString: url('accrora_app', appPassword) });
+  try {
+    await runMigrations(url('accrora_owner', ownerPassword), old);
+    await ownerPool.query(`insert into auth_user (id, name, email, email_verified) values ('u7', 'U7', 'u7@u.test', true)`);
+    const c = await appPool.connect();
+    let org = '';
+    try {
+      await c.query('begin');
+      await c.query(`select set_config('app.user_id', 'u7', true)`);
+      org = (await c.query(`select app.create_organization('Seven', null, 'USD', 'en', 'UTC') as id`)).rows[0].id;
+      await c.query(`select set_config('app.tenant_id', $1, true)`, [org]);
+      const a = (code: string, type: string, subtype: string) => c.query(
+        `insert into account (tenant_id, code, name, type, subtype) values ($1, $2, $2, $3, $4) returning id`, [org, code, type, subtype]);
+      const cash = (await a('1000', 'asset', 'cash_bank')).rows[0].id;
+      const sales = (await a('4000', 'income', 'sales')).rows[0].id;
+      const e = (await c.query(`insert into journal_entry (tenant_id, entry_date, currency) values ($1, '2026-11-28', 'USD') returning id`, [org])).rows[0].id;
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, 1, $3, 700, 'USD'), ($1, $2, 2, $4, -700, 'USD')`, [org, e, cash, sales]);
+      await c.query(`update journal_entry set status = 'posted' where id = $1`, [e]);
+      await c.query('commit');
+    } finally { c.release(); }
+    await runMigrations(url('accrora_owner', ownerPassword));
+    const s = await ownerPool.query(`select fiscal_year_start_month from ledger_settings where tenant_id = $1`, [org]);
+    assert.equal(s.rows[0].fiscal_year_start_month, 1);
+    const posted = await ownerPool.query(`select count(*)::int as n from journal_entry where tenant_id = $1 and status = 'posted'`, [org]);
+    assert.equal(posted.rows[0].n, 1);
+    for (const table of ['contact', 'ledger_document', 'attachment']) {
+      const r = await ownerPool.query(`select relrowsecurity from pg_class where relname = $1`, [table]);
+      assert.equal(r.rows[0].relrowsecurity, true, table);
+    }
+  } finally {
+    await ownerPool.end();
+    await appPool.end();
+    await dropDatabase(admin, name);
+    await rm(old, { recursive: true, force: true });
+  }
+});

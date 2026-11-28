@@ -72,14 +72,25 @@ M1'den süren açık maddeler: gerçek e-posta gönderimi, parola sıfırlama, *
 
 ## M3 — Günlük defter tutma (ilk kullanılabilir sürüm)
 
-- [ ] Raporlar (mizan, defter-i kebir, bilanço) **bakiyesi olan arşivli hesapları göstermek zorunda**: ters kayıt arşivli hesapta bakiye oluşturabilir (K36)
+Dal: `m3-bookkeeping` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` ve `ACCRORA_E2E=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` (Playwright, aynı tek sınırlı konteyner).
 
-- [ ] Gelir ve gider kaydı, müşteri/tedarikçi, fiş eki
-- [ ] Mizan, defter-i kebir, gelir tablosu, bilanço; CSV dışa aktarma
-- [ ] Masaüstü kabuğu (Tauri) — Windows ve Linux
-- [ ] Mobil uygulama (Expo): giriş, gider ekleme, fiş fotoğrafı — Android
+İlk parça (web) — 2026-11-28:
+
+- [x] Müşteri ve tedarikçi kayıtları (silinmez, arşivlenir)
+- [x] Gider ve nakit gelir kaydı: taslak → gönder → onay (isteğe bağlı, dört göz) → kesinleşmiş; yalnız defter motoru üzerinden (K38); kaynak bağlantısı, idempotency, iptal = ters kayıt; olası mükerrer gösterilir, engellenmez (K39)
+- [x] Fiş eki: içerikten tür, 10 MiB, özel depo (700/600, web kökü dışında), sunucu adı, her indirmede üyelik ve bütünlük denetimi, güvenli başlıklar (K40); zararlı yazılım stratejisi K41
+- [x] Raporlar yalnız defterden: mizan, defter-i kebir, gelir tablosu, bilanço; A14 (hesaplanan kâr, mali yıl başlangıcı) ve A15 (dengesizlik hatası) testli; **bakiyesi olan arşivli hesaplar raporda görünür (K36)**; CSV dışa aktarma formül enjeksiyonuna karşı korumalı, büyük toplamlar tam (K42, K43)
+- [x] M2'den: yevmiye taslak düzenleme ekranı, alt tür çevirileri (TR/EN)
+- [x] Playwright uçtan uca (masaüstü 1280 px + mobil Pixel 7): kayıt → organizasyon → gider + fiş → defter → rapor → dışa aktarma
+- [ ] Zararlı yazılım taraması (yerel ClamAV konteyneri, karantina) — gerçek müşteri verisinden önce (K41)
+- [ ] PDF rapor çıktısı, karşılaştırmalı dönemler, gider kırılımı, nakit özeti (PROJECT.md §6'nın kalanı)
+- [ ] Masaüstü kabuğu (Tauri) — Windows ve Linux (bu parçada yok)
+- [ ] Mobil uygulama (Expo): giriş, gider ekleme, fiş fotoğrafı — Android (bu parçada yok)
 
 **Kabul:** Uçtan uca test: kayıt → organizasyon → gider + fiş → defter → rapor → dışa aktarma (web ve mobil genişlik).
+Durum (2026-11-28): web için **otomatik testle sağlandı** (`apps/e2e/tests/bookkeeping.spec.ts`, masaüstü ve mobil projeleri geçti). Masaüstü ve mobil uygulamalar sonraki parça.
+
+Son test koşusu (2026-11-28): core 43, i18n 6, api-client 8, web 5, api 223 — hepsi geçti; `next build` başarılı; duman testi geçti; Playwright 2/2.
 
 ## M4 — Fatura ve borçlar
 

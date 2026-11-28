@@ -35,6 +35,10 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Defterin sonradan değiştirilmesi: kesinleşmiş kayıt/satır değişmez, silinmez, tablolar boşaltılamaz (tablo sahibine karşı da) | Uygulandı (M2) | `ledger-db.test.ts` A8 |
 | Defter tablolarında RLS; satır yalnız aynı kiracının hesabına (bileşik FK, RLS'ten bağımsız) | Uygulandı (M2) | `ledger-db.test.ts` "ledger tenant isolation", `tenant-isolation.test.ts` (her defter uç noktası üye olmayana 404) |
 | Görevler ayrılığı: onaylayıcı yazar olamaz | Uygulandı (M2) | `ledger-db.test.ts`, `ledger-api.test.ts` |
+| Fiş yükleme: içerikten tür, boyut sınırı, sunucu adı, yol karakterleri temizlenir, özel depo 700/600 (K40) | Uygulandı (M3) | `bookkeeping-api.test.ts` "receipt attachments", `files.test.ts` |
+| Fiş indirme: her istekte üyelik + RLS, bütünlük (SHA-256 ve tür), `attachment`, `nosniff`, sandbox CSP, `no-store` | Uygulandı (M3) | `bookkeeping-api.test.ts`; kiracılar arası `tenant-isolation.test.ts` |
+| Zararlı yazılım taraması | **Yok** (strateji K41; gerçek veriden önce yerel ClamAV) | — |
+| CSV formül enjeksiyonu | Uygulandı (M3, K43) | `reports.test.ts` "CSV export" |
 
 Açık riskler:
 - **Üretim engeli — istemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).

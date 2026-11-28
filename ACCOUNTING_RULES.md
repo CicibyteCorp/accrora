@@ -18,9 +18,9 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A10 | Kilitli döneme kayıt atılamaz; yeniden açma denetim kaydı bırakır | — | M2 |
 | A11 | Aynı idempotency anahtarı ikinci kayıt üretmez | — | M2 |
 | A12 | Geçmişi olan hesap silinemez, arşivlenir | — | M2 |
-| A13 | Kaynak belge bağlantısı korunur | — | M2 |
-| A14 | Dönem kârı hesaplanan değerdir, ona kayıt atılmaz. Geçmiş yılların kârı raporda dağıtılmamış kârlara eklenir; kapanış fişi MVP'de gerekmez | — | M3 |
-| A15 | Raporlar yalnız defterden üretilir; bilanço dengede değilse hata gösterilir | — | M3 |
+| A13 | Kaynak belge bağlantısı korunur | — | M2 (M3: gelir/gider belgesi kaynağı, belge-kayıt uyuşması zorunlu) |
+| A14 | Dönem kârı hesaplanan değerdir, ona kayıt atılmaz. Geçmiş yılların kârı raporda dağıtılmamış kârlara eklenir; kapanış fişi MVP'de gerekmez | — | M3 (rapor: `reports.test.ts`) |
+| A15 | Raporlar yalnız defterden üretilir; bilanço dengede değilse hata gösterilir | — | M3 (`reports.test.ts`) |
 
 A14 bir varsayımdır ve muhasebe incelemesinde doğrulanmalıdır.
 
