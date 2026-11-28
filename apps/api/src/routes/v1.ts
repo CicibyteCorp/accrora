@@ -367,6 +367,6 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     }));
 
   const ledger = await registerLedger(app, { db, inTenant, meta, user });
-  await registerBookkeeping(app, { db, inTenant, meta, user, ledger, store: options.store });
+  await registerBookkeeping(app, { db, inTenant, meta, user, ledger, store: options.store, auth });
   await registerReports(app, inTenant);
 }

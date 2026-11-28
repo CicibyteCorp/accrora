@@ -32,12 +32,14 @@ export class DisabledMailer implements Mailer {
 
 /**
  * Yalnız geliştirme ve uçtan uca test için: her e-postayı yalnız sahibin okuyabildiği bir dizine yazar.
- * Üretimde (NODE_ENV=production) kurulamaz; gerçek gönderim bağdaştırıcısının yerine geçmez.
+ * Yalnız ACCRORA_TEST_MAILBOX=1 ve production olmayan, tanımlı bir NODE_ENV ile kurulur.
  */
 export class FileOutboxMailer implements Mailer {
   readonly #dir: string;
-  constructor(dir: string, env: string | undefined = process.env.NODE_ENV) {
-    if (env === 'production') throw new Error('the file outbox is not allowed in production');
+  constructor(dir: string, env: Readonly<Record<string, string | undefined>> = process.env) {
+    // Yalnız açık bayrakla (ACCRORA_TEST_MAILBOX=1) ve NODE_ENV tanımlı ve production değilken.
+    const allowed = env.ACCRORA_TEST_MAILBOX === '1' && !!env.NODE_ENV && env.NODE_ENV !== 'production';
+    if (!allowed) throw new Error('the file outbox is not allowed here (needs ACCRORA_TEST_MAILBOX=1 and a non-production NODE_ENV)');
     this.#dir = dir;
   }
   async send(mail: Mail): Promise<void> {

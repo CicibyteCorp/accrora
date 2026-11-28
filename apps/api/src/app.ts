@@ -86,6 +86,10 @@ const domainErrors: Record<string, [number, string]> = {
   document_account_type: [400, 'these accounts do not fit this kind of document'],
   document_contact_kind: [400, 'this contact does not fit this kind of document'],
   contact_identity_immutable: [400, 'this field cannot change'],
+  document_void_final: [409, 'a voided document stays voided; record a new document instead'],
+  document_entry_mismatch: [400, 'the document does not match its journal entry'],
+  document_link_immutable: [409, 'the document link of this entry cannot change'],
+  attachment_limit: [409, 'a document holds at most 20 receipts and 50 MiB'],
 };
 
 /** Benzersizlik ihlalleri: kısıt adına göre anlamlı kod. */
@@ -152,6 +156,24 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     return sendError(reply, 500, 'internal', 'internal error');
   });
   app.setNotFoundHandler((_request, reply) => sendError(reply, 404, 'not_found', 'not found'));
+
+  // Köken (CSRF) denetimi: çerezle kimliklenen her durum değiştiren /v1 isteği yalnız web uygulamasının
+  // kökeninden ve yalnız JSON gövdeyle (ek yüklemede ham dosya) kabul edilir. SameSite=Lax alt alan
+  // adlarını aynı site saydığı için tek başına yetmez. Gövde ayrıştırılmadan önce çalışır.
+  const allowedOrigin = new URL(publicWebUrl).origin;
+  const UPLOAD_ROUTE = '/v1/organizations/:id/documents/:documentId/attachments';
+  app.addHook('onRequest', async (request) => {
+    if (!request.url.startsWith('/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
+    if (request.headers.origin !== allowedOrigin) {
+      throw new HttpError(403, 'origin_forbidden', 'cross-origin requests are not allowed');
+    }
+    const type = String(request.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+    const hasBody = Number(request.headers['content-length'] ?? 0) > 0 || request.headers['transfer-encoding'] !== undefined;
+    if (!type && !hasBody) return;
+    // Ek yükleme rotası türünü kendisi denetler (oturum ve üyelikten sonra, gövdeden önce).
+    if (request.method === 'POST' && request.routeOptions.url === UPLOAD_ROUTE) return;
+    if (type !== 'application/json') throw new HttpError(415, 'unsupported_media_type', 'send JSON');
+  });
 
   app.get('/v1/health', async () => ({ status: 'ok' as const }));
 

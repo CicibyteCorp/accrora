@@ -32,7 +32,7 @@ import {
 import { isLocale } from '@accrora/i18n';
 import { audit } from '../audit.ts';
 import { withContext, type Db, type Tx } from '../db/client.ts';
-import { account, journalEntry, journalLine, ledgerSettings, organization } from '../db/schema.ts';
+import { account, journalEntry, journalLine, ledgerDocument, ledgerSettings, organization } from '../db/schema.ts';
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
 
@@ -477,6 +477,12 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     const original = await loadEntry(tx, ctx.tenantId, entryId);
     if (original.entry.status !== 'posted') throw new HttpError(409, 'not_posted', 'only a posted entry can be reversed');
     if (original.reversedBy) throw new HttpError(409, 'already_reversed', 'this entry has already been reversed');
+    // Belge iptalinin tersi alınamaz (veritabanı kesinleştirmede de reddeder; onay bekleyen yol için burada).
+    if (original.entry.entryType === 'reversal' && original.entry.reversalOf) {
+      const [doc] = await tx.select({ id: ledgerDocument.id }).from(ledgerDocument)
+        .where(and(eq(ledgerDocument.tenantId, ctx.tenantId), eq(ledgerDocument.journalEntryId, original.entry.reversalOf)));
+      if (doc) throw new HttpError(409, 'document_void_final', 'a voided document stays voided; record a new document instead');
+    }
     const posted = coreEntryFrom(original);
     const id = randomUUID();
     let reversal: CoreEntry;

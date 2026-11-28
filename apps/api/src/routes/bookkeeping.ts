@@ -22,6 +22,9 @@ import { HttpError, notFound, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
 import { sha256, type AttachmentStore } from '../storage.ts';
 import type { registerLedger } from './ledger.ts';
+import { fromNodeHeaders } from 'better-auth/node';
+import type { Auth } from '../auth.ts';
+import { can } from '../permissions.ts';
 
 type InTenant = <T>(
   request: FastifyRequest,
@@ -36,7 +39,11 @@ export interface BookkeepingOptions {
   user: (request: FastifyRequest) => { id: string };
   ledger: Awaited<ReturnType<typeof registerLedger>>;
   store: AttachmentStore;
+  auth: Auth;
 }
+
+export const MAX_ATTACHMENTS_PER_DOCUMENT = 20;
+export const MAX_DOCUMENT_BYTES = 50 * 1024 * 1024;
 
 const uuid = z.uuid();
 const DUPLICATE_WINDOW_DAYS = 7;
@@ -359,7 +366,24 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
   });
 
   // ---------------------------------------------------------------- fiş ekleri
-  app.post(`${base}/documents/:documentId/attachments`, async (request, reply) => {
+  // Oturum, üyelik ve belge gövde okunmadan önce denetlenir: yetkisiz istek 10 MiB'ı belleğe aldırmaz.
+  const beforeBody = async (request: FastifyRequest) => {
+    const session = await options.auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+    if (!session) throw new HttpError(401, 'unauthenticated', 'sign in required');
+    const tenantId = idParam(request, 'id');
+    const documentId = idParam(request, 'documentId');
+    await withContext(db, { userId: session.user.id, tenantId }, async (tx) => {
+      const r = await tx.execute<{ role: Role | null }>(sql`select app.member_role(${tenantId}::uuid) as role`);
+      const role = r.rows[0]?.role;
+      if (!role) throw notFound();
+      if (!can(role, 'ledger.write')) throw new HttpError(403, 'forbidden', 'not allowed for your role');
+      await loadDocument(tx, tenantId, documentId);
+    });
+    const type = String(request.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
+    if (type !== 'application/octet-stream') throw new HttpError(415, 'unsupported_media_type', 'send the file as application/octet-stream');
+  };
+
+  app.post(`${base}/documents/:documentId/attachments`, { onRequest: beforeBody }, async (request, reply) => {
     const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
       const documentId = idParam(request, 'documentId');
       await loadDocument(tx, ctx.tenantId, documentId);
@@ -376,6 +400,12 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
         raw = '';
       }
       const name = safeDisplayName(raw, type);
+      // Sınır önce burada (dosya yazılmadan), son söz veritabanı tetikleyicisinde (eşzamanlılık).
+      const [usage] = await tx.select({ n: sql<number>`count(*)::int`, bytes: sql<string>`coalesce(sum(${attachment.sizeBytes}), 0)::text` })
+        .from(attachment).where(and(eq(attachment.tenantId, ctx.tenantId), eq(attachment.documentId, documentId)));
+      if (usage!.n >= MAX_ATTACHMENTS_PER_DOCUMENT || BigInt(usage!.bytes) + BigInt(body.length) > BigInt(MAX_DOCUMENT_BYTES)) {
+        throw new HttpError(409, 'attachment_limit', 'a document holds at most 20 receipts and 50 MiB');
+      }
       const { key, sha256: digest } = await store.put(ctx.tenantId, body);
       try {
         const [row] = await tx.insert(attachment).values({

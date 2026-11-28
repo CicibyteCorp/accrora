@@ -138,7 +138,8 @@ describe('documents follow the ledger', () => {
       `insert into journal_entry (tenant_id, entry_date, currency) values ($1, '2026-11-20', 'USD') returning id`, [orgA])).rows[0]!.id);
     await assert.rejects(db.owner.query(
       `insert into ledger_document (tenant_id, kind, doc_date, amount_minor, currency, category_account_id, payment_account_id, journal_entry_id)
-       values ($1, 'expense', '2026-11-20', 5, 'USD', $2, $3, $4)`, [orgB, bAccount, bBank, entry]), code('23503'));
+       values ($1, 'expense', '2026-11-20', 5, 'USD', $2, $3, $4)`, [orgB, bAccount, bBank, entry]),
+      (e: unknown) => code('23503')(e) || fails('document_entry_mismatch')(e));
     await assert.rejects(asApp(db.app, A, (c) => insertDocument(c, orgA, { category: bAccount })), code('23503'));
   });
 
