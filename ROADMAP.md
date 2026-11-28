@@ -42,7 +42,7 @@ Son test koşusu (2026-11-28, düzeltmelerden sonra): core 35, i18n 5, api-clien
 
 ## M2 — Muhasebe çekirdeği
 
-Dal: `m2-accounting-core` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh`.
+Dal: `m2-accounting-core` — kurucu onayıyla 2026-11-28'de `main`'e birleştirildi (bağımsız doğrulama `ba8990a` üzerinde). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh`.
 
 M1'den devreden:
 
