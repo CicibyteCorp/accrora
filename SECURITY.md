@@ -26,11 +26,16 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | E-posta doğrulaması olmadan giriş yok; parola en az 12 karakter (Better Auth scrypt) | Uygulandı | `auth.test.ts` |
 | Oturum iptali (diğer oturumlar, çıkış), çerez önbelleği kapalı | Uygulandı | `auth.test.ts` "sessions" |
 | Çerez HttpOnly, SameSite=Lax; https kökte Secure | Uygulandı | `auth.test.ts` |
-| Köken (CSRF) denetimi: yabancı Origin reddedilir | Uygulandı (kimlik rotaları M1; **/v1 durum değiştiren tüm rotalar M3 doğrulamasından sonra**, K45) | `auth.test.ts`, `origin.test.ts`, duman testi |
+| Köken (CSRF) denetimi: yabancı Origin reddedilir | Uygulandı (kimlik rotaları M1, çerezsiz kimlik istekleri dahil `m1-email-reset`/K52; **/v1 durum değiştiren tüm rotalar M3 doğrulamasından sonra**, K45; yüzde kodlu `/v1` yolları `routeOptions.url` ile) | `auth.test.ts`, `origin.test.ts`, `password-reset.test.ts`, duman testi |
 | Hız sınırı: giriş/kayıt 5/dk, 2FA 5/dk (Better Auth, veritabanında); /v1 300/dk | Uygulandı | `auth.test.ts`; sahte `X-Forwarded-For` sınırı aşamaz |
 | MFA (TOTP + yedek kod) | Hazır, isteğe bağlı | `auth.test.ts` "multi-factor"; ayrıcalıklı kullanıcıya zorunlu tutma henüz yok |
 | Denetim kaydı: yalnız eklenir (uygulama ve sahip için) | Uygulandı | `rls.test.ts` "audit log" |
-| Günlükte çerez/yetki başlığı maskeli; e-posta içeriği günlüğe yazılmaz | Uygulandı | `app.ts` redact, `DisabledMailer` |
+| Günlükte çerez/yetki başlığı maskeli; e-posta içeriği, alıcı, bağlantı, belirteç ve SMTP parolası günlüğe ve hata yanıtına yazılmaz | Uygulandı (alıcı/parola/belirteç denetimi `m1-email-reset`) | `app.ts` redact, `mail-service.ts`, `mail-delivery.test.ts` "logs and responses never carry secrets", `smtp.test.ts` |
+| SMTP: STARTTLS zorunlu (465'te doğrudan TLS), sertifika ve ana makine doğrulaması, TLS ≥ 1.2, zaman aşımları; kısmi ayarla ve production'da ayarsız sunucu başlamaz (K24) | Uygulandı, hiçbir servise bağlı değil | `smtp.test.ts` (yerel sahte sunucu, test CA'sı yalnız testte) |
+| Parola sıfırlama: aynı yanıt ve en az 300 ms, 30 dk tek kullanımlık belirteç (bağlantı parçasında), tüm oturumlar kapanır, 2FA atlanamaz (K51) | Uygulandı | `password-reset.test.ts` |
+| Kimlik POST'larında Origin tam web kökeni (kardeş alt alan reddi), yönlendirme yalnız `PUBLIC_WEB_URL`, `email` tek düz adres ≤ 254 (K52) | Uygulandı | `password-reset.test.ts`, `origin.test.ts`, duman testi |
+| E-posta içeriği: CR/LF başlık enjeksiyonu, kullanıcı metninde sahte bağlantı ve HTML enjeksiyonu yok; tek alıcılı zarf (K53) | Uygulandı | `mail-content.test.ts`, `smtp.test.ts` |
+| E-posta gönderim sınırları (alıcı, gönderen, organizasyon, genel), eşzamanlı isteklerde kilitli sayım; gönderim kaydı adres değil özet tutar, uygulama rolü okuyamaz (K50) | Uygulandı | `mail-delivery.test.ts` (iki gerçek bağlantıyla eşzamanlı) |
 | Dış telemetri kapalı (Better Auth, Next.js) | Uygulandı | `auth.ts`, `remote-test.sh` |
 | Defterin sonradan değiştirilmesi: kesinleşmiş kayıt/satır değişmez, silinmez, tablolar boşaltılamaz (tablo sahibine karşı da) | Uygulandı (M2) | `ledger-db.test.ts` A8 |
 | Defter tablolarında RLS; satır yalnız aynı kiracının hesabına (bileşik FK, RLS'ten bağımsız) | Uygulandı (M2) | `ledger-db.test.ts` "ledger tenant isolation", `tenant-isolation.test.ts` (her defter uç noktası üye olmayana 404) |
@@ -42,7 +47,10 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 
 Açık riskler:
 - **Üretim engeli — istemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).
-- E-posta gönderimi bağlı değil (K24); parola sıfırlama akışı yok.
+- Gerçek e-posta gönderimi bağlı değil: SMTP bağdaştırıcısı hazır, hazırlık/üretime bağlanması ve deneme e-postası kurucu onayı bekliyor (K24). Bağlanınca BillionMail'in sertifikası sistem köklerince doğrulanabilmeli (özel CA desteği yok).
+- E-posta gönderimi süreç içi arka planda: süreç gönderim sırasında durursa e-posta kaybolur (kullanıcı yeniden ister). `mail_delivery` satırları silinmez; saklama süresi kurucu kararı (K50).
+- Sınırlar tutucu: bir alıcı saatte en çok 3 e-posta alır (doğrulama + yeniden gönderme + sıfırlama dahil); meşru kullanıcı sınıra takılırsa bir saat bekler.
+- Hız sınırı vekil arkasında hâlâ tek kovadır (üretim engeli, yukarıda): Better Auth IP sınırları (sıfırlama 3/dk) üretimde tüm kullanıcıları birlikte kısıtlayabilir.
 - Kimlik tabloları (`auth_*`) RLS dışında; uygulama rolü tüm kullanıcı satırlarını okuyabilir (Better Auth gereği). Kiracı verisi değildir.
 
 ## Sır yönetimi
@@ -52,3 +60,4 @@ Açık riskler:
 - Accrora kendi anahtarlarını kullanır; başka projenin canlı ödeme anahtarı kopyalanmaz.
 - Üretim sırları sunucudaki `.env` dosyasında, yalnız sahibinin okuyabileceği izinle durur.
 - Geliştirme/test/hazırlık sırları `~/accrora/secrets/` (dizin 700, dosyalar 600): `pg.env` (süper kullanıcı), `test.env` (rol parolaları, test oturum anahtarı), `staging.env` (yalnız uygulama rolü bağlantısı). Test konteynerine `--env-file` ile verilir; komut satırında görünmez.
+- `smtp.env` (gerçek posta kutusu parolası): hiçbir test, CI koşusu veya servise verilmez, içeriği okunmaz/yazdırılmaz; testler yerel sahte SMTP sunucusu kullanır. Bağlanması kurucu onayı ister.

@@ -23,7 +23,8 @@ Dal: `m1-platform` — kurucu onayıyla 2026-11-28'de `main`'e birleştirildi (b
 - [x] pnpm çalışma alanı: `apps/api`, `apps/web`, `packages/core`, `packages/api-client`, `packages/i18n` (sürümler sabit, ARCHITECTURE.md)
 - [x] PostgreSQL 18.7 (`accrora-pg`, port dışa kapalı), Drizzle ile sürümlü SQL migrasyonları, şema-migrasyon kayma testi
 - [x] Kayıt, e-posta doğrulama (zorunlu), oturum, oturum iptali, hız sınırı, köken denetimi, MFA'ya hazır (TOTP + yedek kod) — Better Auth (K20)
-- [ ] Gerçek e-posta gönderimi (SMTP → BillionMail): kimlik bilgisi ve gönderim onayı bekliyor (K24). Şimdilik yalnız testlerde bellek içi kutu
+- [x] SMTP bağdaştırıcısı (dal `m1-email-reset`, 2026-11-28): STARTTLS zorunlu, sertifika doğrulaması, zaman aşımları, sırsız hata/günlük, ortamdan seçim (kısmi ayar ve production'da ayarsız başlamaz) — K24; yerel sahte SMTP sunucusuyla test edildi
+- [ ] Gerçek e-posta gönderimi: SMTP'nin hazırlık/üretime bağlanması ve gerçek bir deneme e-postası **kurucu onayı bekliyor** (K24). `smtp.env` hiçbir servise bağlı değil
 - [x] Faturalama hesabı → organizasyon → üyelik → rol modeli; davet (tek kullanımlık, özetlenmiş belirteç), rol değiştirme, üye çıkarma, son sahip koruması
 - [x] Satır düzeyi güvenlik (RLS) ve **kiracılar arası erişim test paketi** (veritabanı + API; testler uygulamadan önce yazıldı)
 - [x] Denetim kaydı altyapısı (yalnız eklenir; kimlik ve kiracı olayları)
@@ -32,7 +33,10 @@ Dal: `m1-platform` — kurucu onayıyla 2026-11-28'de `main`'e birleştirildi (b
 - [x] Tarayıcı uçtan uca testi (Playwright) — M3'te eklendi (gider + fiş akışı; davet akışının tarayıcı testi yok)
 - [ ] Ayrıcalıklı kullanıcılar için MFA zorunluluğu, MFA açma/kapama arayüzü, oturum listesi arayüzü
 - [ ] **Üretim engeli — vekil arkasında tek hız sınırı kovası:** API, Next.js vekiline güvenmediği için tüm istemcileri tek adresten görür; bir saldırgan herkesin girişini kısıtlayabilir. Çözüm: `/api` Accrora tüneli düzeyinde API'ye yönlendirilir, yalnız `cf-connecting-ip` güvenilir (SECURITY.md açık riskler)
-- [ ] Parola sıfırlama akışı yok (Better Auth `requestPasswordReset`/`resetPassword` uç noktaları açılmadı; e-posta gönderimine bağlı)
+- [x] Parola sıfırlama (dal `m1-email-reset`): aynı yanıt ve en az 300 ms, 30 dk tek kullanımlık belirteç (bağlantı parçasında), tüm oturumları kapatır, 2FA atlanamaz, kardeş alt alan reddedilir, yönlendirme yalnız `PUBLIC_WEB_URL`; web TR/EN ekranları — K51, K52
+- [x] E-posta içerikleri TR/EN (doğrulama, davet, sıfırlama): düz metin + kaçışlı HTML, kullanıcı metninde başlık enjeksiyonu/sahte bağlantı/HTML yok — K53
+- [x] Gönderim sınırları (alıcı, gönderen, organizasyon, genel; eşzamanlılıkta kilitli) ve gönderim hatasında tutarlılık: doğrulamayı ve daveti yeniden gönderme (migrasyon `0011`, `0012`) — K50, K54
+- [ ] Davet akışının tarayıcı testi (yeniden gönder düğmesi dahil) yok; API testleri var
 - [x] İnceleme düzeltmeleri (2026-11-28, migrasyon `0002`, `0003`): eşzamanlı son sahip koruması (kiracı kilidi), süresi dolmuş davetin yeniden daveti engellememesi, kullanıcı başına tek faturalama hesabı ve eşzamanlı ilk kurulum (kullanıcı kilidi), yalnız çekirdeğin tanıdığı para birimleri (sözleşme + CHECK), kiracı bağlamında başka kiracının kendi üyelik satırlarının görünmemesi
 
 **Kabul:** Test kullanıcısı kayıt olur, organizasyon kurar, ekip arkadaşı davet eder; başka kiracının verisine hiçbir yoldan erişemez (otomatik test).
@@ -68,7 +72,7 @@ Durum (2026-11-28): M2 sütunundaki A1, A2, A5–A13 için veritabanı testleri 
 
 Son test koşusu (2026-11-28, doğrulama düzeltmelerinden sonra): core 43, i18n 5, api-client 8, web 5, api 168 — hepsi geçti; `next build` başarılı; duman testi geçti.
 
-M1'den süren açık maddeler: gerçek e-posta gönderimi, parola sıfırlama, **vekil arkasında tek hız sınırı kovası (üretim engeli)**, MFA arayüzü.
+M1'den süren açık maddeler: gerçek e-posta gönderimi (SMTP hazır, bağlama onayı bekliyor), **vekil arkasında tek hız sınırı kovası (üretim engeli)**, MFA arayüzü. Parola sıfırlama `m1-email-reset` dalında.
 
 ## M3 — Günlük defter tutma (ilk kullanılabilir sürüm)
 
@@ -86,7 +90,7 @@ Dal: `m3-bookkeeping` — **web parçası** kurucu onayıyla 2026-11-28'de `main
 - [ ] `__Host-` oturum çerezi öneki (üretim, M8) ve mobil/masaüstü için çerezsiz belirteç yolu (M7) — K45
 - [ ] Zararlı yazılım taraması (yerel ClamAV konteyneri, karantina) — gerçek müşteri verisinden önce (K41)
 - [ ] PDF rapor çıktısı, karşılaştırmalı dönemler, gider kırılımı, nakit özeti (PROJECT.md §6'nın kalanı)
-- [ ] İkinci parça başında: `/v1` köken ve oturum kancaları ham adres yerine eşleşen rotaya (`request.routeOptions.url`) baksın. Yüzde kodlu yollar bugün iki kancayı da atlıyor ve yalnız rota içindeki oturum denetimi sayesinde 401 ile reddediliyor (açık değil, sağlamlaştırma)
+- [x] `/v1` köken ve oturum kancaları eşleşen rotaya (`request.routeOptions.url`) bakıyor; yüzde kodlu yollar (`/%76%31/...`) iki kancayla da kapsanıyor (dal `m1-email-reset`, `origin.test.ts`, K52)
 - [ ] Masaüstü kabuğu (Tauri) — Windows ve Linux (bu parçada yok)
 - [ ] Mobil uygulama (Expo): giriş, gider ekleme, fiş fotoğrafı — Android (bu parçada yok)
 
@@ -94,6 +98,14 @@ Dal: `m3-bookkeeping` — **web parçası** kurucu onayıyla 2026-11-28'de `main
 Durum (2026-11-28): web için **otomatik testle sağlandı** (`apps/e2e/tests/bookkeeping.spec.ts`, masaüstü ve mobil projeleri geçti). Masaüstü ve mobil uygulamalar sonraki parça.
 
 Son test koşusu (2026-11-28, doğrulama düzeltmelerinden sonra): core 43, i18n 6, api-client 8, web 5, api 239 — hepsi geçti; `next build` başarılı; duman testi geçti; Playwright 2/2.
+
+### Dal `m1-email-reset` (2026-11-28, `main`'e birleştirilmedi; kurucu onayı bekliyor)
+
+SMTP bağdaştırıcısı, parola sıfırlama, e-posta içerikleri, gönderim sınırları, yeniden gönderme yolları, `/v1` kancalarında `routeOptions.url`. Migrasyon `0011_mail_delivery`, `0012_mail_rules` (yeni tablo ve iki fonksiyon; mevcut veri değişmez). Mutasyon denetimi: 27 zorlamanın her biri geri alınınca ilgili test başarısız oldu.
+
+Son test koşusu (2026-11-28): core 43, i18n 6, api-client 8, web 5, api 295 — hepsi geçti; `next build` başarılı; duman testi geçti; Playwright 4/4 (gider akışı + parola sıfırlama, masaüstü ve mobil). Hazırlık veritabanı (`accrora_staging`) 0012'ye yükseltildi: 11 → 13 migrasyon, mevcut satırlar değişmedi; hazırlık konteyneri durdurulmuş kalıyor.
+
+Kurucu onayı bekleyen: gerçek bir deneme e-postası; SMTP'nin hazırlık veya üretime bağlanması (`smtp.env` hiçbir servise verilmedi); `mail_delivery` saklama süresi.
 
 ## M4 — Fatura ve borçlar
 
