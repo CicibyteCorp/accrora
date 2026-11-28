@@ -260,6 +260,16 @@ describe('when sending fails', () => {
     assert.equal((await resend(owner, org, resent.id)).statusCode, 409, 'an accepted invitation cannot be resent');
   });
 
+  test('two simultaneous resends of one invitation: one wins, the other gets 409, no 5xx', async () => {
+    const owner = await signUp(t, 'double@limits.test');
+    const org = await createOrganization(owner, 'Double Co');
+    const view = CreatedInvitation.parse((await invite(owner, org, 'double-invitee@limits.test')).json());
+    const [a, b] = await Promise.all([resend(owner, org, view.id), resend(owner, org, view.id)]);
+    assert.deepEqual([a.statusCode, b.statusCode].sort(), [201, 409], `${a.body} / ${b.body}`);
+    const pending = Invitation.array().parse((await owner.get(`/v1/organizations/${org}/invitations`)).json()).filter((i) => i.status === 'pending');
+    assert.equal(pending.length, 1);
+  });
+
   test('resend is limited, needs the right role and stays inside the organization', async () => {
     const limited = await createTestApp(db, { mailLimits: { senderPerHour: 2 } });
     try {

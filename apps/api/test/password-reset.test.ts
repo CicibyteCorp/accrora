@@ -121,6 +121,12 @@ describe('requesting a reset', () => {
     assert.match(mail.subject, /Accrora/);
     assert.match(mail.text, /30 dakika/);
     assert.ok(mail.html?.includes(`href="${url.href}"`));
+
+    // İstemcinin gönderdiği iç dil başlığı yok sayılır: dil yalnız doğrulanmış yönlendirme yolundan.
+    await requestReset('link@reset.test', { redirectTo: '/en/reset-password' }, { 'x-accrora-mail-locale': 'tr' });
+    const second = await lastMailTo(t, 'link@reset.test');
+    assert.equal(resetLink(second).pathname, '/en/reset-password');
+    assert.match(second.text, /30 minutes/);
   });
 
   test('a sibling subdomain or missing Origin is refused and nothing is sent', async () => {
