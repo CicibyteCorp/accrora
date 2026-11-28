@@ -1,6 +1,6 @@
 // /v1 API sözleşmesi: sunucu (apps/api) ve istemciler aynı şemaları kullanır.
 import { z } from 'zod';
-import { supportedCurrencies } from '@accrora/core';
+import { accountSubtypes, accountTypes, isValidSubtype, supportedCurrencies } from '@accrora/core';
 
 export const roles = ['owner', 'admin', 'accountant', 'member', 'viewer'] as const;
 export const Role = z.enum(roles);
@@ -95,3 +95,147 @@ export const AuditEntry = z.object({
   createdAt: z.iso.datetime(),
 });
 export type AuditEntry = z.infer<typeof AuditEntry>;
+
+// ---------------- Defter (M2) ----------------
+
+/** Tutarlar her zaman metindir ("-1234.50"); JSON sayısı kabul edilmez (A1). Basamak denetimi sunucuda para birimine göre (A2). */
+export const Amount = z.string().regex(/^-?\d{1,18}(\.\d{1,4})?$/, 'amount must be a decimal string');
+export const IsoDate = z.iso.date();
+
+export const AccountType = z.enum(accountTypes);
+export const AccountSubtype = z.enum(Object.values(accountSubtypes).flat() as [string, ...string[]]);
+
+export const Account = z.object({
+  id: z.uuid(),
+  code: z.string(),
+  name: z.string(),
+  type: AccountType,
+  subtype: z.string(),
+  isContra: z.boolean(),
+  normalBalance: z.enum(['debit', 'credit']),
+  status: z.enum(['active', 'archived']),
+  description: z.string().nullable(),
+});
+export type Account = z.infer<typeof Account>;
+
+const AccountCode = z.string().regex(/^[0-9A-Za-z.-]{1,20}$/);
+
+export const CreateAccountBody = z
+  .object({
+    code: AccountCode,
+    name: z.string().trim().min(1).max(200),
+    type: AccountType,
+    subtype: AccountSubtype,
+    isContra: z.boolean().optional(),
+    description: z.string().max(500).optional(),
+  })
+  .refine((v) => isValidSubtype(v.type, v.subtype), { message: 'subtype does not belong to type', path: ['subtype'] });
+export type CreateAccountBody = z.infer<typeof CreateAccountBody>;
+
+export const UpdateAccountBody = z
+  .object({
+    code: AccountCode.optional(),
+    name: z.string().trim().min(1).max(200).optional(),
+    subtype: AccountSubtype.optional(),
+    description: z.string().max(500).nullable().optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'nothing to update');
+export type UpdateAccountBody = z.infer<typeof UpdateAccountBody>;
+
+export const ChartTemplate = z.object({
+  key: z.string(),
+  name: z.object({ tr: z.string(), en: z.string() }),
+  accounts: z.array(z.object({
+    code: z.string(), type: AccountType, subtype: z.string(), isContra: z.boolean(),
+    name: z.object({ tr: z.string(), en: z.string() }),
+  })),
+});
+export type ChartTemplate = z.infer<typeof ChartTemplate>;
+
+/** Şablon yalnız açık onayla uygulanır. */
+export const ApplyTemplateBody = z.object({ templateKey: z.string().min(1).max(50), confirm: z.literal(true) });
+
+export const JournalLineInput = z.object({
+  accountId: z.uuid(),
+  amount: Amount,
+  description: z.string().max(300).optional(),
+});
+
+export const SourceRef = z.object({ type: z.string().min(1).max(50), id: z.string().min(1).max(200) });
+
+export const CreateJournalEntryBody = z.object({
+  date: IsoDate,
+  description: z.string().max(500).default(''),
+  entryType: z.enum(['standard', 'opening']).default('standard'),
+  lines: z.array(JournalLineInput).min(1).max(1000),
+  source: SourceRef.optional(),
+  idempotencyKey: z.string().min(1).max(200).optional(),
+  post: z.boolean().default(false),
+});
+export type CreateJournalEntryBody = z.input<typeof CreateJournalEntryBody>;
+
+export const UpdateJournalEntryBody = z
+  .object({
+    date: IsoDate.optional(),
+    description: z.string().max(500).optional(),
+    lines: z.array(JournalLineInput).min(1).max(1000).optional(),
+  })
+  .refine((v) => Object.keys(v).length > 0, 'nothing to update');
+export type UpdateJournalEntryBody = z.infer<typeof UpdateJournalEntryBody>;
+
+export const ReverseEntryBody = z.object({ date: IsoDate, idempotencyKey: z.string().min(1).max(200).optional() });
+
+export const JournalLine = z.object({
+  id: z.uuid(),
+  lineNo: z.number().int(),
+  accountId: z.uuid(),
+  accountCode: z.string(),
+  accountName: z.string(),
+  amount: Amount,
+  description: z.string().nullable(),
+});
+
+export const EntryStatus = z.enum(['draft', 'pending_approval', 'approved', 'posted']);
+
+export const JournalEntry = z.object({
+  id: z.uuid(),
+  number: z.string().nullable(),
+  entryType: z.enum(['standard', 'opening', 'reversal']),
+  date: IsoDate,
+  currency: z.string(),
+  description: z.string(),
+  status: EntryStatus,
+  source: SourceRef.nullable(),
+  reversalOf: z.uuid().nullable(),
+  reversedBy: z.uuid().nullable(),
+  lines: z.array(JournalLine),
+  createdBy: z.string().nullable(),
+  approvedBy: z.string().nullable(),
+  postedBy: z.string().nullable(),
+  postedAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export type JournalEntry = z.infer<typeof JournalEntry>;
+
+export const JournalEntrySummary = JournalEntry.omit({ lines: true }).extend({ total: Amount });
+export type JournalEntrySummary = z.infer<typeof JournalEntrySummary>;
+
+export const LedgerSettings = z.object({
+  baseCurrency: z.string(),
+  requireApproval: z.boolean(),
+  lockedThrough: IsoDate.nullable(),
+});
+export type LedgerSettings = z.infer<typeof LedgerSettings>;
+
+export const UpdateLedgerSettingsBody = z.object({ requireApproval: z.boolean() });
+export const LockDateBody = z.object({ lockedThrough: IsoDate.nullable(), reason: z.string().trim().min(1).max(500).optional() });
+
+export const AccountLedger = z.object({
+  account: Account,
+  lines: z.array(z.object({
+    entryId: z.uuid(), entryNumber: z.string(), date: IsoDate, description: z.string(),
+    amount: Amount, balance: Amount,
+  })),
+  balance: Amount,
+});
+export type AccountLedger = z.infer<typeof AccountLedger>;

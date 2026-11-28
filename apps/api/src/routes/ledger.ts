@@ -1,0 +1,487 @@
+// Defter uç noktaları: hesap planı, yevmiye kayıtları, onay, ters kayıt, dönem kilidi.
+// Muhasebe kuralları önce packages/core ile (aynı kodu kopyalamadan) denetlenir; veritabanı aynı
+// kuralları ikinci kez ve son söz olarak zorlar (drizzle/0005_ledger_rules.sql).
+import { createHash, randomUUID } from 'node:crypto';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
+import { and, asc, desc, eq, inArray, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import {
+  JournalError,
+  MoneyError,
+  chartTemplates,
+  draftEntry,
+  isValidSubtype,
+  money,
+  parseMoney,
+  postEntry,
+  reverseEntry,
+  toDecimalString,
+  type JournalEntry as CoreEntry,
+} from '@accrora/core';
+import {
+  ApplyTemplateBody,
+  CreateAccountBody,
+  CreateJournalEntryBody,
+  LockDateBody,
+  ReverseEntryBody,
+  UpdateAccountBody,
+  UpdateJournalEntryBody,
+  UpdateLedgerSettingsBody,
+  type Role,
+} from '@accrora/api-client/contract';
+import { isLocale } from '@accrora/i18n';
+import { audit } from '../audit.ts';
+import { withContext, type Db, type Tx } from '../db/client.ts';
+import { account, journalEntry, journalLine, ledgerSettings, organization } from '../db/schema.ts';
+import { HttpError, notFound, parse } from '../http.ts';
+import type { Permission } from '../permissions.ts';
+
+type InTenant = <T>(
+  request: FastifyRequest,
+  permission: Permission,
+  fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role }) => Promise<T>,
+) => Promise<T>;
+
+export interface LedgerOptions {
+  db: Db;
+  inTenant: InTenant;
+  meta: (request: FastifyRequest) => { ipAddress: string; userAgent: string | null };
+  user: (request: FastifyRequest) => { id: string };
+}
+
+const uuid = z.uuid();
+
+function iso(value: Date | string | null): string | null {
+  if (value === null) return null;
+  return (value instanceof Date ? value : new Date(value)).toISOString();
+}
+
+function idParam(request: FastifyRequest, name: string): string {
+  const value = (request.params as Record<string, string | undefined>)[name];
+  if (!uuid.safeParse(value).success) throw notFound();
+  return value!;
+}
+
+/** Çekirdek hatası → 400 (ör. UNBALANCED → "unbalanced"). */
+function coreError(error: unknown): never {
+  if (error instanceof JournalError) throw new HttpError(400, error.code.toLowerCase(), error.message);
+  if (error instanceof MoneyError) throw new HttpError(400, 'invalid_amount', error.message);
+  throw error;
+}
+
+/** pg hatasında benzersizlik ihlali ve kısıt adı (Drizzle sarmalı olsa da). */
+function uniqueViolation(error: unknown, constraint: string): boolean {
+  let current: unknown = error;
+  for (let i = 0; i < 4 && current; i++) {
+    const e = current as { code?: string; constraint?: string; cause?: unknown };
+    if (e.code === '23505') return e.constraint === constraint;
+    current = e.cause;
+  }
+  return false;
+}
+
+interface LineInput {
+  accountId: string;
+  amount: string;
+  description?: string | undefined;
+}
+
+/** Metin tutarları kaydın para biriminde en küçük birime çevirir (A1, A2). */
+function parseLines(lines: readonly LineInput[], currency: string) {
+  try {
+    return lines.map((l, i) => {
+      const m = parseMoney(l.amount, currency);
+      if (m.minor === 0n) throw new JournalError('ZERO_LINE', `line ${i + 1}`);
+      return { accountId: l.accountId, amount: m, description: l.description ?? null };
+    });
+  } catch (error) {
+    return coreError(error);
+  }
+}
+
+/** Kesinleştirmeden önce çekirdek kurallarıyla doğrular (A5, A6, A7). */
+function validateForPosting(id: string, date: string, currency: string, lines: { accountId: string; amount: ReturnType<typeof money> }[]): CoreEntry {
+  try {
+    return postEntry(draftEntry({ id, date, baseCurrency: currency, lines }));
+  } catch (error) {
+    return coreError(error);
+  }
+}
+
+export async function registerLedger(app: FastifyInstance, options: LedgerOptions): Promise<void> {
+  const { db, inTenant, meta } = options;
+  const base = '/v1/organizations/:id';
+
+  async function baseCurrency(tx: Tx, tenantId: string): Promise<{ currency: string; locale: string }> {
+    const [row] = await tx.select({ currency: organization.baseCurrency, locale: organization.locale })
+      .from(organization).where(eq(organization.id, tenantId));
+    if (!row) throw notFound();
+    return row;
+  }
+
+  // ---------------------------------------------------------------- görünümler
+  const accountView = (a: typeof account.$inferSelect) => ({
+    id: a.id, code: a.code, name: a.name, type: a.type, subtype: a.subtype, isContra: a.isContra,
+    normalBalance: a.normalBalance, status: a.status, description: a.description,
+  });
+
+  async function loadEntry(tx: Tx, tenantId: string, entryId: string) {
+    const [e] = await tx.select().from(journalEntry)
+      .where(and(eq(journalEntry.tenantId, tenantId), eq(journalEntry.id, entryId)));
+    if (!e) throw notFound();
+    const lines = await tx
+      .select({ line: journalLine, code: account.code, name: account.name })
+      .from(journalLine)
+      .innerJoin(account, and(eq(account.tenantId, journalLine.tenantId), eq(account.id, journalLine.accountId)))
+      .where(and(eq(journalLine.tenantId, tenantId), eq(journalLine.entryId, entryId)))
+      .orderBy(asc(journalLine.lineNo));
+    const [reversal] = await tx.select({ id: journalEntry.id }).from(journalEntry)
+      .where(and(eq(journalEntry.tenantId, tenantId), eq(journalEntry.reversalOf, entryId)));
+    return { entry: e, lines, reversedBy: reversal?.id ?? null };
+  }
+
+  function entryView({ entry: e, lines, reversedBy }: Awaited<ReturnType<typeof loadEntry>>) {
+    return {
+      id: e.id,
+      number: e.entryNumber === null ? null : e.entryNumber.toString(),
+      entryType: e.entryType,
+      date: e.entryDate,
+      currency: e.currency,
+      description: e.description,
+      status: e.status,
+      source: e.sourceType && e.sourceId ? { type: e.sourceType, id: e.sourceId } : null,
+      reversalOf: e.reversalOf,
+      reversedBy,
+      lines: lines.map(({ line: l, code, name }) => ({
+        id: l.id, lineNo: l.lineNo, accountId: l.accountId, accountCode: code, accountName: name,
+        amount: toDecimalString(money(l.amountMinor, l.currency)), description: l.description,
+      })),
+      createdBy: e.createdBy,
+      approvedBy: e.approvedBy,
+      postedBy: e.postedBy,
+      postedAt: iso(e.postedAt),
+      createdAt: iso(e.createdAt)!,
+    };
+  }
+
+  function coreEntryFrom(view: Awaited<ReturnType<typeof loadEntry>>): CoreEntry {
+    const { entry: e, lines } = view;
+    return validateForPosting(e.id, e.entryDate, e.currency,
+      lines.map(({ line }) => ({ accountId: line.accountId, amount: money(line.amountMinor, line.currency) })));
+  }
+
+  async function insertLines(tx: Tx, tenantId: string, entryId: string, currency: string,
+    lines: { accountId: string; amount: { minor: bigint }; description: string | null }[]) {
+    if (!lines.length) return;
+    await tx.insert(journalLine).values(lines.map((l, i) => ({
+      tenantId, entryId, lineNo: i + 1, accountId: l.accountId, amountMinor: l.amount.minor, currency, description: l.description,
+    })));
+  }
+
+  async function settingsView(tx: Tx, tenantId: string) {
+    const [s] = await tx.select().from(ledgerSettings).where(eq(ledgerSettings.tenantId, tenantId));
+    if (!s) throw notFound();
+    const { currency } = await baseCurrency(tx, tenantId);
+    return { baseCurrency: currency, requireApproval: s.requireApproval, lockedThrough: s.lockedThrough };
+  }
+
+  const auditEntry = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: string, entryId: string, metadata: Record<string, unknown> = {}) =>
+    audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action, targetType: 'journal_entry', targetId: entryId, metadata, ...meta(request) });
+
+  // ---------------------------------------------------------------- şablonlar
+  app.get('/v1/chart-templates', async (request) => {
+    options.user(request);
+    return Object.entries(chartTemplates).map(([key, tpl]) => ({
+      key,
+      name: tpl.name,
+      accounts: tpl.accounts.map((a) => ({ code: a.code, type: a.type, subtype: a.subtype, isContra: a.isContra ?? false, name: a.name })),
+    }));
+  });
+
+  // ---------------------------------------------------------------- hesaplar
+  app.get(`${base}/accounts`, async (request) =>
+    inTenant(request, 'ledger.read', async (tx, ctx) =>
+      (await tx.select().from(account).where(eq(account.tenantId, ctx.tenantId)).orderBy(asc(account.code))).map(accountView)));
+
+  app.post(`${base}/accounts`, async (request, reply) => {
+    const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
+      const body = parse(CreateAccountBody, request.body);
+      const [row] = await tx.insert(account).values({
+        tenantId: ctx.tenantId, code: body.code, name: body.name, type: body.type, subtype: body.subtype,
+        isContra: body.isContra ?? false, description: body.description ?? null,
+      }).returning();
+      await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'account.created', targetType: 'account', targetId: row!.id, metadata: { code: body.code }, ...meta(request) });
+      return accountView(row!);
+    });
+    return reply.status(201).send(created);
+  });
+
+  app.post(`${base}/accounts/apply-template`, async (request, reply) => {
+    const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
+      const body = parse(ApplyTemplateBody, request.body);
+      const tpl = chartTemplates[body.templateKey];
+      if (!tpl) throw new HttpError(400, 'unknown_template', 'unknown template');
+      const { locale } = await baseCurrency(tx, ctx.tenantId);
+      const lang = isLocale(locale) ? locale : 'en';
+      const rows = await tx.insert(account).values(tpl.accounts.map((a) => ({
+        tenantId: ctx.tenantId, code: a.code, name: a.name[lang], type: a.type, subtype: a.subtype,
+        isContra: a.isContra ?? false, templateKey: body.templateKey,
+      }))).returning();
+      await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'accounts.template_applied', targetType: 'organization', targetId: ctx.tenantId, metadata: { templateKey: body.templateKey, accounts: rows.length }, ...meta(request) });
+      return rows.sort((x, y) => x.code.localeCompare(y.code)).map(accountView);
+    });
+    return reply.status(201).send(created);
+  });
+
+  app.patch(`${base}/accounts/:accountId`, async (request) =>
+    inTenant(request, 'ledger.write', async (tx, ctx) => {
+      const accountId = idParam(request, 'accountId');
+      const body = parse(UpdateAccountBody, request.body);
+      const [current] = await tx.select().from(account).where(and(eq(account.tenantId, ctx.tenantId), eq(account.id, accountId)));
+      if (!current) throw notFound();
+      if (body.subtype !== undefined && !isValidSubtype(current.type, body.subtype)) {
+        throw new HttpError(400, 'invalid_request', 'subtype does not belong to the account type');
+      }
+      const changes: Partial<typeof account.$inferInsert> = {};
+      if (body.code !== undefined) changes.code = body.code;
+      if (body.name !== undefined) changes.name = body.name;
+      if (body.subtype !== undefined) changes.subtype = body.subtype;
+      if (body.description !== undefined) changes.description = body.description;
+      const [row] = await tx.update(account).set(changes).where(and(eq(account.tenantId, ctx.tenantId), eq(account.id, accountId))).returning();
+      await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'account.updated', targetType: 'account', targetId: accountId, metadata: { fields: Object.keys(changes) }, ...meta(request) });
+      return accountView(row!);
+    }));
+
+  for (const [path, status] of [['archive', 'archived'], ['unarchive', 'active']] as const) {
+    app.post(`${base}/accounts/:accountId/${path}`, async (request) =>
+      inTenant(request, 'ledger.write', async (tx, ctx) => {
+        const accountId = idParam(request, 'accountId');
+        const [row] = await tx.update(account).set({ status })
+          .where(and(eq(account.tenantId, ctx.tenantId), eq(account.id, accountId))).returning();
+        if (!row) throw notFound();
+        await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: `account.${path}d`, targetType: 'account', targetId: accountId, ...meta(request) });
+        return accountView(row);
+      }));
+  }
+
+  app.delete(`${base}/accounts/:accountId`, async (request) =>
+    inTenant(request, 'ledger.write', async (tx, ctx) => {
+      const accountId = idParam(request, 'accountId');
+      const deleted = await tx.delete(account).where(and(eq(account.tenantId, ctx.tenantId), eq(account.id, accountId))).returning({ id: account.id });
+      if (!deleted.length) throw notFound();
+      await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'account.deleted', targetType: 'account', targetId: accountId, ...meta(request) });
+      return { ok: true as const };
+    }));
+
+  app.get(`${base}/accounts/:accountId/ledger`, async (request) =>
+    inTenant(request, 'ledger.read', async (tx, ctx) => {
+      const accountId = idParam(request, 'accountId');
+      const [a] = await tx.select().from(account).where(and(eq(account.tenantId, ctx.tenantId), eq(account.id, accountId)));
+      if (!a) throw notFound();
+      const { currency } = await baseCurrency(tx, ctx.tenantId);
+      const rows = await tx
+        .select({ entryId: journalEntry.id, number: journalEntry.entryNumber, date: journalEntry.entryDate, description: journalEntry.description, amount: journalLine.amountMinor })
+        .from(journalLine)
+        .innerJoin(journalEntry, and(eq(journalEntry.tenantId, journalLine.tenantId), eq(journalEntry.id, journalLine.entryId)))
+        .where(and(eq(journalLine.tenantId, ctx.tenantId), eq(journalLine.accountId, accountId), eq(journalEntry.status, 'posted')))
+        .orderBy(asc(journalEntry.entryDate), asc(journalEntry.entryNumber), asc(journalLine.lineNo));
+      let running = 0n;
+      const lines = rows.map((r) => {
+        running += r.amount;
+        return {
+          entryId: r.entryId, entryNumber: r.number!.toString(), date: r.date, description: r.description,
+          amount: toDecimalString(money(r.amount, currency)), balance: toDecimalString(money(running, currency)),
+        };
+      });
+      return { account: accountView(a), lines, balance: toDecimalString(money(running, currency)) };
+    }));
+
+  // ---------------------------------------------------------------- ayarlar ve dönem kilidi
+  app.get(`${base}/ledger/settings`, async (request) =>
+    inTenant(request, 'ledger.read', (tx, ctx) => settingsView(tx, ctx.tenantId)));
+
+  app.patch(`${base}/ledger/settings`, async (request) =>
+    inTenant(request, 'ledger.settings', async (tx, ctx) => {
+      const body = parse(UpdateLedgerSettingsBody, request.body);
+      await tx.update(ledgerSettings).set({ requireApproval: body.requireApproval }).where(eq(ledgerSettings.tenantId, ctx.tenantId));
+      await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'ledger.settings_changed', targetType: 'ledger', targetId: ctx.tenantId, metadata: body, ...meta(request) });
+      return settingsView(tx, ctx.tenantId);
+    }));
+
+  // Kilitleme ve yeniden açma veritabanı tetikleyicisince denetim kaydına yazılır (A10).
+  app.put(`${base}/ledger/lock-date`, async (request) =>
+    inTenant(request, 'ledger.settings', async (tx, ctx) => {
+      const body = parse(LockDateBody, request.body);
+      await tx.update(ledgerSettings)
+        .set({ lockedThrough: body.lockedThrough, lockChangeReason: body.reason ?? null })
+        .where(eq(ledgerSettings.tenantId, ctx.tenantId));
+      return settingsView(tx, ctx.tenantId);
+    }));
+
+  // ---------------------------------------------------------------- yevmiye kayıtları
+  app.get(`${base}/journal-entries`, async (request) =>
+    inTenant(request, 'ledger.read', async (tx, ctx) => {
+      const { currency } = await baseCurrency(tx, ctx.tenantId);
+      const entries = await tx.select().from(journalEntry).where(eq(journalEntry.tenantId, ctx.tenantId))
+        .orderBy(desc(journalEntry.entryDate), desc(journalEntry.createdAt)).limit(200);
+      const ids = entries.map((e) => e.id);
+      const totals = ids.length ? await tx
+        .select({ entryId: journalLine.entryId, total: sql<string>`coalesce(sum(${journalLine.amountMinor}) filter (where ${journalLine.amountMinor} > 0), 0)::text` })
+        .from(journalLine).where(and(eq(journalLine.tenantId, ctx.tenantId), inArray(journalLine.entryId, ids)))
+        .groupBy(journalLine.entryId) : [];
+      const reversals = ids.length ? await tx.select({ id: journalEntry.id, of: journalEntry.reversalOf }).from(journalEntry)
+        .where(and(eq(journalEntry.tenantId, ctx.tenantId), inArray(journalEntry.reversalOf, ids))) : [];
+      const totalOf = new Map(totals.map((x) => [x.entryId, BigInt(x.total)]));
+      const reversedBy = new Map(reversals.map((x) => [x.of, x.id]));
+      return entries.map((e) => {
+        const view = entryView({ entry: e, lines: [], reversedBy: reversedBy.get(e.id) ?? null });
+        const { lines: _lines, ...summary } = view;
+        return { ...summary, total: toDecimalString(money(totalOf.get(e.id) ?? 0n, currency)) };
+      });
+    }));
+
+  app.get(`${base}/journal-entries/:entryId`, async (request) =>
+    inTenant(request, 'ledger.read', async (tx, ctx) => entryView(await loadEntry(tx, ctx.tenantId, idParam(request, 'entryId')))));
+
+  const requestHash = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
+
+  /** Aynı idempotency anahtarı: aynı içerik → mevcut kayıt (200), farklı içerik → 409. */
+  async function replay(request: FastifyRequest, reply: FastifyReply, key: string, hash: string) {
+    const me = options.user(request);
+    const tenantId = idParam(request, 'id');
+    const found = await withContext(db, { userId: me.id, tenantId }, async (tx) => {
+      const [e] = await tx.select({ id: journalEntry.id, hash: journalEntry.requestHash }).from(journalEntry)
+        .where(and(eq(journalEntry.tenantId, tenantId), eq(journalEntry.idempotencyKey, key)));
+      if (!e) return null;
+      if (e.hash !== hash) throw new HttpError(409, 'idempotency_conflict', 'this idempotency key was used with a different request');
+      return entryView(await loadEntry(tx, tenantId, e.id));
+    });
+    return found ? reply.status(200).send(found) : null;
+  }
+
+  app.post(`${base}/journal-entries`, async (request, reply) => {
+    let key: string | undefined;
+    let hash = '';
+    try {
+      const result = await inTenant(request, 'ledger.write', async (tx, ctx) => {
+        const body = parse(CreateJournalEntryBody, request.body);
+        const { currency } = await baseCurrency(tx, ctx.tenantId);
+        const lines = parseLines(body.lines, currency);
+        key = body.idempotencyKey;
+        hash = requestHash({ ...body, idempotencyKey: undefined });
+        if (key) {
+          const [existing] = await tx.select({ id: journalEntry.id, hash: journalEntry.requestHash }).from(journalEntry)
+            .where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.idempotencyKey, key)));
+          if (existing) {
+            if (existing.hash !== hash) throw new HttpError(409, 'idempotency_conflict', 'this idempotency key was used with a different request');
+            return { status: 200, view: entryView(await loadEntry(tx, ctx.tenantId, existing.id)) };
+          }
+        }
+        if (body.post) validateForPosting(randomUUID(), body.date, currency, lines);
+        const [row] = await tx.insert(journalEntry).values({
+          tenantId: ctx.tenantId, entryType: body.entryType, entryDate: body.date, currency, description: body.description,
+          sourceType: body.source?.type ?? null, sourceId: body.source?.id ?? null,
+          idempotencyKey: key ?? null, requestHash: key ? hash : null,
+        }).returning({ id: journalEntry.id });
+        const id = row!.id;
+        await insertLines(tx, ctx.tenantId, id, currency, lines);
+        await auditEntry(tx, request, ctx, 'journal.created', id, { entryType: body.entryType });
+        if (body.post) {
+          await tx.update(journalEntry).set({ status: 'posted' }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, id)));
+          await auditEntry(tx, request, ctx, 'journal.posted', id);
+        }
+        return { status: 201, view: entryView(await loadEntry(tx, ctx.tenantId, id)) };
+      });
+      return reply.status(result.status).send(result.view);
+    } catch (error) {
+      // Eşzamanlı aynı anahtar: ikinci istek benzersizlik ihlaline düşer, ilkinin sonucunu döndürür.
+      if (key && uniqueViolation(error, 'journal_entry_idempotency_uq')) {
+        const replayed = await replay(request, reply, key, hash);
+        if (replayed) return replayed;
+      }
+      throw error;
+    }
+  });
+
+  app.patch(`${base}/journal-entries/:entryId`, async (request) =>
+    inTenant(request, 'ledger.write', async (tx, ctx) => {
+      const entryId = idParam(request, 'entryId');
+      const body = parse(UpdateJournalEntryBody, request.body);
+      const current = await loadEntry(tx, ctx.tenantId, entryId);
+      if (current.entry.status === 'posted') throw new HttpError(409, 'posted_entry_immutable', 'a posted entry cannot be changed; reverse it instead');
+      if (current.entry.status !== 'draft') throw new HttpError(409, 'entry_not_editable', 'only drafts can be edited');
+      const changes: Partial<typeof journalEntry.$inferInsert> = {};
+      if (body.date !== undefined) changes.entryDate = body.date;
+      if (body.description !== undefined) changes.description = body.description;
+      if (Object.keys(changes).length) {
+        await tx.update(journalEntry).set(changes).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, entryId)));
+      }
+      if (body.lines) {
+        const lines = parseLines(body.lines, current.entry.currency);
+        await tx.delete(journalLine).where(and(eq(journalLine.tenantId, ctx.tenantId), eq(journalLine.entryId, entryId)));
+        await insertLines(tx, ctx.tenantId, entryId, current.entry.currency, lines);
+      }
+      await auditEntry(tx, request, ctx, 'journal.updated', entryId);
+      return entryView(await loadEntry(tx, ctx.tenantId, entryId));
+    }));
+
+  app.delete(`${base}/journal-entries/:entryId`, async (request) =>
+    inTenant(request, 'ledger.write', async (tx, ctx) => {
+      const entryId = idParam(request, 'entryId');
+      const deleted = await tx.delete(journalEntry).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, entryId))).returning({ id: journalEntry.id });
+      if (!deleted.length) throw notFound();
+      await auditEntry(tx, request, ctx, 'journal.draft_deleted', entryId);
+      return { ok: true as const };
+    }));
+
+  /** Durum geçişi: önce çekirdekle doğrula (gerekiyorsa), sonra veritabanı tetikleyicisine bırak. */
+  function transition(path: string, permission: Permission, to: string, action: string, validate: boolean) {
+    app.post(`${base}/journal-entries/:entryId/${path}`, async (request) =>
+      inTenant(request, permission, async (tx, ctx) => {
+        const entryId = idParam(request, 'entryId');
+        const current = await loadEntry(tx, ctx.tenantId, entryId);
+        if (current.entry.status === 'posted') throw new HttpError(409, 'posted_entry_immutable', 'entry is already posted');
+        if (validate) coreEntryFrom(current);
+        await tx.update(journalEntry).set({ status: to }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, entryId)));
+        await auditEntry(tx, request, ctx, action, entryId);
+        return entryView(await loadEntry(tx, ctx.tenantId, entryId));
+      }));
+  }
+  transition('submit', 'ledger.write', 'pending_approval', 'journal.submitted', true);
+  transition('approve', 'ledger.approve', 'approved', 'journal.approved', true);
+  transition('reject', 'ledger.approve', 'draft', 'journal.rejected', false);
+  transition('post', 'ledger.write', 'posted', 'journal.posted', true);
+
+  // Ters kayıt: satırlar packages/core reverseEntry ile üretilir; kaynak bağlantısı korunur (A8, A13).
+  app.post(`${base}/journal-entries/:entryId/reverse`, async (request, reply) => {
+    const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
+      const entryId = idParam(request, 'entryId');
+      const body = parse(ReverseEntryBody, request.body);
+      const original = await loadEntry(tx, ctx.tenantId, entryId);
+      if (original.entry.status !== 'posted') throw new HttpError(409, 'not_posted', 'only a posted entry can be reversed');
+      if (original.reversedBy) throw new HttpError(409, 'already_reversed', 'this entry has already been reversed');
+      const posted = coreEntryFrom(original);
+      const id = randomUUID();
+      let reversal: CoreEntry;
+      try {
+        reversal = reverseEntry(posted, { id, date: body.date });
+      } catch (error) {
+        return coreError(error);
+      }
+      const [settings] = await tx.select({ requireApproval: ledgerSettings.requireApproval }).from(ledgerSettings).where(eq(ledgerSettings.tenantId, ctx.tenantId));
+      await tx.insert(journalEntry).values({
+        id, tenantId: ctx.tenantId, entryType: 'reversal', entryDate: reversal.date, currency: reversal.baseCurrency,
+        description: original.entry.description, reversalOf: entryId,
+        sourceType: original.entry.sourceType, sourceId: original.entry.sourceId,
+        idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? requestHash(body) : null,
+      });
+      await insertLines(tx, ctx.tenantId, id, reversal.baseCurrency,
+        reversal.lines.map((l) => ({ accountId: l.accountId, amount: l.amount, description: null })));
+      const status = settings?.requireApproval ? 'pending_approval' : 'posted';
+      await tx.update(journalEntry).set({ status }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, id)));
+      await auditEntry(tx, request, ctx, 'journal.reversed', entryId, { reversalId: id, status });
+      return entryView(await loadEntry(tx, ctx.tenantId, id));
+    });
+    return reply.status(201).send(created);
+  });
+}

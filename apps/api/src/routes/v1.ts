@@ -22,6 +22,7 @@ import { auditLog, authUser, invitation, membership, organization } from '../db/
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Mailer } from '../mail.ts';
 import { can, canChangeRole, type Permission } from '../permissions.ts';
+import { registerLedger } from './ledger.ts';
 
 export interface V1Options {
   db: Db;
@@ -51,7 +52,7 @@ function iso(value: Date | string): string {
   return (value instanceof Date ? value : new Date(value)).toISOString();
 }
 
-function user(request: FastifyRequest): SessionUser {
+export function user(request: FastifyRequest): SessionUser {
   if (!request.accroraUser) throw new HttpError(401, 'unauthenticated', 'sign in required');
   return request.accroraUser;
 }
@@ -360,4 +361,6 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         createdAt: iso(r.createdAt),
       }));
     }));
+
+  await registerLedger(app, { db, inTenant, meta, user });
 }

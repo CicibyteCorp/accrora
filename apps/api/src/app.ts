@@ -33,12 +33,12 @@ export function registeredRoutes(app: FastifyInstance): RouteInfo[] {
 }
 
 /** PostgreSQL hatasını (Drizzle sarmalı olsa da) bulur. */
-function pgError(error: unknown): { code?: string; message?: string } | undefined {
+function pgError(error: unknown): { code?: string; message?: string; constraint?: string } | undefined {
   let current: unknown = error;
   for (let i = 0; i < 4 && current; i++) {
-    const e = current as { code?: unknown; message?: string; cause?: unknown; severity?: unknown };
+    const e = current as { code?: unknown; message?: string; cause?: unknown; severity?: unknown; constraint?: string };
     if (typeof e.code === 'string' && e.severity !== undefined) {
-      return { code: e.code, ...(e.message ? { message: e.message } : {}) };
+      return { code: e.code, ...(e.message ? { message: e.message } : {}), ...(e.constraint ? { constraint: e.constraint } : {}) };
     }
     current = e.cause;
   }
@@ -52,6 +52,36 @@ const domainErrors: Record<string, [number, string]> = {
   email_not_verified: [403, 'verify your email first'],
   invalid_timezone: [400, 'unknown timezone'],
   not_authenticated: [401, 'sign in required'],
+  // Defter (drizzle/0005_ledger_rules.sql)
+  entry_unbalanced: [400, 'the lines do not sum to zero'],
+  entry_too_few_lines: [400, 'a posted entry needs at least two lines'],
+  posted_entry_immutable: [409, 'a posted entry cannot be changed; reverse it instead'],
+  entry_not_editable: [409, 'only drafts can be edited'],
+  entry_must_start_as_draft: [400, 'entries start as drafts'],
+  entry_identity_immutable: [400, 'this field cannot change'],
+  invalid_status_transition: [409, 'this status change is not allowed'],
+  approval_required: [409, 'this entry must be approved before posting'],
+  approval_forbidden: [403, 'only an owner or admin can approve'],
+  approver_must_differ: [403, 'the author cannot approve their own entry'],
+  period_locked: [409, 'the period is locked'],
+  reopen_reason_required: [400, 'reopening a locked period needs a reason'],
+  account_archived: [409, 'the account is archived'],
+  account_has_history: [409, 'an account with history cannot be deleted; archive it'],
+  account_type_locked: [409, 'the type of an account with history cannot change'],
+  account_identity_immutable: [400, 'this field cannot change'],
+  current_earnings_not_postable: [400, 'current period earnings are computed and cannot be posted to'],
+  opening_balance_accounts: [400, 'opening balances use only balance sheet accounts'],
+  reversal_of_unposted: [409, 'only a posted entry can be reversed'],
+  reversal_before_original: [400, 'a reversal cannot be dated before the original'],
+  reversal_mismatch: [400, 'a reversal must mirror the original lines'],
+  ledger_not_initialized: [500, 'ledger settings missing'],
+};
+
+/** Benzersizlik ihlalleri: kısıt adına göre anlamlı kod. */
+const uniqueErrors: Record<string, [number, string, string]> = {
+  journal_entry_reversal_uq: [409, 'already_reversed', 'this entry has already been reversed'],
+  journal_entry_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
+  account_tenant_code_uq: [409, 'account_code_taken', 'an account with this code already exists'],
 };
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -89,7 +119,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
     // RLS veya yetki reddi: sunucu denetimini geçen bir istek veritabanında durduysa kapalı kal.
     if (dbError?.code === '42501') return sendError(reply, 404, 'not_found', 'not found');
-    if (dbError?.code === '23505') return sendError(reply, 409, 'conflict', 'already exists');
+    if (dbError?.code === '23505') {
+      const known = dbError.constraint ? uniqueErrors[dbError.constraint] : undefined;
+      if (known) return sendError(reply, known[0], known[1], known[2]);
+      return sendError(reply, 409, 'conflict', 'already exists');
+    }
+    if (dbError?.code === '23503') return sendError(reply, 400, 'invalid_reference', 'a referenced record does not exist in this organization');
+    if (dbError?.code === '40001') return sendError(reply, 409, 'concurrent_change', 'a concurrent change happened; retry');
     if (dbError?.code === '23514' || dbError?.code === '22P02') {
       return sendError(reply, 400, 'invalid_request', 'invalid request');
     }

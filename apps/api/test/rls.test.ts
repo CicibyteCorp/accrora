@@ -147,11 +147,13 @@ describe('organizations and billing accounts', () => {
   });
 
   test('inside a tenant context only that organization is visible, even to a member of several', async () => {
-    const extra = await createOrg(db, alice, 'Org A-extra');
-    const inA = await asApp(db.app, { userId: alice, tenantId: orgA }, (c) => c.query('select id from organization'));
-    assert.deepEqual(inA.rows.map((r) => r.id), [orgA]);
-    const all = await asApp(db.app, { userId: alice }, (c) => c.query('select id from organization order by created_at'));
-    assert.ok(all.rows.some((r) => r.id === orgA) && all.rows.some((r) => r.id === extra));
+    const multi = await insertUser(db, 'multi@m.test');
+    const first = await createOrg(db, multi, 'Multi 1');
+    const second = await createOrg(db, multi, 'Multi 2');
+    const inFirst = await asApp(db.app, { userId: multi, tenantId: first }, (c) => c.query('select id from organization'));
+    assert.deepEqual(inFirst.rows.map((r) => r.id), [first]);
+    const all = await asApp(db.app, { userId: multi }, (c) => c.query('select id from organization order by created_at'));
+    assert.deepEqual(all.rows.map((r) => r.id), [first, second]);
   });
 
   test('a non-member gets nothing even when naming the other tenant', async () => {

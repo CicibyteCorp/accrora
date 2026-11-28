@@ -3,6 +3,7 @@ import type { Role } from '@accrora/api-client/contract';
 
 const everyone: readonly Role[] = ['owner', 'admin', 'accountant', 'member', 'viewer'];
 const managers: readonly Role[] = ['owner', 'admin'];
+const bookkeepers: readonly Role[] = ['owner', 'admin', 'accountant'];
 
 export const permissionMatrix = {
   'organization.read': everyone,
@@ -11,6 +12,10 @@ export const permissionMatrix = {
   'members.manage': managers,
   'invitations.manage': managers,
   'audit.read': managers,
+  'ledger.read': everyone,
+  'ledger.write': bookkeepers,
+  'ledger.approve': managers,
+  'ledger.settings': managers,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof permissionMatrix;
