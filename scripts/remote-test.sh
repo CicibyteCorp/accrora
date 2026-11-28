@@ -18,6 +18,8 @@
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #   ACCRORA_TEST_FILES="test/a.test.ts test/b.test.ts"  (yerel kip) yalnız bu API test dosyalarını çalıştır:
 #                tip denetimi ve derleme yapılmaz (önce-başarısız-test sayımı için); tam doğrulama yerine geçmez
+#   ACCRORA_E2E_ONLY=1  (ACCRORA_E2E=1 ile) tip denetimi ve birim testleri atlanır, yalnız derleme + Playwright
+#                (önce-başarısız uçtan uca test sayımı için; kopyadaki apps/web/test silinir); tam doğrulama yerine geçmez
 #
 # DİKKAT: hedef dizin her koşuda `rm -rf` ile silinir. Bu yüzden hedef yalnız
 # $HOME/accrora/ci/<ad> olabilir; ci kökü, depo (~/accrora/repo) ve başka her yer reddedilir.
@@ -57,8 +59,8 @@ fi
 if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
 if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
 if [ -n "${ACCRORA_TEST_FILES:-}" ]; then cd apps/api && exec node --test --test-concurrency=1 $ACCRORA_TEST_FILES; fi
-pnpm typecheck
-pnpm test
+# E2E_ONLY: kopyadaki web birim testleri derlemeye girmez (next build tip denetimi önce-başarısız testlerde durmasın).
+if [ "${ACCRORA_E2E_ONLY:-}" != 1 ]; then pnpm typecheck; pnpm test; else rm -rf apps/web/test; fi
 pnpm build
 if [ "${ACCRORA_SMOKE:-}" = 1 ]; then bash scripts/smoke/run.sh; fi
 if [ "${ACCRORA_E2E:-}" = 1 ]; then bash scripts/e2e/run.sh; fi'
@@ -105,6 +107,7 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   fi
   image=node:24-bookworm-slim
   if [ "${ACCRORA_E2E:-}" = 1 ]; then
+    if [ "${ACCRORA_E2E_ONLY:-}" = 1 ]; then args+=(-e ACCRORA_E2E_ONLY=1); fi
     args+=(-e ACCRORA_E2E=1 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1)
     image=mcr.microsoft.com/playwright:v1.65.1-noble
   fi
