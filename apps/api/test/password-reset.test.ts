@@ -123,7 +123,12 @@ describe('requesting a reset', () => {
     assert.ok(mail.html?.includes(`href="${url.href}"`));
 
     // İstemcinin gönderdiği iç dil başlığı yok sayılır: dil yalnız doğrulanmış yönlendirme yolundan.
-    await requestReset('link@reset.test', { redirectTo: '/en/reset-password' }, { 'x-accrora-mail-locale': 'tr' });
+    // Yönlendirme yokken dil tarayıcı dilinden gelir; sahte başlık bunu değiştiremez.
+    const r = await new Session(t, nextIp()).request({
+      method: 'POST', url: '/auth/request-password-reset', payload: { email: 'link@reset.test' },
+      headers: { 'x-accrora-mail-locale': 'tr', 'accept-language': 'en-US,en;q=0.9' },
+    });
+    assert.equal(r.statusCode, 200);
     const second = await lastMailTo(t, 'link@reset.test');
     assert.equal(resetLink(second).pathname, '/en/reset-password');
     assert.match(second.text, /30 minutes/);
