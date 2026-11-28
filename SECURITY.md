@@ -15,7 +15,7 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Paylaşımlı sunucuda komşu uygulamanın ele geçirilmesi | Ayrı konteyner ağı ve DB; gerçek veri öncesi ayrı sunucu | M8 |
 | İçe aktarılan belgede komut enjeksiyonu (YZ) | PROJECT.md §7 | M10 |
 
-## Uygulama durumu (M1, 2026-11-28)
+## Uygulama durumu (M1, 2026-11-28; M4 satırları 2026-11-29)
 
 | Önlem | Durum | Kanıt |
 |---|---|---|
@@ -46,6 +46,13 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Fiş indirme: her istekte üyelik + RLS, bütünlük (SHA-256 ve tür), `attachment`, `nosniff`, sandbox CSP, `no-store` | Uygulandı (M3) | `bookkeeping-api.test.ts`; kiracılar arası `tenant-isolation.test.ts` |
 | Zararlı yazılım taraması | **Yok** (strateji K41; gerçek veriden önce yerel ClamAV) | — |
 | CSV formül enjeksiyonu | Uygulandı (M3, K43) | `reports.test.ts` "CSV export" |
+| Fatura/ödeme tablolarında RLS (`invoice`, `invoice_line`, `payment`, `document_void`, `invoice_profile`); satır yalnız aynı kiracının hesabına/faturasına (bileşik FK); görüntüleyici yazamaz; fatura bilgilerini yalnız sahip/yönetici değiştirir | Uygulandı (M4) | `invoicing-db.test.ts` "A18 RLS", `tenant-isolation.test.ts` (her yeni uç nokta gerçek fatura ve ödeme kimliğiyle üye olmayana 404), `invoicing-api.test.ts` "a viewer reads but cannot write", `rls.test.ts` (kiracı sütunlu her tabloda RLS) |
+| Kesilmiş faturanın sonradan değiştirilmesi, numara oynama: tablo sahibine karşı da donma; numara sütunu uygulamaya kapalı, yalnız kesinleştirme tetikleyicisi yazar | Uygulandı (M4, K58) | `invoicing-db.test.ts` A16, A17 |
+| Bağlı kaydın genel yevmiyeden ters çevrilmesi, kaynak bağının sökülmesi, sahte kaynaklı kayıt | Veritabanında ve onay bekleyen yolda reddedilir (M4, K60) | `invoicing-db.test.ts` A18, A20; `invoicing-api.test.ts` |
+| Durum değiştiren yeni `/v1` rotalarında köken ve içerik türü denetimi (yeni ek yükleme rotası dahil); yüzde kodlu yollar | Uygulandı (M4, K45/K52 kendiliğinden kapsar) | `origin.test.ts` (`registeredRoutes`, gerçek fatura/ödeme kimlikleri, fatura tabloları anlık görüntüde) |
+| Sıkı istek şemaları: bilinmeyen alan (`number`, `status`, `journalEntryId`…) 400; NUL ve denetim karakterleri 400; uç değerler (64 bit taşan tutar, tarih aralığı dışı, 201 satır) 5xx değil 400 | Uygulandı (M4, K64) | `invoicing-api.test.ts` "boundary inputs never produce a 5xx" |
+| PDF: tarayıcı yok, uzak kaynak/bağlantı/eylem yok, gömülü OFL yazı tipi, kullanıcı metni temizlenir ve sınırlanır, eşzamanlılık sınırı (2 + 8 kuyruk), indirmede üyelik ve güvenli başlıklar | Uygulandı (M4, K62) | `invoice-pdf.test.ts`, `invoicing-api.test.ts` "PDF" |
+| Tedarikçi faturası ekleri: M3 ek altyapısı ve sınırları; yetki ve tür gövdeden önce | Uygulandı (M4, K63) | `invoicing-api.test.ts` "supplier bills", `invoicing-db.test.ts` "attachments on bills" |
 
 Açık riskler:
 - **Üretim engeli — istemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).
@@ -53,6 +60,8 @@ Açık riskler:
 - E-posta gönderimi süreç içi arka planda: süreç gönderim sırasında durursa e-posta kaybolur (kullanıcı yeniden ister). `mail_delivery` satırları silinmez; saklama süresi kurucu kararı (K50).
 - Sınırlar tutucu: bir alıcı saatte en çok 3 e-posta alır (doğrulama + yeniden gönderme + sıfırlama dahil); meşru kullanıcı sınıra takılırsa bir saat bekler.
 - Hız sınırı vekil arkasında hâlâ tek kovadır (üretim engeli, yukarıda): Better Auth IP sınırları (sıfırlama 3/dk) üretimde tüm kullanıcıları birlikte kısıtlayabilir.
+- M4: SECURITY DEFINER tetikleyicileri satırı RLS'ten önce okur; başka kiracının fatura kimliğini bilen biri yazma denemesinde RLS hatası yerine kural hatası (`invoice_immutable`) görebilir (varlık sızıntısı yalnız kimlik biliniyorsa, yazma yine reddedilir; API bu yola hiç ulaşmaz — üyelik denetimi 404 döner).
+- M4: PDF çizimi süreç içinde ve senkron yürür; sınır 2 eşzamanlı çizim + 8 kuyruk ve 200 satırdır. Çok sayıda kullanıcıda ayrı bir işçiye taşınmalı.
 - Kimlik tabloları (`auth_*`) RLS dışında; uygulama rolü tüm kullanıcı satırlarını okuyabilir (Better Auth gereği). Kiracı verisi değildir.
 
 ## Sır yönetimi

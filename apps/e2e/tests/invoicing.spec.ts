@@ -41,10 +41,14 @@ async function signUpAndOrganize(page: Page, email: string, orgName: string): Pr
   await page.getByRole('button', { name: 'Oluştur' }).click();
   await expect(page).toHaveURL(/\/tr\/organizations\/[0-9a-f-]{36}$/);
   const orgUrl = page.url();
-  await page.goto(`${orgUrl}/accounts`);
+  // Bağlantıyla gidilir (sayfa hidrasyonu tamamlanmış olur), düğme etkinleşmeden tıklanmaz.
+  await page.getByRole('link', { name: 'Hesap planı', exact: true }).first().click();
+  const apply = page.getByRole('button', { name: 'Şablonu uygula' });
+  await expect(apply).toBeDisabled();
   await page.locator('select').first().selectOption('simple');
   await page.getByLabel('Bu hesapların oluşturulmasını onaylıyorum').check();
-  await page.getByRole('button', { name: 'Şablonu uygula' }).click();
+  await expect(apply).toBeEnabled();
+  await apply.click();
   await expect(page.getByRole('link', { name: 'Alıcılar' })).toBeVisible();
   return orgUrl;
 }

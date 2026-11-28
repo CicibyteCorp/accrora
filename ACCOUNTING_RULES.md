@@ -21,8 +21,29 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A13 | Kaynak belge bağlantısı korunur | — | M2 (M3: gelir/gider belgesi kaynağı, belge-kayıt uyuşması zorunlu) |
 | A14 | Dönem kârı hesaplanan değerdir, ona kayıt atılmaz. Geçmiş yılların kârı raporda dağıtılmamış kârlara eklenir; kapanış fişi MVP'de gerekmez | — | M3 (rapor: `reports.test.ts`) |
 | A15 | Raporlar yalnız defterden üretilir; bilanço dengede değilse hata gösterilir | — | M3 (`reports.test.ts`) |
+| A16 | Satış faturası ve alacak dekontu numarası yalnız kesinleştirmede (kesme) verilir; organizasyon ve seri başına boşluksuz, eşzamanlılıkta tekrarsızdır; taslağın numarası yoktur; numarayı kimse elle veremez | — | M4 |
+| A17 | Kesilmiş fatura (satış, dekont, tedarikçi) ve satırları değiştirilemez ve silinemez (tablo sahibi dahil); onaya gönderilen taslak da donar; düzeltme iptal veya alacak dekontuyla yapılır | — | M4 |
+| A18 | Faturanın muhasebe etkisi yalnız bağlı yevmiye kaydıdır (K38): satış alacak borç / gelir ve vergi satırları alacak; tahsilat kasa-banka borç / alacak alacak; tedarikçi faturası gider-varlık borç / borç alacak; ödeme borç borç / kasa-banka alacak. **Gelir (gider) iki kez yazılmaz.** Kayıt satırları belgeyle birebir aynıdır; bu kaynak türüyle belgesiz kayıt kesinleşmez; dönem kilidi, dört göz, idempotency ve kaynak bağı (A13) aynen geçerlidir | — | M4 |
+| A19 | Bir faturaya uygulanan tahsilat/ödeme ve dekont toplamı fatura tutarını aşamaz (eşzamanlı işlemlerde de); kısmi ödeme serbesttir; taslak veya iptal edilmiş faturaya ve fatura tarihinden önceye uygulanamaz | — | M4 |
+| A20 | Faturaya veya ödemeye bağlı kayıt genel yevmiyeden ters çevrilemez, kaynak bağı sökülemez; iptal ters kayıt + iptal kaydıyla yapılır ve kesindir (tersi alınamaz); tahsilatı veya dekontu olan fatura iptal edilemez | — | M4 |
+| A21 | Fatura durumu ve vadesinin geçmesi hesaplanır, saklanmaz; ödeme iptali faturanın açık bakiyesini ve durumunu geri getirir; hiçbir belge kaydı silinmez | — | M4 |
+| A22 | Alacak/borç yaşlandırma yalnız defterden üretilir; kontrol hesaplarının defter bakiyesiyle fark her zaman ayrı satırda gösterilir, gizlenmez | — | M4 (rapor) |
+| A23 | Vergi otomatik hesaplanmaz; yalnız kullanıcının seçtiği hesaba elle girilen ayrı satırdır (kasa/banka, alacak, borç, kredi kartı, özkaynak olamaz); uyumluluk iddiası yoktur | — | M4 |
 
 A14 bir varsayımdır ve muhasebe incelemesinde doğrulanmalıdır.
+
+M4 kuralları `apps/api/drizzle/0015_invoicing_rules.sql` ile zorlanır. Testler (adları kural numarasıyla başlar):
+
+| Kural | Test |
+|---|---|
+| A16 | `invoicing-db.test.ts` "A16 …" (iki test), `invoicing-concurrency.test.ts` "issuing two invoices at once" ve "issuing while the period is being locked" (RC, RR, SERIALIZABLE), `invoicing-api.test.ts` kabul testi |
+| A17 | `invoicing-db.test.ts` "A17 …" (dört test: tablo sahibi dahil donma, onaydan sonra düzenleme, kimlik ve kaynak alanları, kesinleşmiş kayda bağlama), `invoicing-api.test.ts` "with approval required" |
+| A18 | `invoicing-api.test.ts` "issue → partial receipt → final receipt" (**kabul: gelir bir kez**), `invoicing-db.test.ts` "A18 …" (sekiz test: satış ve borç tarafı, satır uyuşmazlığı, sahte kaynak, hesap türleri, dönem kilidi ve dört göz, RLS), "an invoice or payment entry cannot be … edited there" |
+| A19 | `invoicing-db.test.ts` "A19 …" (dört test), `invoicing-concurrency.test.ts` "two receipts …" ve "a credit note and a receipt at once", `invoicing-api.test.ts` "over-allocation is refused", "a credit note … cannot exceed" |
+| A20 | `invoicing-db.test.ts` "A20 …" (dört test, onay bekleyen yol dahil), `invoicing-concurrency.test.ts` "voiding the same payment twice", "voiding an invoice while a receipt is posted", `invoicing-api.test.ts` "cannot be reversed from the general journal" |
+| A21 | `invoicing-db.test.ts` "A21 …", `invoicing-api.test.ts` "overdue is computed", "voiding a payment restores the state" |
+| A22 | `invoicing-api.test.ts` "A22 …" (elle hesaplanmış kovalar, defterle fark satırı, CSV) |
+| A23 | `invoicing-db.test.ts` "A23 …", `invoicing-api.test.ts` kabul testi (vergi satırı) |
 
 Normal bakiye: varlık ve gider borç; borç, özkaynak ve gelir alacak. Ters (contra) hesapta tersidir; veritabanında
 `account.normal_balance` türden ve `is_contra`dan hesaplanan sütundur.

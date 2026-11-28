@@ -277,6 +277,31 @@ describe('A18 single accounting path', () => {
     assert.equal((await db.owner.query(`select number from invoice where id = $1`, [draft.id])).rows[0].number, null, 'pending invoice has no number');
   });
 
+  test('A18 four-eyes: whoever edits an invoice draft (header or lines) cannot approve it', async () => {
+    const org = await createOrg(db, alice, 'Four eyes invoices');
+    const F = { userId: alice, tenantId: org };
+    const frank = await insertUser(db, `frank-${crypto.randomUUID()}@inv.test`);
+    const gina = await insertUser(db, `gina-${crypto.randomUUID()}@inv.test`);
+    const frankEmail = (await db.owner.query(`select email from auth_user where id = $1`, [frank])).rows[0].email;
+    const ginaEmail = (await db.owner.query(`select email from auth_user where id = $1`, [gina])).rows[0].email;
+    await addMember(db, alice, org, frank, frankEmail, 'admin');
+    await addMember(db, alice, org, gina, ginaEmail, 'admin');
+    const ar = await mkAccount(F, '1200', 'asset', 'receivable');
+    const rev = await mkAccount(F, '4000', 'income', 'sales');
+    const cust = await mkContact(F, 'customer', 'C');
+    await asApp(db.app, F, (c) => c.query(`update ledger_settings set require_approval = true where tenant_id = $1`, [org]));
+    const inv = await asApp(db.app, F, (c) => insertInvoice(c, org, { kind: 'sales', contact: cust, control: ar, lines: [[rev, 1, 100]] }));
+    // Frank yalnız fatura başlığını (not) değiştirir; Gina yalnız bir satırın açıklamasını.
+    await asApp(db.app, { userId: frank, tenantId: org }, (c) => c.query(`update invoice set notes = 'frank' where id = $1`, [inv.id]));
+    await asApp(db.app, { userId: gina, tenantId: org }, (c) => c.query(`update invoice_line set description = 'gina' where invoice_id = $1`, [inv.id]));
+    await asApp(db.app, F, (c) => c.query(`update journal_entry set status = 'pending_approval' where id = $1`, [inv.entry]));
+    for (const who of [frank, gina, alice]) {
+      await assert.rejects(asApp(db.app, { userId: who, tenantId: org }, (c) => c.query(`update journal_entry set status = 'approved' where id = $1`, [inv.entry])), fails('approver_must_differ'));
+    }
+    const contributors = (await db.owner.query(`select contributors from journal_entry where id = $1`, [inv.entry])).rows[0].contributors as string[];
+    assert.ok(contributors.includes(frank) && contributors.includes(gina), 'editors are recorded as contributors');
+  });
+
   test('A18 RLS: another tenant cannot read or write invoices, lines, payments or voids', async () => {
     const inv = await issued();
     for (const table of ['invoice', 'invoice_line', 'payment', 'document_void', 'invoice_profile']) {
@@ -406,6 +431,11 @@ describe('A20 linked entries are reversed only by voiding the document', () => {
     const inv = await issued();
     const pay = await asApp(db.app, A, (c) => insertPayment(c, orgA, { invoice: inv.id, amount: 100, cash: acc.bank!, control: acc.ar! }));
     await assert.rejects(asApp(db.app, A, (c) => voidVia(c, orgA, { invoice: inv.id }, inv.entry)), fails('invoice_has_payments'));
+    // İptal satırı kesinleştirmeden önce, eklenirken de reddedilir (erken hata).
+    await assert.rejects(asApp(db.app, A, async (c) => {
+      const rev = await draftReversal(c, orgA, inv.entry);
+      await c.query(`insert into document_void (tenant_id, invoice_id, reversal_entry_id) values ($1, $2, $3)`, [orgA, inv.id, rev]);
+    }), fails('invoice_has_payments'));
     await asApp(db.app, A, (c) => voidVia(c, orgA, { payment: pay.id }, pay.entry));
     await asApp(db.app, A, (c) => voidVia(c, orgA, { invoice: inv.id }, inv.entry));
   });
