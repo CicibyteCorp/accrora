@@ -84,7 +84,7 @@ describe('acceptance flow', () => {
   });
 });
 
-const ledgerIds = { account: '', entry: '' };
+const ledgerIds = { account: '', entry: '', contact: '', document: '', attachment: '' };
 
 describe('cross-tenant access', () => {
   before(async () => {
@@ -99,12 +99,21 @@ describe('cross-tenant access', () => {
     });
     ledgerIds.account = cash;
     ledgerIds.entry = entry.json().id;
+    const bank = accounts.find((a) => a.subtype === 'cash_bank' && a.id !== cash)!.id;
+    const software = accounts.find((a) => a.subtype === 'software')!.id;
+    ledgerIds.contact = (await alice.post(`/v1/organizations/${orgA}/contacts`, { kind: 'vendor', name: 'Vendor A' })).json().id;
+    const doc = await alice.post(`/v1/organizations/${orgA}/documents`, {
+      kind: 'expense', date: '2026-11-20', amount: '5.00', contactId: ledgerIds.contact, categoryAccountId: software, paymentAccountId: bank,
+    });
+    ledgerIds.document = doc.json().id;
+    const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+    ledgerIds.attachment = (await alice.upload(`/v1/organizations/${orgA}/documents/${ledgerIds.document}/attachments`, png, 'r.png')).json().id;
   });
 
   test('every tenant route answers 404 to a non-member', async () => {
     const tenantRoutes = registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/organizations/:id'));
     assert.ok(tenantRoutes.length >= 25, `expected tenant routes, got ${tenantRoutes.length}`);
-    assert.ok(ledgerIds.account && ledgerIds.entry, 'ledger fixtures exist');
+    assert.ok(ledgerIds.account && ledgerIds.entry && ledgerIds.document && ledgerIds.attachment, 'fixtures exist');
     const members = Member.array().parse((await alice.get(`/v1/organizations/${orgA}/members`)).json());
     const someUser = members[0]!.userId;
     for (const route of tenantRoutes) {
@@ -113,7 +122,10 @@ describe('cross-tenant access', () => {
         .replace(':userId', someUser)
         .replace(':invitationId', carolInvitationId)
         .replace(':accountId', ledgerIds.account)
-        .replace(':entryId', ledgerIds.entry);
+        .replace(':entryId', ledgerIds.entry)
+        .replace(':contactId', ledgerIds.contact)
+        .replace(':documentId', ledgerIds.document)
+        .replace(':attachmentId', ledgerIds.attachment);
       const payload = route.method === 'GET' || route.method === 'DELETE'
         ? undefined
         : route.url.endsWith('/invitations') ? { email: 'mallory@b.test', role: 'admin' } : { role: 'viewer' };
@@ -131,7 +143,11 @@ describe('cross-tenant access', () => {
     const org = Organization.parse((await alice.get(`/v1/organizations/${orgA}`)).json());
     assert.equal(org.displayName, 'Org A');
     const entries = await db.owner.query(`select status, count(*)::int as n from journal_entry where tenant_id = $1 group by status`, [orgA]);
-    assert.deepEqual(entries.rows, [{ status: 'posted', n: 1 }], 'no reversal, draft or change from tenant B');
+    assert.deepEqual(entries.rows.sort((a, b) => a.status.localeCompare(b.status)), [{ status: 'draft', n: 1 }, { status: 'posted', n: 1 }], 'no reversal, extra draft or change from tenant B');
+    const attachments = await db.owner.query(`select count(*)::int as n from attachment where tenant_id = $1`, [orgA]);
+    assert.equal(attachments.rows[0].n, 1, 'tenant B could not attach');
+    const contact = await db.owner.query(`select name, status from contact where id = $1`, [ledgerIds.contact]);
+    assert.deepEqual(contact.rows[0], { name: 'Vendor A', status: 'active' });
     const account = await db.owner.query(`select status from account where id = $1`, [ledgerIds.account]);
     assert.equal(account.rows[0].status, 'active');
   });
@@ -214,7 +230,10 @@ describe('unauthenticated access', () => {
     const anon = new Session(t, nextIp());
     for (const route of registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/') && r.url !== '/v1/health')) {
       const url = route.url.replace(':id', orgA).replace(':userId', 'x').replace(':invitationId', carolInvitationId)
-        .replace(':accountId', ledgerIds.account).replace(':entryId', ledgerIds.entry);
+        .replace(':accountId', ledgerIds.account).replace(':entryId', ledgerIds.entry)
+        .replace(':contactId', ledgerIds.contact)
+        .replace(':documentId', ledgerIds.document)
+        .replace(':attachmentId', ledgerIds.attachment);
       const r = await anon.request({ method: route.method, url, ...(['POST', 'PATCH', 'PUT'].includes(route.method) ? { payload: {} } : {}) });
       assert.equal(r.statusCode, 401, `${route.method} ${route.url}`);
     }

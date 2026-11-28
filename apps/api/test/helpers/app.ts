@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FastifyInstance, InjectOptions } from 'fastify';
 import { buildApp } from '../../src/app.ts';
 import { MemoryMailer, type Mail } from '../../src/mail.ts';
@@ -8,6 +11,8 @@ export const PUBLIC_WEB_URL = 'http://web.accrora.test';
 export interface TestApp {
   app: FastifyInstance;
   mailer: MemoryMailer;
+  /** Fiş deposu: her test uygulaması kendi geçici dizinini kullanır. */
+  attachmentsDir: string;
   close(): Promise<void>;
 }
 
@@ -15,13 +20,21 @@ export async function createTestApp(db: TestDatabase): Promise<TestApp> {
   const mailer = new MemoryMailer();
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret) throw new Error('BETTER_AUTH_SECRET tanımlı değil');
+  const attachmentsDir = await mkdtemp(join(tmpdir(), 'accrora-attachments-'));
   const app = await buildApp({
+    attachmentsDir,
     databaseUrl: db.appUrl,
     mailer,
     publicWebUrl: PUBLIC_WEB_URL,
     authSecret: secret,
   });
-  return { app, mailer, close: () => app.close() };
+  return {
+    app, mailer, attachmentsDir,
+    close: async () => {
+      await app.close();
+      await rm(attachmentsDir, { recursive: true, force: true });
+    },
+  };
 }
 
 export class Session {
@@ -60,6 +73,12 @@ export class Session {
   }
   put(url: string, payload: unknown) {
     return this.request({ method: 'PUT', url, payload: payload as object });
+  }
+  upload(url: string, body: Buffer, fileName: string) {
+    return this.request({
+      method: 'POST', url, payload: body,
+      headers: { 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(fileName) },
+    });
   }
   delete(url: string) {
     return this.request({ method: 'DELETE', url });
