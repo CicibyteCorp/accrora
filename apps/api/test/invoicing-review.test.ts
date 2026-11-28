@@ -181,6 +181,57 @@ describe('3) linked entries are not editable from the general journal (A25)', ()
   });
 });
 
+describe('3b) resubmitting a rejected void with changed values is refused, not silently ignored (K72)', () => {
+  async function rejectedVoid(name: string) {
+    const o = await newOrg('en', name);
+    const inv = await o.issue(await o.invoice());
+    await addMember(db, ownerId, o.id, (await approver.get('/v1/me')).json().user.id, 'approver@review.test', 'admin');
+    await owner.patch(`${o.b}/ledger/settings`, { requireApproval: true });
+    const v = Invoice.parse((await owner.post(`${o.b}/invoices/${inv.id}/void`, { date: '2026-11-03', reason: 'wrong customer' })).json());
+    assert.equal((await approver.post(`${o.b}/journal-entries/${v.voidEntryId}/reject`)).statusCode, 200);
+    return { o, inv, v };
+  }
+
+  test('a new date is refused with 409 void_resubmit_changes_not_allowed and the pending reversal keeps its date', async () => {
+    const { o, inv, v } = await rejectedVoid('Resubmit date');
+    const r = await owner.post(`${o.b}/invoices/${inv.id}/void`, { date: '2026-11-09', reason: 'wrong customer' });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json().error.code, 'void_resubmit_changes_not_allowed');
+    const entry = (await owner.get(`${o.b}/journal-entries/${v.voidEntryId}`)).json();
+    assert.equal(entry.date, '2026-11-03');
+    assert.equal(entry.status, 'draft', 'nothing was resubmitted');
+  });
+
+  test('a new reason is refused the same way; the unchanged request resubmits', async () => {
+    const { o, inv, v } = await rejectedVoid('Resubmit reason');
+    const r = await owner.post(`${o.b}/invoices/${inv.id}/void`, { date: '2026-11-03', reason: 'another reason' });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json().error.code, 'void_resubmit_changes_not_allowed');
+    const missing = await owner.post(`${o.b}/invoices/${inv.id}/void`, { date: '2026-11-03' });
+    assert.equal(missing.statusCode, 409, 'an omitted reason is a change too');
+    const same = await owner.post(`${o.b}/invoices/${inv.id}/void`, { date: '2026-11-03', reason: 'wrong customer' });
+    assert.equal(same.statusCode, 200, same.body);
+    const entry = (await owner.get(`${o.b}/journal-entries/${v.voidEntryId}`)).json();
+    assert.equal(entry.status, 'pending_approval');
+  });
+
+  test('payment voids follow the same rule', async () => {
+    const o = await newOrg('en', 'Resubmit payment');
+    const inv = await o.issue(await o.invoice());
+    const p = PaymentView.parse((await owner.post(`${o.b}/invoices/${inv.id}/payments`, { date: '2026-11-05', amount: '10.00', cashAccountId: o.acc['1010'] })).json());
+    await addMember(db, ownerId, o.id, (await approver.get('/v1/me')).json().user.id, 'approver@review.test', 'admin');
+    await owner.patch(`${o.b}/ledger/settings`, { requireApproval: true });
+    const pv = await owner.post(`${o.b}/payments/${p.id}/void`, { date: '2026-11-06' });
+    assert.equal(pv.statusCode, 200, pv.body);
+    const voidEntry = PaymentView.parse(pv.json()).voidEntryId!;
+    assert.equal((await approver.post(`${o.b}/journal-entries/${voidEntry}/reject`)).statusCode, 200);
+    const changed = await owner.post(`${o.b}/payments/${p.id}/void`, { date: '2026-11-07' });
+    assert.equal(changed.statusCode, 409, changed.body);
+    assert.equal(changed.json().error.code, 'void_resubmit_changes_not_allowed');
+    assert.equal((await owner.post(`${o.b}/payments/${p.id}/void`, { date: '2026-11-06' })).statusCode, 200);
+  });
+});
+
 describe('4) deleting a linked draft entry is 409, never 5xx', () => {
   test('invoice draft, rejected payment and M3 expense draft entries', async () => {
     const o = await newOrg('en', 'Linked delete');
