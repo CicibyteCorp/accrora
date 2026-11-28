@@ -131,11 +131,15 @@ Dal: `m4-invoicing` (2026-11-29, `main`'e birleştirilmedi; kurucu onayı ve ba�
 - [ ] Taslak faturayı silme/atma yolu yok (geçmiş korunur; silme kurucu onayı ister, K55)
 - [ ] PDF çizimi süreç içinde; çok kullanıcıda ayrı işçiye taşınmalı (SECURITY açık risk)
 
+- [x] İnceleme düzeltmeleri (2026-11-29, migrasyon `0016`; önce başarısız testler ayrı commit `06f8fdc`, 9/9 başarısız): kesim anı satıcı/alıcı bilgileri faturada sabit (A24, K67); iptal / iptal bekliyor PDF damgası (K66); bağlı kayıt yalnız belgeden üretilir, genel yevmiyeden düzenleme ve silme 409, reddedilen iptal yeniden gönderilir (A25, K68; M3 belgeleri de); iptal tarihi uygulanan kayıtlardan önce olamaz (A26, K69). PDF'e yasal not eklenmez (K65)
+
 **Kabul:** Fatura + tahsilat geliri iki kez yazmaz (test). Durum (2026-11-29): **otomatik testle sağlandı** (`invoicing-api.test.ts` "issue → partial receipt → final receipt", `invoicing-db.test.ts` A18).
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner): 33 zorlamanın 33'ü geri alınınca ilgili test başarısız oldu (ilk koşuda yakalanmayan M33 — API'deki satır taşma denetimi, veritabanı da 400 verdiği için — test sıkılaştırılarak yakalandı). Ayrıca denenmeyen savunma katmanları: numara atamasında `pg_trigger_depth()` koşulu ve kesinleştirmedeki fatura satırı kilidi; ikisi de tüm kesinleştirmeleri sıraya sokan `ledger_settings` kilidi nedeniyle ayrı bir testle ayırt edilemez.
 
-Son test koşusu (2026-11-29): core 43, i18n 6, api-client 8, web 5, api 368 — hepsi geçti; `next build` başarılı; duman testi geçti (`4b3c8ac`); Playwright 6/6 (gider akışı, fatura akışı, parola sıfırlama; masaüstü ve mobil), API/web günlüklerinde belirteç yok. Hazırlık veritabanı (`accrora_staging`) 0013'ten 0015'e yükseltildi (14 → 16 migrasyon, mevcut satırlar değişmedi, yeni tablolarda RLS açık); hazırlık konteyneri durdurulmuş kalıyor.
+İnceleme düzeltmelerinden sonra (2026-11-29, `c3268d4`): core 43, i18n 6, api-client 8, web 5, api 377 — hepsi geçti; duman testi geçti; Playwright 6/6; günlüklerde belirteç yok. Düzeltme mutasyonları: 12 mutasyonun 10'u yakalandı; yakalanmayan 2'si (genel yevmiye PATCH ve DELETE için API ön denetimi) veritabanı da aynı 409'u verdiği için gözlenemez savunma katmanıdır — API ile veritabanı birlikte geri alınınca test düşüyor. Hazırlık veritabanı 0016'ya yükseltildi (16 → 17 migrasyon, mevcut satırlar değişmedi).
+
+Önceki koşu (2026-11-29): core 43, i18n 6, api-client 8, web 5, api 368 — hepsi geçti; `next build` başarılı; duman testi geçti (`4b3c8ac`); Playwright 6/6 (gider akışı, fatura akışı, parola sıfırlama; masaüstü ve mobil), API/web günlüklerinde belirteç yok. Hazırlık veritabanı (`accrora_staging`) 0013'ten 0015'e yükseltildi (14 → 16 migrasyon, mevcut satırlar değişmedi, yeni tablolarda RLS açık); hazırlık konteyneri durdurulmuş kalıyor.
 
 ## M5 — Banka aktarımı ve mutabakat
 
