@@ -114,7 +114,7 @@ Kurucu onayı bekleyen: gerçek bir deneme e-postası; SMTP'nin hazırlık veya 
 
 ## M4 — Fatura ve borçlar
 
-Dal: `m4-invoicing` (2026-11-29, `main`'e birleştirilmedi; kurucu onayı ve bağımsız doğrulama bekliyor). Migrasyon `0014_invoicing` (tablolar), `0015_invoicing_rules` (kurallar, RLS, yetkiler); 0000–0013 değişmedi. Kurallar A16–A23, kararlar K55–K64.
+Dal: `m4-invoicing` (2026-11-29 `main`'e birleştirildi: kurucunun gece yetkisiyle, bağımsız doğrulama `9fdc068` üzerinde — 439 test, duman testi, Playwright 6/6, 23 denemenin 22'si). Migrasyon `0014_invoicing` (tablolar), `0015_invoicing_rules` (kurallar, RLS, yetkiler); 0000–0013 değişmedi. Kurallar A16–A23, kararlar K55–K64.
 
 - [x] Satış faturası: gelir satırları, vade, müşteri, koşullar, notlar; durum hesaplanır (taslak, onay, kesildi, kısmen ödendi, ödendi, dekontla kapandı, iptal; vadesi geçti saklanmaz); numara yalnız kesmede, boşluksuz ve eşzamanlılıkta tekrarsız (`INV-000001`); kesilen fatura tablo sahibine karşı da değişmez
 - [x] Alacak dekontu: faturaya bağlı, ayrı seri (`CN-000001`), kısmi ters kayıt; açık bakiyeyi aşamaz (K56)
@@ -130,6 +130,7 @@ Dal: `m4-invoicing` (2026-11-29, `main`'e birleştirilmedi; kurucu onayı ve ba�
 - [ ] Ondalık miktar (saat, kg) — açık yuvarlama kuralı gerekir (K64)
 - [ ] Taslak faturayı silme/atma yolu yok (geçmiş korunur; silme kurucu onayı ister, K55)
 - [ ] PDF çizimi süreç içinde; çok kullanıcıda ayrı işçiye taşınmalı (SECURITY açık risk)
+- [ ] Reddedilen iptal yeniden gönderilirken yeni tarih ve gerekçe yok sayılıyor (eski ters kayıt aynen yeniden onaya gider); ya uygulanmalı ya açıkça reddedilmeli (bağımsız doğrulama, düşük)
 
 - [x] İnceleme düzeltmeleri (2026-11-29, migrasyon `0016`; önce başarısız testler ayrı commit `06f8fdc`, 9/9 başarısız): kesim anı satıcı/alıcı bilgileri faturada sabit (A24, K67); iptal / iptal bekliyor PDF damgası (K66); bağlı kayıt yalnız belgeden üretilir, genel yevmiyeden düzenleme ve silme 409, reddedilen iptal yeniden gönderilir (A25, K68; M3 belgeleri de); iptal tarihi uygulanan kayıtlardan önce olamaz (A26, K69). PDF'e yasal not eklenmez (K65)
 
