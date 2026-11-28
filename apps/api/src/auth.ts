@@ -3,14 +3,21 @@
 import { betterAuth } from 'better-auth';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins/two-factor';
-import { negotiateLocale, t } from '@accrora/i18n';
+import type { FastifyBaseLogger } from 'fastify';
+import { isLocale, negotiateLocale, type Locale } from '@accrora/i18n';
 import type { Db } from './db/client.ts';
 import * as schema from './db/schema.ts';
 import { audit } from './audit.ts';
-import type { Mailer } from './mail.ts';
+import { resetMail, verificationMail } from './mail-content.ts';
+import type { MailService } from './mail-service.ts';
 
 /** API'ye gelen isteğin gerçek istemci adresi bu başlıkla Better Auth'a iletilir (dışarıdan gelen değer ezilir). */
 export const CLIENT_IP_HEADER = 'x-accrora-client-ip';
+/** E-posta dili: doğrulanmış yönlendirme yolunun dil öneki (dışarıdan gelen değer silinir). */
+export const MAIL_LOCALE_HEADER = 'x-accrora-mail-locale';
+
+/** Parola sıfırlama belirtecinin ömrü (saniye). */
+export const RESET_TOKEN_TTL_SECONDS = 30 * 60;
 
 /** Web uygulaması API'yi bu önekle yeniden yazar (apps/web/next.config.ts). */
 export const PUBLIC_API_PREFIX = '/api';
@@ -18,13 +25,28 @@ export const AUTH_BASE_PATH = '/api/auth';
 
 export interface AuthOptions {
   db: Db;
-  mailer: Mailer;
+  mail: MailService;
+  log: FastifyBaseLogger;
   publicWebUrl: string;
   secret: string;
 }
 
+/** Better Auth günlük iletilerinden e-posta adresleri ve bağlantılar maskelenir; ek bağımsız değişkenler yazılmaz. */
+function maskLogMessage(message: string): string {
+  return String(message)
+    .replace(/[^\s@"'<>]+@[^\s@"'<>]+/g, '[email]')
+    .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]')
+    .slice(0, 300);
+}
+
+function mailLocale(request: Request | undefined): Locale {
+  const fromRedirect = request?.headers.get(MAIL_LOCALE_HEADER);
+  if (isLocale(fromRedirect)) return fromRedirect;
+  return negotiateLocale(request?.headers.get('accept-language'));
+}
+
 export function createAuth(options: AuthOptions) {
-  const { db, mailer, publicWebUrl } = options;
+  const { db, mail, log, publicWebUrl } = options;
   const secure = publicWebUrl.startsWith('https://');
 
   return betterAuth({
@@ -34,6 +56,14 @@ export function createAuth(options: AuthOptions) {
     secret: options.secret,
     trustedOrigins: [publicWebUrl],
     telemetry: { enabled: false },
+    logger: {
+      level: 'warn',
+      log: (level, message) => {
+        const text = maskLogMessage(message);
+        if (level === 'error') log.error({ component: 'auth' }, text);
+        else log.warn({ component: 'auth' }, text);
+      },
+    },
     database: drizzleAdapter(db, {
       provider: 'pg',
       schema: {
@@ -51,19 +81,28 @@ export function createAuth(options: AuthOptions) {
       minPasswordLength: 12,
       maxPasswordLength: 256,
       revokeSessionsOnPasswordReset: true,
+      resetPasswordTokenExpiresIn: RESET_TOKEN_TTL_SECONDS,
+      // Bağlantı doğrudan web sıfırlama sayfasına gider; belirteç parçada (#) durur, sunucu günlüğüne
+      // ve Referer'a düşmez. E-posta arka planda gönderilir: yanıt süresi hesabın varlığını göstermez.
+      async sendResetPassword({ user, token }, request) {
+        const locale = mailLocale(request);
+        const url = `${publicWebUrl}/${locale}/reset-password#token=${encodeURIComponent(token)}`;
+        mail.enqueue('password_reset', resetMail(locale, { to: user.email, name: user.name, url }));
+      },
+      async onPasswordReset({ user }) {
+        await audit(db, { tenantId: null, actorUserId: user.id, action: 'auth.password_reset', targetType: 'user', targetId: user.id });
+      },
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: false,
       autoSignInAfterVerification: false,
       expiresIn: 60 * 60 * 24,
+      // Arka planda: gönderim hatası kaydı yarım bırakmaz (kullanıcı oluşur, yeniden gönderme yolu açıktır)
+      // ve yanıt süresi SMTP'ye bağlı olmaz.
       async sendVerificationEmail({ user, url }, request) {
-        const locale = negotiateLocale(request?.headers.get('accept-language'));
-        await mailer.send({
-          to: user.email,
-          subject: t(locale, 'mail.verify.subject'),
-          text: t(locale, 'mail.verify.body', { name: user.name, url }),
-        });
+        const locale = mailLocale(request);
+        mail.enqueue('verification', verificationMail(locale, { to: user.email, name: user.name, url }));
       },
     },
     session: {
@@ -81,6 +120,9 @@ export function createAuth(options: AuthOptions) {
         '/sign-in/email': { window: 60, max: 5 },
         '/sign-up/email': { window: 60, max: 5 },
         '/send-verification-email': { window: 60, max: 3 },
+        '/request-password-reset': { window: 60, max: 3 },
+        '/reset-password': { window: 60, max: 5 },
+        '/reset-password/*': { window: 60, max: 5 },
         '/two-factor/*': { window: 60, max: 5 },
       },
     },

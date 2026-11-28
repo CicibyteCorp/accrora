@@ -12,15 +12,18 @@ import {
   CreateInvitationBody,
   CreateOrganizationBody,
   UpdateOrganizationBody,
+  type InvitableRole,
   type Role,
 } from '@accrora/api-client/contract';
-import { isLocale, t } from '@accrora/i18n';
+import { isLocale } from '@accrora/i18n';
 import type { Auth } from '../auth.ts';
 import { audit } from '../audit.ts';
 import { setTenant, withContext, type Db, type Tx } from '../db/client.ts';
 import { auditLog, authUser, invitation, membership, organization } from '../db/schema.ts';
 import { HttpError, notFound, parse } from '../http.ts';
-import type { Mailer } from '../mail.ts';
+import type { Mail } from '../mail.ts';
+import { invitationMail } from '../mail-content.ts';
+import type { MailService, Reservation } from '../mail-service.ts';
 import { can, canChangeRole, type Permission } from '../permissions.ts';
 import { registerLedger } from './ledger.ts';
 import { registerBookkeeping } from './bookkeeping.ts';
@@ -31,7 +34,7 @@ export interface V1Options {
   db: Db;
   store: AttachmentStore;
   auth: Auth;
-  mailer: Mailer;
+  mail: MailService;
   publicWebUrl: string;
 }
 
@@ -73,11 +76,13 @@ function invitationStatus(row: { acceptedAt: Date | null; revokedAt: Date | null
 }
 
 export async function registerV1(app: FastifyInstance, options: V1Options): Promise<void> {
-  const { db, auth, mailer, publicWebUrl } = options;
+  const { db, auth, mail, publicWebUrl } = options;
 
   // Oturum: /v1/health dışındaki her uç nokta oturum ister. Gövde doğrulamasından önce çalışır.
+  // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
   app.addHook('preHandler', async (request) => {
-    if (!request.url.startsWith('/v1/') || request.url === '/v1/health') return;
+    const route = request.routeOptions.url;
+    if (!route?.startsWith('/v1/') || route === '/v1/health') return;
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
     if (!session) throw new HttpError(401, 'unauthenticated', 'sign in required');
     request.accroraUser = {
@@ -251,8 +256,49 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       return rows.map(invitationView);
     }));
 
+  /**
+   * Yeni davet: gönderim yeri (sınırlar) davet satırıyla aynı işlemde ayrılır; sınır aşılırsa davet
+   * oluşmaz (429). Belirteç yalnız e-postada gider. E-posta işlem kesinleştikten sonra gönderilir;
+   * gönderilemezse davet bekleyen olarak kalır, yanıt bunu `emailSent: false` ile bildirir ve
+   * "yeniden gönder" yolu açıktır.
+   */
+  async function issueInvitation(
+    tx: Tx,
+    request: FastifyRequest,
+    ctx: { userId: string; tenantId: string },
+    email: string,
+    role: InvitableRole,
+    replaces?: string,
+  ): Promise<{ view: ReturnType<typeof invitationView>; mail: Mail; reservation: Reservation }> {
+    const reserved = await mail.reserve(tx, 'invitation', email, { senderUserId: ctx.userId, tenantId: ctx.tenantId });
+    if (!reserved.ok) throw new HttpError(429, 'mail_rate_limited', 'too many emails were sent; try again later');
+    const token = randomBytes(32).toString('base64url');
+    const [row] = await tx.insert(invitation).values({
+      tenantId: ctx.tenantId,
+      email,
+      role,
+      tokenHash: hashToken(token),
+      invitedBy: ctx.userId,
+      expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
+    }).returning(invitationColumns);
+    await audit(tx, {
+      tenantId: ctx.tenantId, actorUserId: ctx.userId, action: replaces ? 'invitation.resent' : 'invitation.created',
+      targetType: 'invitation', targetId: row!.id, metadata: { email, role, ...(replaces ? { replaces } : {}) }, ...meta(request),
+    });
+    const [org] = await tx.select({ name: organization.displayName, locale: organization.locale })
+      .from(organization).where(eq(organization.id, ctx.tenantId));
+    const locale = isLocale(org?.locale) ? org.locale : 'en';
+    const me = user(request);
+    const url = `${publicWebUrl}/${locale}/invitations/accept?token=${token}`;
+    return {
+      view: invitationView(row!),
+      mail: invitationMail(locale, { to: email, inviter: me.name || me.email, org: org!.name, role, url }),
+      reservation: reserved.reservation,
+    };
+  }
+
   app.post('/v1/organizations/:id/invitations', async (request, reply) => {
-    const { view, mail } = await inTenant(request, 'invitations.manage', async (tx, ctx) => {
+    const issued = await inTenant(request, 'invitations.manage', async (tx, ctx) => {
       const body = parse(CreateInvitationBody, request.body);
       const email = body.email.toLowerCase();
       const existing = await tx
@@ -277,39 +323,33 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
           targetType: 'invitation', targetId: c.id, metadata: { reason: 'expired_replaced' }, ...meta(request),
         });
       }
-
-      const token = randomBytes(32).toString('base64url');
-      const [row] = await tx.insert(invitation).values({
-        tenantId: ctx.tenantId,
-        email,
-        role: body.role,
-        tokenHash: hashToken(token),
-        invitedBy: ctx.userId,
-        expiresAt: new Date(Date.now() + INVITATION_TTL_MS),
-      }).returning(invitationColumns);
-      await audit(tx, {
-        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'invitation.created',
-        targetType: 'invitation', targetId: row!.id, metadata: { email, role: body.role }, ...meta(request),
-      });
-      const [org] = await tx.select({ name: organization.displayName, locale: organization.locale })
-        .from(organization).where(eq(organization.id, ctx.tenantId));
-      const locale = isLocale(org?.locale) ? org.locale : 'en';
-      const me = user(request);
-      const url = `${publicWebUrl}/${locale}/invitations/accept?token=${token}`;
-      return {
-        view: invitationView(row!),
-        mail: {
-          to: email,
-          subject: t(locale, 'mail.invite.subject', { org: org!.name }),
-          text: t(locale, 'mail.invite.body', {
-            inviter: me.name || me.email, org: org!.name, role: t(locale, `role.${body.role}`), url,
-          }),
-        },
-      };
+      return issueInvitation(tx, request, ctx, email, body.role);
     });
     // E-posta yalnız işlem kesinleştikten sonra gönderilir.
-    await mailer.send(mail);
-    return reply.status(201).send(view);
+    const emailSent = await mail.deliver(issued.reservation, issued.mail);
+    return reply.status(201).send({ ...issued.view, emailSent });
+  });
+
+  // Yeniden gönderme: bekleyen (veya süresi dolmuş) davet iptal edilir, yeni belirteçli bir davet açılır;
+  // eski bağlantı geçersizleşir. Aynı gönderim sınırları geçerlidir.
+  app.post('/v1/organizations/:id/invitations/:invitationId/resend', async (request, reply) => {
+    const issued = await inTenant(request, 'invitations.manage', async (tx, ctx) => {
+      const invitationId = param(request, 'invitationId');
+      if (!uuid.safeParse(invitationId).success) throw notFound();
+      const [current] = await tx.select(invitationColumns).from(invitation)
+        .where(and(eq(invitation.id, invitationId!), eq(invitation.tenantId, ctx.tenantId)))
+        .for('update');
+      if (!current) throw notFound();
+      if (current.acceptedAt || current.revokedAt) throw new HttpError(409, 'invitation_not_pending', 'only a pending invitation can be resent');
+      await tx.update(invitation).set({ revokedAt: new Date() }).where(eq(invitation.id, current.id));
+      await audit(tx, {
+        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'invitation.revoked',
+        targetType: 'invitation', targetId: current.id, metadata: { reason: 'resent' }, ...meta(request),
+      });
+      return issueInvitation(tx, request, ctx, current.email, current.role as InvitableRole, current.id);
+    });
+    const emailSent = await mail.deliver(issued.reservation, issued.mail);
+    return reply.status(201).send({ ...issued.view, emailSent });
   });
 
   app.delete('/v1/organizations/:id/invitations/:invitationId', async (request) =>

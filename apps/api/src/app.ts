@@ -2,10 +2,11 @@ import Fastify, { type FastifyInstance } from 'fastify';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import { fromNodeHeaders } from 'better-auth/node';
-import { AUTH_BASE_PATH, CLIENT_IP_HEADER, PUBLIC_API_PREFIX, createAuth } from './auth.ts';
+import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, PUBLIC_API_PREFIX, createAuth } from './auth.ts';
 import { createDb } from './db/client.ts';
 import { HttpError, sendError } from './http.ts';
-import type { Mailer } from './mail.ts';
+import { isPlainAddress, type Mailer } from './mail.ts';
+import { MailService, type MailLimits } from './mail-service.ts';
 import { registerV1 } from './routes/v1.ts';
 import { AttachmentStore } from './storage.ts';
 
@@ -19,8 +20,14 @@ export interface AppOptions {
   /** Fiş deposu: web kökü dışında özel dizin (700/600). */
   attachmentsDir: string;
   logger?: boolean;
+  /** Günlüğü bu akışa yazar (testler günlükte sır olmadığını böyle denetler); logger'ı açar. */
+  logStream?: { write(line: string): void };
   /** Fastify trustProxy: yalnız önündeki vekil (web/Next veya tünel) için ayarlanır. */
   trustProxy?: boolean | string | string[];
+  /** E-posta gönderim sınırları (varsayılan: mail-service.ts defaultMailLimits). */
+  mailLimits?: Partial<MailLimits>;
+  /** Hesabın varlığını süreden belli etmemek için parola sıfırlama ve doğrulama yeniden gönderme yanıtlarının en kısa süresi. */
+  authResponseFloorMs?: number;
 }
 
 export interface RouteInfo {
@@ -29,6 +36,38 @@ export interface RouteInfo {
 }
 
 const routeRegistry = new WeakMap<FastifyInstance, RouteInfo[]>();
+const mailRegistry = new WeakMap<FastifyInstance, MailService>();
+
+/** Uygulamanın e-posta hizmeti (testler arka plan gönderimlerini bununla bekler). */
+export function mailServiceOf(app: FastifyInstance): MailService {
+  const mail = mailRegistry.get(app);
+  if (!mail) throw new Error('no mail service for this app');
+  return mail;
+}
+
+/** Better Auth gövdesinde ve sorgusunda yönlendirme taşıyan alanlar. */
+const REDIRECT_FIELDS = ['callbackURL', 'redirectTo', 'newUserCallbackURL', 'errorCallbackURL'] as const;
+/** Yanıt süresi en az `authResponseFloorMs` olan, hesabın varlığını sızdırabilecek kimlik uç noktaları. */
+const FLOORED_AUTH_PATHS = new Set([`${AUTH_BASE_PATH}/request-password-reset`, `${AUTH_BASE_PATH}/send-verification-email`]);
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/**
+ * Yönlendirme yalnız web kökenine: kök-göreli yol ("/tr/..."; "//" ve "/\\" değil) veya tam olarak
+ * publicWebUrl ile başlayan mutlak adres. Denetim karakteri, ters bölü ve aşırı uzunluk reddedilir.
+ */
+export function sameOriginRedirect(value: unknown, publicWebUrl: string): URL | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return null;
+  if (/[\u0000-\u001f\u007f-\u009f\\\s]/u.test(value)) return null;
+  const relative = value.startsWith('/') && !value.startsWith('//');
+  if (!relative && value !== publicWebUrl && !value.startsWith(`${publicWebUrl}/`)) return null;
+  let url: URL;
+  try {
+    url = new URL(value, `${publicWebUrl}/`);
+  } catch {
+    return null;
+  }
+  return url.origin === new URL(publicWebUrl).origin ? url : null;
+}
 
 /** Kayıtlı uç noktalar (HEAD hariç); testler her kiracı uç noktasını bununla dolaşır. */
 export function registeredRoutes(app: FastifyInstance): RouteInfo[] {
@@ -102,10 +141,11 @@ const uniqueErrors: Record<string, [number, string, string]> = {
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const publicWebUrl = options.publicWebUrl.replace(/\/+$/, '');
+  const redact = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
   const app = Fastify({
-    logger: options.logger
-      ? { redact: ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'] }
-      : false,
+    logger: options.logStream
+      ? { redact, stream: options.logStream }
+      : options.logger ? { redact } : false,
     bodyLimit: 1024 * 1024,
     trustProxy: options.trustProxy ?? false,
   });
@@ -118,10 +158,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   const { db, pool } = createDb(options.databaseUrl);
+  const mail = new MailService({ db, mailer: options.mailer, log: app.log, ...(options.mailLimits ? { limits: options.mailLimits } : {}) });
+  mailRegistry.set(app, mail);
   app.addHook('onClose', async () => {
+    // Arka planda bekleyen gönderimler bitmeden veritabanı havuzu kapanmaz.
+    await mail.idle();
     await pool.end();
   });
-  const auth = createAuth({ db, mailer: options.mailer, publicWebUrl, secret: options.authSecret });
+  const auth = createAuth({ db, mail, log: app.log, publicWebUrl, secret: options.authSecret });
+  const floorMs = options.authResponseFloorMs ?? 300;
 
   await app.register(helmet, { contentSecurityPolicy: false });
   await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute' });
@@ -163,7 +208,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const allowedOrigin = new URL(publicWebUrl).origin;
   const UPLOAD_ROUTE = '/v1/organizations/:id/documents/:documentId/attachments';
   app.addHook('onRequest', async (request) => {
-    if (!request.url.startsWith('/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
+    // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
+    const route = request.routeOptions.url;
+    if (!route?.startsWith('/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
     if (request.headers.origin !== allowedOrigin) {
       throw new HttpError(403, 'origin_forbidden', 'cross-origin requests are not allowed');
     }
@@ -183,14 +230,43 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     method: ['GET', 'POST'],
     url: '/auth/*',
     async handler(request, reply) {
+      const started = performance.now();
       const url = new URL(`${publicWebUrl}${PUBLIC_API_PREFIX}${request.url}`);
       if (!url.pathname.startsWith(`${AUTH_BASE_PATH}/`)) return sendError(reply, 404, 'not_found', 'not found');
+      // Köken (K45): durum değiştiren her kimlik isteği yalnız web kökeninden; kardeş alt alan adı da reddedilir.
+      // Better Auth çerezsiz isteklerde kökeni denetlemediği için (ör. parola sıfırlama isteği) burada zorlanır.
+      if (request.method !== 'GET' && request.headers.origin !== allowedOrigin) {
+        return sendError(reply, 403, 'origin_forbidden', 'cross-origin requests are not allowed');
+      }
+      // Yönlendirme ve geri dönüş adresleri yalnız PUBLIC_WEB_URL'e.
+      const body = request.body !== null && typeof request.body === 'object' && !Array.isArray(request.body)
+        ? request.body as Record<string, unknown> : undefined;
+      let locale: string | undefined;
+      for (const field of REDIRECT_FIELDS) {
+        const values = [url.searchParams.getAll(field), body && field in body ? [body[field]] : []].flat();
+        for (const value of values) {
+          const target = sameOriginRedirect(value, publicWebUrl);
+          if (!target) return sendError(reply, 400, 'invalid_redirect', 'the redirect must stay on this site');
+          locale ??= target.pathname.split('/')[1];
+        }
+      }
+      // E-posta alanı: tek, düz, en çok 254 karakterlik adres (başlık enjeksiyonu ve aşırı uzunluk burada durur).
+      if (body && 'email' in body && !isPlainAddress(body.email)) {
+        return sendError(reply, 400, 'invalid_request', 'invalid email address');
+      }
       const headers = fromNodeHeaders(request.headers);
-      // İstemcinin gönderdiği değer ezilir: hız sınırı gerçek bağlantı adresine göre işler.
+      // İstemcinin gönderdiği değerler ezilir: hız sınırı gerçek bağlantı adresine, e-posta dili doğrulanmış yola göre.
       headers.set(CLIENT_IP_HEADER, request.ip);
+      headers.delete(MAIL_LOCALE_HEADER);
+      if (locale === 'tr' || locale === 'en') headers.set(MAIL_LOCALE_HEADER, locale);
       const init: RequestInit = { method: request.method, headers };
       if (request.body !== undefined && request.method !== 'GET') init.body = JSON.stringify(request.body);
       const response = await auth.handler(new Request(url, init));
+      // Hesabın var olup olmadığı yanıt süresinden anlaşılmasın.
+      if (FLOORED_AUTH_PATHS.has(url.pathname.replace(/\/+$/, ''))) {
+        const remaining = started + floorMs - performance.now();
+        if (remaining > 0) await sleep(remaining);
+      }
       reply.status(response.status);
       response.headers.forEach((value, key) => {
         if (key !== 'set-cookie') reply.header(key, value);
@@ -201,6 +277,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
   });
 
-  await registerV1(app, { db, store: new AttachmentStore(options.attachmentsDir), auth, mailer: options.mailer, publicWebUrl });
+  await registerV1(app, { db, store: new AttachmentStore(options.attachmentsDir), auth, mail, publicWebUrl });
   return app;
 }

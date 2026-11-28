@@ -80,6 +80,10 @@ export const Invitation = z.object({
 });
 export type Invitation = z.infer<typeof Invitation>;
 
+/** Oluşturulan veya yeniden gönderilen davet: e-postanın gönderilip gönderilemediği de döner. */
+export const CreatedInvitation = Invitation.extend({ emailSent: z.boolean() });
+export type CreatedInvitation = z.infer<typeof CreatedInvitation>;
+
 export const AcceptInvitationBody = z.object({ token: z.string().min(20).max(200) });
 export const AcceptInvitationResponse = z.object({ organizationId: z.uuid(), role: Role });
 

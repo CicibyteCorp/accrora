@@ -78,6 +78,20 @@
       "when": 1795885083854,
       "tag": "0010_review_fixes_m3",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1795896996686,
+      "tag": "0011_mail_delivery",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1795896997160,
+      "tag": "0012_mail_rules",
+      "breakpoints": true
     }
   ]
 }

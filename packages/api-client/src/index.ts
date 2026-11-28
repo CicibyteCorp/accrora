@@ -26,6 +26,7 @@ import {
   AuditEntry,
   ErrorBody,
   HealthResponse,
+  CreatedInvitation,
   Invitation,
   Me,
   Member,
@@ -102,7 +103,9 @@ export function createClient(options: ClientOptions) {
       call(ok, 'DELETE', `${org(id)}/members/${encodeURIComponent(userId)}`),
     listInvitations: (id: string) => call(z.array(Invitation), 'GET', `${org(id)}/invitations`),
     createInvitation: (id: string, body: CreateInvitationBody) =>
-      call(Invitation, 'POST', `${org(id)}/invitations`, body),
+      call(CreatedInvitation, 'POST', `${org(id)}/invitations`, body),
+    resendInvitation: (id: string, invitationId: string) =>
+      call(CreatedInvitation, 'POST', `${org(id)}/invitations/${encodeURIComponent(invitationId)}/resend`),
     revokeInvitation: (id: string, invitationId: string) =>
       call(ok, 'DELETE', `${org(id)}/invitations/${encodeURIComponent(invitationId)}`),
     acceptInvitation: (token: string) => call(AcceptInvitationResponse, 'POST', '/v1/invitations/accept', { token }),

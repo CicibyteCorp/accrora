@@ -60,7 +60,7 @@ describe('default limits', () => {
 describe('per-recipient limit', () => {
   test('password reset mails to one address stop at the hourly limit; the response never changes', async () => {
     await signUp(t, 'flood@limits.test'); // 1: doğrulama
-    const responses = [];
+    const responses: Awaited<ReturnType<Session['post']>>[] = [];
     for (let i = 0; i < 6; i++) {
       responses.push((await new Session(t, nextIp()).post('/auth/request-password-reset', { email: 'flood@limits.test', redirectTo: '/en/reset-password' })));
     }
@@ -102,7 +102,9 @@ describe('per-sender and per-organization limits', () => {
       const org = await createOrganization(a, 'Shared Co');
       assert.equal((await invite(a, org, 'admin-b@limits.test', 'admin')).statusCode, 201);
       const b = await signUp(small, 'admin-b@limits.test');
-      const token = tokenFrom(await lastMailTo(small, 'admin-b@limits.test'));
+      const inviteMail = (await mailsTo(small, 'admin-b@limits.test')).find((m) => m.text.includes('invitations/accept'));
+      assert.ok(inviteMail);
+      const token = tokenFrom(inviteMail);
       assert.equal((await b.post('/v1/invitations/accept', { token })).statusCode, 200);
       assert.equal((await invite(a, org, 'shared-1@limits.test')).statusCode, 201);
       assert.equal((await invite(b, org, 'shared-2@limits.test')).statusCode, 201);
@@ -162,7 +164,7 @@ describe('concurrent requests over two real connections', () => {
       const rows = await db.owner.query(`select count(*)::int as n from invitation where tenant_id = $1`, [org]);
       assert.equal(rows.rows[0].n, 1);
       await one.mailIdle();
-      assert.equal(one.mailer.sent.filter((m) => m.to.startsWith('race-')).length, 1);
+      assert.equal(one.mailer.sent.filter((m) => /^race-\d@/.test(m.to)).length, 1);
     } finally {
       await one.close();
     }
@@ -346,12 +348,16 @@ describe('logs and responses never carry secrets', () => {
       assert.match(logs, /mail delivery failed/);
       assert.match(logs, /EAUTH/);
       const reset1 = await db.owner.query(`select identifier from auth_verification where identifier like 'reset-password:%'`);
-      const secrets = [SMTP_PASSWORD, 'smtp-fail@limits.test', 'smtp-owner@limits.test', 'smtp-invitee@limits.test', 'reset-password#token', 'invitations/accept?token',
+      const secrets = [SMTP_PASSWORD, 'reset-password#token', 'invitations/accept?token', 'verify-email?token',
         ...reset1.rows.map((r) => String(r.identifier).slice('reset-password:'.length))];
-      for (const secret of secrets) {
+      for (const secret of [...secrets, 'smtp-fail@limits.test', 'smtp-owner@limits.test', 'smtp-invitee@limits.test']) {
         assert.ok(!logs.includes(secret), `log leaked ${secret}`);
+      }
+      // Yanıtlarda sır yok (kayıt yanıtı kullanıcının kendi adresini taşır; o bir sızıntı değildir).
+      for (const secret of secrets) {
         for (const body of [signUpResponse.body, reset.body, inv.body]) assert.ok(!body.includes(secret), `response leaked ${secret}`);
       }
+      assert.ok(!reset.body.includes('smtp-owner@limits.test') && !inv.body.includes('token'));
     } finally {
       await app.close();
     }

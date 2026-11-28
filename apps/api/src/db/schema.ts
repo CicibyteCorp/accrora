@@ -224,6 +224,41 @@ export const auditLog = pgTable(
   ],
 );
 
+// ---------------- E-posta gönderim kaydı (sınırlar için) ----------------
+
+export const mailKindValues = ['verification', 'password_reset', 'invitation'] as const;
+export const mailStatusValues = ['pending', 'sent', 'failed'] as const;
+
+/**
+ * Her e-posta gönderimi için bir satır: alıcı adresi değil yalnız SHA-256 özeti, içerik yok.
+ * Gönderim sınırları (alıcı, gönderen, organizasyon, genel) bu tablodan sayılır. Uygulama rolü tabloya
+ * doğrudan erişemez (RLS açık, politika yok, yetki yok); yalnız app.reserve_mail / app.finish_mail (0012).
+ */
+export const mailDelivery = pgTable(
+  'mail_delivery',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    kind: text('kind').notNull(),
+    recipientHash: text('recipient_hash').notNull(),
+    senderUserId: text('sender_user_id'),
+    tenantId: uuid('tenant_id').references(() => organization.id, { onDelete: 'restrict' }),
+    status: text('status').notNull().default('pending'),
+    errorCode: text('error_code'),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    index('mail_delivery_created_idx').on(t.createdAt),
+    index('mail_delivery_recipient_idx').on(t.recipientHash, t.createdAt),
+    index('mail_delivery_sender_idx').on(t.senderUserId, t.createdAt),
+    index('mail_delivery_tenant_idx').on(t.tenantId, t.createdAt),
+    check('mail_delivery_kind_check', sql.raw(`kind in (${mailKindValues.map((v) => `'${v}'`).join(', ')})`)),
+    check('mail_delivery_status_check', sql.raw(`status in (${mailStatusValues.map((v) => `'${v}'`).join(', ')})`)),
+    check('mail_delivery_recipient_hash_check', sql`${t.recipientHash} ~ '^[0-9a-f]{64}$'`),
+    check('mail_delivery_error_code_check', sql`${t.errorCode} is null or ${t.errorCode} ~ '^[A-Za-z0-9_]{1,40}$'`),
+  ],
+);
+
 // ---------------- Defter (M2) ----------------
 
 const quote = (values: readonly string[]) => values.map((v) => `'${v}'`).join(', ');
