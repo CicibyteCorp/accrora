@@ -149,6 +149,7 @@ describe('3) linked entries are not editable from the general journal (A25)', ()
       [`delete from journal_line where entry_id = $1`, [d2.journalEntryId]],
       [`update journal_entry set description = 'x' where id = $1`, [d2.journalEntryId]],
       [`update journal_entry set entry_date = '2026-11-09' where id = $1`, [d2.journalEntryId]],
+      [`delete from journal_entry where id = $1`, [d2.journalEntryId]],
     ] as const) {
       await assert.rejects(asApp(db.app, ctx, (c) => c.query(q[0], [...q[1]])), (e: { message?: string }) => e.message === 'linked_entry_not_editable', q[0]);
     }
