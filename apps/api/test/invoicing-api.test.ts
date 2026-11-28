@@ -307,6 +307,9 @@ describe('idempotency, boundaries and roles', () => {
       const r = await owner.post(`${base()}/invoices/${inv.id}/${path}`, body);
       assert.ok(r.statusCode >= 400 && r.statusCode < 500, `${path} ${JSON.stringify(body)} → ${r.statusCode} ${r.body}`);
     }
+    // Taşan satır hangi satır olduğunu söyleyen 400 alır (veritabanına hiç gitmez).
+    const overflow = await owner.post(`${base()}/invoices`, salesBody({ lines: [{ accountId: acc['4000'], quantity: 1_000_000, unitPrice: max15 }] }));
+    assert.deepEqual(overflow.json().error, { code: 'invalid_amount', message: 'line 1: the amount is out of range' });
     // Sorgu dizesi gövdenin yerine geçmez; tanımsız tür filtresi 400.
     const viaQuery = await owner.request({ method: 'POST', url: `${base()}/invoices?kind=sales&contactId=${people.acme}`, payload: {} });
     assert.equal(viaQuery.statusCode, 400);
