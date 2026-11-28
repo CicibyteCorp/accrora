@@ -257,6 +257,22 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         .where(and(eq(membership.tenantId, ctx.tenantId), sql`lower(${authUser.email}) = ${email}`));
       if (existing.length) throw new HttpError(409, 'already_member', 'this person is already a member');
 
+      // Süresi dolmuş bekleyen davet aynı adrese yeni daveti engellemesin: silinmez, iptal edilmiş olarak kapatılır.
+      const closed = await tx.update(invitation)
+        .set({ revokedAt: new Date() })
+        .where(and(
+          eq(invitation.tenantId, ctx.tenantId),
+          sql`lower(${invitation.email}) = ${email}`,
+          sql`${invitation.acceptedAt} is null and ${invitation.revokedAt} is null and ${invitation.expiresAt} <= now()`,
+        ))
+        .returning({ id: invitation.id });
+      for (const c of closed) {
+        await audit(tx, {
+          tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'invitation.revoked',
+          targetType: 'invitation', targetId: c.id, metadata: { reason: 'expired_replaced' }, ...meta(request),
+        });
+      }
+
       const token = randomBytes(32).toString('base64url');
       const [row] = await tx.insert(invitation).values({
         tenantId: ctx.tenantId,

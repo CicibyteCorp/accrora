@@ -1,0 +1,1 @@
+ALTER TABLE "organization" ADD CONSTRAINT "organization_base_currency_supported_check" CHECK (base_currency in ('EUR', 'GBP', 'JPY', 'KWD', 'TRY', 'USD'));

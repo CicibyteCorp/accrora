@@ -15,6 +15,20 @@
       "when": 1795875938470,
       "tag": "0001_rls",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795877492479,
+      "tag": "0002_supported_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795877500582,
+      "tag": "0003_owner_billing_invitation_fixes",
+      "breakpoints": true
     }
   ]
 }

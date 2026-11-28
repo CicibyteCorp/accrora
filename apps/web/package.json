@@ -15,6 +15,7 @@
   },
   "dependencies": {
     "@accrora/api-client": "workspace:*",
+    "@accrora/core": "workspace:*",
     "@accrora/i18n": "workspace:*",
     "next": "16.4.6",
     "react": "19.3.1",

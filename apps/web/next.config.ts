@@ -6,7 +6,7 @@ const apiOrigin = process.env.ACCRORA_API_ORIGIN ?? 'http://127.0.0.1:8061';
 const config: NextConfig = {
   reactStrictMode: true,
   poweredByHeader: false,
-  transpilePackages: ['@accrora/i18n', '@accrora/api-client'],
+  transpilePackages: ['@accrora/i18n', '@accrora/api-client', '@accrora/core'],
   async rewrites() {
     return [{ source: '/api/:path*', destination: `${apiOrigin}/:path*` }];
   },

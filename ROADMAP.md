@@ -31,12 +31,14 @@ Dal: `m1-platform` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: `AC
 - [x] Hazırlık ortamı (yalnız Tailscale, `infra/staging/up.sh`, `100.83.19.28:8062`) — 2026-11-28 kuruldu, denendi ve durduruldu; sürekli açık değil
 - [ ] Tarayıcı uçtan uca testi (Playwright); şimdilik HTTP düzeyinde duman testi var
 - [ ] Ayrıcalıklı kullanıcılar için MFA zorunluluğu, MFA açma/kapama arayüzü, oturum listesi arayüzü
-- [ ] Üretimde istemci IP'si: `/api` tünel düzeyinde yönlendirilmeli, `cf-connecting-ip` güvenilmeli (SECURITY.md açık riskler)
+- [ ] **Üretim engeli — vekil arkasında tek hız sınırı kovası:** API, Next.js vekiline güvenmediği için tüm istemcileri tek adresten görür; bir saldırgan herkesin girişini kısıtlayabilir. Çözüm: `/api` Accrora tüneli düzeyinde API'ye yönlendirilir, yalnız `cf-connecting-ip` güvenilir (SECURITY.md açık riskler)
+- [ ] Parola sıfırlama akışı yok (Better Auth `requestPasswordReset`/`resetPassword` uç noktaları açılmadı; e-posta gönderimine bağlı)
+- [x] İnceleme düzeltmeleri (2026-11-28, migrasyon `0002`, `0003`): eşzamanlı son sahip koruması (kiracı kilidi), süresi dolmuş davetin yeniden daveti engellememesi, kullanıcı başına tek faturalama hesabı ve eşzamanlı ilk kurulum (kullanıcı kilidi), yalnız çekirdeğin tanıdığı para birimleri (sözleşme + CHECK), kiracı bağlamında başka kiracının kendi üyelik satırlarının görünmemesi
 
 **Kabul:** Test kullanıcısı kayıt olur, organizasyon kurar, ekip arkadaşı davet eder; başka kiracının verisine hiçbir yoldan erişemez (otomatik test).
 Durum (2026-11-28): **API düzeyinde otomatik testle sağlandı** (`apps/api/test/tenant-isolation.test.ts` "acceptance flow" + her kiracı uç noktasının üye olmayana 404 dönmesi; `rls.test.ts` veritabanı düzeyi). Açık kalan: gerçek e-posta teslimi ve tarayıcı testi.
 
-Son test koşusu (2026-11-28): core 34, i18n 5, api-client 5, web 1, api 64 — hepsi geçti; `next build` başarılı; duman testi geçti.
+Son test koşusu (2026-11-28, düzeltmelerden sonra): core 35, i18n 5, api-client 6, web 1, api 72 — hepsi geçti; `next build` başarılı; duman testi geçti.
 
 ## M2 — Muhasebe çekirdeği
 

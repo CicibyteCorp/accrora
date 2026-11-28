@@ -21,7 +21,7 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 |---|---|---|
 | Kiracı yalıtımı: sunucu üyelik denetimi + PostgreSQL RLS | Uygulandı | `apps/api/test/rls.test.ts`, `tenant-isolation.test.ts` (her `/v1/organizations/:id…` uç noktası üye olmayana 404) |
 | Uygulama rolü RLS'i atlayamaz, tablo/fonksiyon sahibi değil | Uygulandı | `rls.test.ts` "application role" |
-| Rol matrisi sunucuda; sahiplik yalnız sahiple; son sahip korunur | Uygulandı | `permissions.test.ts`, RLS politikaları, `membership_owner_remains` tetikleyicisi |
+| Rol matrisi sunucuda; sahiplik yalnız sahiple; son sahip korunur (eşzamanlı işlemlerde de: kiracı kilidi) | Uygulandı | `permissions.test.ts`, `concurrency.test.ts`, RLS politikaları, `membership_owner_remains` tetikleyicisi (0003) |
 | Davet belirteci yalnız e-postada; veritabanında SHA-256 özeti; tek kullanımlık, 7 gün, e-posta eşleşmeli | Uygulandı | `rls.test.ts` "invitations" |
 | E-posta doğrulaması olmadan giriş yok; parola en az 12 karakter (Better Auth scrypt) | Uygulandı | `auth.test.ts` |
 | Oturum iptali (diğer oturumlar, çıkış), çerez önbelleği kapalı | Uygulandı | `auth.test.ts` "sessions" |
@@ -34,8 +34,8 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Dış telemetri kapalı (Better Auth, Next.js) | Uygulandı | `auth.ts`, `remote-test.sh` |
 
 Açık riskler:
-- **İstemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).
-- E-posta gönderimi bağlı değil (K24).
+- **Üretim engeli — istemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).
+- E-posta gönderimi bağlı değil (K24); parola sıfırlama akışı yok.
 - Kimlik tabloları (`auth_*`) RLS dışında; uygulama rolü tüm kullanıcı satırlarını okuyabilir (Better Auth gereği). Kiracı verisi değildir.
 
 ## Sır yönetimi

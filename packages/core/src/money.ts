@@ -10,6 +10,18 @@ const EXPONENTS = new Map<string, number>([
   ['USD', 2],
 ]);
 
+/** Çekirdeğin tanıdığı para birimleri (alfabetik). API sözleşmesi ve veritabanı kısıtı bu listeden üretilir. */
+export const supportedCurrencies: readonly string[] = Object.freeze([...EXPONENTS.keys()].sort());
+
+export function isSupportedCurrency(code: string): boolean {
+  return EXPONENTS.has(code);
+}
+
+/** Para biriminin ondalık basamak sayısı; bilinmeyen para birimi hata verir. */
+export function currencyExponent(code: string): number {
+  return exponentOf(code);
+}
+
 export type Money = Readonly<{ minor: bigint; currency: string }>;
 
 export type RoundingMode = 'half-even' | 'half-up';

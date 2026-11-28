@@ -30,6 +30,8 @@
 | K24 | 2026-11-28 | E-posta gönderimi henüz bağlı değil: testte bellek içi kutu, sunucuda gönderim kapalı (içerik günlüğe yazılmaz) | Varsayım | Gerçek e-posta göndermek kurucu onayı ister; SMTP (BillionMail) bağdaştırıcısı ve kimlik bilgisi bekliyor |
 | K25 | 2026-11-28 | Hazırlık ortamı: tek konteyner `accrora-staging` (API 127.0.0.1:8061 + web), yalnız Tailscale adresine `100.83.19.28:8062`; veritabanı `accrora_staging`; `TRUST_PROXY` yok | Varsayım | 8060/8061 üretime ayrıldı. Elle başlatılır (`infra/staging/up.sh`), sürekli açık bırakılmadı |
 | K26 | 2026-11-28 | `remote-test.sh` hedefi yalnız `~/accrora/ci/<ad>` (varsayılan `test`); ci kökü, depo ve sembolik bağ reddedilir | Varsayım | Betik hedefi her koşuda siler; hazırlık kopyası (`ci/staging`) test koşusundan etkilenmez |
+| K27 | 2026-11-28 | Bir kullanıcı organizasyon kurarken sahip olduğu (en eski) faturalama hesabı kullanılır; eşzamanlı kurulumlar kullanıcıya özel işlem kilidiyle sıraya girer. Benzersiz kısıt konmadı | Varsayım | K7 ile uyum; ileride bir kullanıcının birden fazla faturalama hesabı (ör. muhasebeci) gerekebilir, kısıt bunu kapatırdı |
+| K28 | 2026-11-28 | Desteklenen para birimleri tek kaynaktan: `packages/core` `supportedCurrencies`; API sözleşmesi ve veritabanı CHECK kısıtı bundan üretilir | Varsayım | Çekirdeğe para birimi eklemek yeni bir migrasyon gerektirir (kayma testi yakalar) |
 
 ## Açık kararlar
 

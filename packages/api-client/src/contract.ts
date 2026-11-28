@@ -1,5 +1,6 @@
 // /v1 API sözleşmesi: sunucu (apps/api) ve istemciler aynı şemaları kullanır.
 import { z } from 'zod';
+import { supportedCurrencies } from '@accrora/core';
 
 export const roles = ['owner', 'admin', 'accountant', 'member', 'viewer'] as const;
 export const Role = z.enum(roles);
@@ -16,6 +17,11 @@ export type ErrorBody = z.infer<typeof ErrorBody>;
 
 export const HealthResponse = z.object({ status: z.literal('ok') });
 
+/** Yalnız muhasebe çekirdeğinin tanıdığı para birimleri (packages/core). */
+export const CurrencyCode = z
+  .string()
+  .refine((code) => supportedCurrencies.includes(code), { message: 'unsupported currency' });
+
 export const Organization = z.object({
   id: z.uuid(),
   displayName: z.string(),
@@ -30,7 +36,7 @@ export type Organization = z.infer<typeof Organization>;
 export const CreateOrganizationBody = z.object({
   displayName: z.string().trim().min(1).max(200),
   legalName: z.string().trim().min(1).max(300).optional(),
-  baseCurrency: z.string().regex(/^[A-Z]{3}$/),
+  baseCurrency: CurrencyCode,
   locale: z.enum(['tr', 'en']),
   timezone: z.string().min(1).max(64),
 });

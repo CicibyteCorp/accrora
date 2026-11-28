@@ -1,6 +1,7 @@
 // Veritabanı şeması (Drizzle). Migrasyonlar `drizzle/` altındaki SQL dosyalarıdır;
 // RLS politikaları, roller ve güvenlik fonksiyonları elle yazılmış migrasyondadır (0001_rls.sql).
 import { sql } from 'drizzle-orm';
+import { supportedCurrencies } from '@accrora/core';
 import {
   bigint,
   boolean,
@@ -139,6 +140,11 @@ export const organization = pgTable(
   (t) => [
     index('organization_billing_account_idx').on(t.billingAccountId),
     check('organization_base_currency_check', sql`${t.baseCurrency} ~ '^[A-Z]{3}$'`),
+    // Liste packages/core'dan gelir; çekirdeğe para birimi eklemek yeni bir migrasyon gerektirir (kayma testi).
+    check(
+      'organization_base_currency_supported_check',
+      sql.raw(`base_currency in (${supportedCurrencies.map((c) => `'${c}'`).join(', ')})`),
+    ),
     check('organization_locale_check', sql`${t.locale} in ('tr', 'en')`),
     check('organization_display_name_check', sql`length(btrim(${t.displayName})) between 1 and 200`),
     check(
