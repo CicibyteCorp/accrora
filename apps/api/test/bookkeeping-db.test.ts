@@ -248,6 +248,18 @@ describe('attachments', () => {
     }
   });
 
+  test('the database caps a document at 20 attachments and 50 MiB', async () => {
+    const d1 = (await asApp(db.app, A, (c) => insertDocument(c, orgA))).doc;
+    for (let i = 0; i < 20; i++) await asApp(db.app, A, (c) => insertAttachment(c, orgA, d1));
+    await assert.rejects(asApp(db.app, A, (c) => insertAttachment(c, orgA, d1)), fails('attachment_limit'));
+    const d2 = (await asApp(db.app, A, (c) => insertDocument(c, orgA))).doc;
+    const big = (c: pg.PoolClient, size: number) => c.query(
+      `insert into attachment (tenant_id, document_id, storage_key, display_name, content_type, size_bytes, sha256)
+       values ($1, $2, $3, 'big.pdf', 'application/pdf', $4, repeat('b', 64))`, [orgA, d2, `${orgA}/${crypto.randomUUID()}`, size]);
+    for (let i = 0; i < 5; i++) await asApp(db.app, A, (c) => big(c, 10485760));
+    await assert.rejects(asApp(db.app, A, (c) => big(c, 1)), fails('attachment_limit'));
+  });
+
   test('only allow-listed content types are stored', async () => {
     await assert.rejects(asApp(db.app, A, (c) => c.query(
       `insert into attachment (tenant_id, document_id, storage_key, display_name, content_type, size_bytes, sha256)

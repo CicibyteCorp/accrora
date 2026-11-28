@@ -26,7 +26,7 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | E-posta doğrulaması olmadan giriş yok; parola en az 12 karakter (Better Auth scrypt) | Uygulandı | `auth.test.ts` |
 | Oturum iptali (diğer oturumlar, çıkış), çerez önbelleği kapalı | Uygulandı | `auth.test.ts` "sessions" |
 | Çerez HttpOnly, SameSite=Lax; https kökte Secure | Uygulandı | `auth.test.ts` |
-| Köken (CSRF) denetimi: yabancı Origin reddedilir | Uygulandı | `auth.test.ts`, duman testi |
+| Köken (CSRF) denetimi: yabancı Origin reddedilir | Uygulandı (kimlik rotaları M1; **/v1 durum değiştiren tüm rotalar M3 doğrulamasından sonra**, K45) | `auth.test.ts`, `origin.test.ts`, duman testi |
 | Hız sınırı: giriş/kayıt 5/dk, 2FA 5/dk (Better Auth, veritabanında); /v1 300/dk | Uygulandı | `auth.test.ts`; sahte `X-Forwarded-For` sınırı aşamaz |
 | MFA (TOTP + yedek kod) | Hazır, isteğe bağlı | `auth.test.ts` "multi-factor"; ayrıcalıklı kullanıcıya zorunlu tutma henüz yok |
 | Denetim kaydı: yalnız eklenir (uygulama ve sahip için) | Uygulandı | `rls.test.ts` "audit log" |
