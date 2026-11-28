@@ -1,5 +1,15 @@
 import { z } from 'zod';
 import {
+  AgingReport,
+  Invoice,
+  InvoiceProfile,
+  InvoiceSummary,
+  PaymentView,
+  type CreateCreditNoteBody,
+  type CreateInvoiceBody,
+  type RecordPaymentBody,
+  type UpdateInvoiceBody,
+  type UpdateInvoiceProfileBody,
   AttachmentInfo,
   BalanceSheet,
   Contact,
@@ -181,6 +191,43 @@ export function createClient(options: ClientOptions) {
     generalLedger: (id: string, from: string, to: string) =>
       call(GeneralLedger, 'GET', `${org(id)}/reports/general-ledger?from=${from}&to=${to}`),
     reportCsvUrl: (id: string, report: string, query: string) => `${options.baseUrl}${org(id)}/reports/${report}?${query}&format=csv`,
+
+    // Fatura ve borçlar (M4)
+    listInvoices: (id: string, kind?: 'sales' | 'credit_note' | 'bill') =>
+      call(z.array(InvoiceSummary), 'GET', `${org(id)}/invoices${kind ? `?kind=${kind}` : ''}`),
+    getInvoice: (id: string, invoiceId: string) => call(Invoice, 'GET', `${org(id)}/invoices/${encodeURIComponent(invoiceId)}`),
+    createInvoice: (id: string, body: CreateInvoiceBody) => call(Invoice, 'POST', `${org(id)}/invoices`, body),
+    updateInvoice: (id: string, invoiceId: string, body: UpdateInvoiceBody) =>
+      call(Invoice, 'PATCH', `${org(id)}/invoices/${encodeURIComponent(invoiceId)}`, body),
+    invoiceAction: (id: string, invoiceId: string, action: 'submit' | 'approve' | 'reject' | 'post') =>
+      call(Invoice, 'POST', `${org(id)}/invoices/${encodeURIComponent(invoiceId)}/${action}`),
+    voidInvoice: (id: string, invoiceId: string, date: string, reason?: string) =>
+      call(Invoice, 'POST', `${org(id)}/invoices/${encodeURIComponent(invoiceId)}/void`, { date, ...(reason ? { reason } : {}) }),
+    createCreditNote: (id: string, invoiceId: string, body: CreateCreditNoteBody) =>
+      call(Invoice, 'POST', `${org(id)}/invoices/${encodeURIComponent(invoiceId)}/credit-notes`, body),
+    recordPayment: (id: string, invoiceId: string, body: RecordPaymentBody) =>
+      call(PaymentView, 'POST', `${org(id)}/invoices/${encodeURIComponent(invoiceId)}/payments`, body),
+    paymentAction: (id: string, paymentId: string, action: 'submit' | 'approve' | 'reject' | 'post') =>
+      call(PaymentView, 'POST', `${org(id)}/payments/${encodeURIComponent(paymentId)}/${action}`),
+    voidPayment: (id: string, paymentId: string, date: string, reason?: string) =>
+      call(PaymentView, 'POST', `${org(id)}/payments/${encodeURIComponent(paymentId)}/void`, { date, ...(reason ? { reason } : {}) }),
+    invoicePdfUrl: (id: string, invoiceId: string) => `${options.baseUrl}${org(id)}/invoices/${encodeURIComponent(invoiceId)}/pdf`,
+    uploadInvoiceAttachment: async (id: string, invoiceId: string, file: Blob, name: string) => {
+      const response = await doFetch(`${options.baseUrl}${org(id)}/invoices/${encodeURIComponent(invoiceId)}/attachments`, {
+        method: 'POST', credentials: 'include', body: file,
+        headers: { ...options.headers, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+      });
+      const json: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const parsed = ErrorBody.safeParse(json);
+        throw new ApiError(response.status, parsed.success ? parsed.data.error.code : 'http_error', parsed.success ? parsed.data.error.message : `HTTP ${response.status}`);
+      }
+      return AttachmentInfo.parse(json);
+    },
+    invoiceProfile: (id: string) => call(InvoiceProfile, 'GET', `${org(id)}/invoice-profile`),
+    updateInvoiceProfile: (id: string, body: UpdateInvoiceProfileBody) => call(InvoiceProfile, 'PUT', `${org(id)}/invoice-profile`, body),
+    aging: (id: string, kind: 'receivable' | 'payable', asOf: string) =>
+      call(AgingReport, 'GET', `${org(id)}/reports/${kind === 'receivable' ? 'ar' : 'ap'}-aging?asOf=${asOf}`),
   };
 }
 

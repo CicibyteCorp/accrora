@@ -4,6 +4,7 @@ import type { LedgerSettings } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { LedgerNav, errorText } from './common.tsx';
+import { InvoiceProfileForm } from './invoicing.tsx';
 
 export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: string }) {
   const [settings, setSettings] = useState<LedgerSettings | null>(null);
@@ -73,6 +74,7 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
       </div>
       {saved && <p role="status">✓</p>}
       {error && <p className="error" role="alert">{error}</p>}
+      <InvoiceProfileForm locale={locale} id={id} />
     </div>
   );
 }
