@@ -152,7 +152,18 @@ describe('idempotency', () => {
 
   test('two simultaneous requests with one key create a single entry', async () => {
     const body = { post: true, idempotencyKey: 'bank-row-2', lines: [line(acc.cash_bank!, '70.00'), line(acc.sales!, '-70.00')] };
-    const [a, b] = await Promise.all([createEntry(owner, body), createEntry(owner, body)]);
+    // Gerçek yarış: ilk istek kesinleştirmede (defter ayarları kilitli) bekler; ikinci istek aynı
+    // anahtarı ekleyemeden ilkinin işlemini bekler. Kilit bırakılınca ikinci benzersizlik ihlaline düşer.
+    const blocker = await db.owner.connect();
+    await blocker.query('begin');
+    await blocker.query('lock table ledger_settings in exclusive mode');
+    const first = createEntry(owner, body);
+    await new Promise((r) => setTimeout(r, 400));
+    const second = createEntry(owner, body);
+    await new Promise((r) => setTimeout(r, 400));
+    await blocker.query('commit');
+    blocker.release();
+    const [a, b] = await Promise.all([first, second]);
     assert.deepEqual([a.statusCode, b.statusCode].sort(), [200, 201], `${a.body} ${b.body}`);
     assert.equal(a.json().id, b.json().id);
     const r = await db.owner.query(`select count(*)::int as n from journal_entry where idempotency_key = 'bank-row-2'`);
