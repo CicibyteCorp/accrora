@@ -57,7 +57,8 @@ test('resend verification, forgot password, set a new password, sign in with it'
   await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
   await page.getByLabel('New password (again)').fill(`${NEW_PASSWORD}x`);
   await page.getByRole('button', { name: 'Save new password' }).click();
-  await expect(page.getByRole('alert')).toContainText('The passwords do not match.');
+  // Next.js'in rota duyurucusu da role=alert taşır: uyarı metniyle seçilir.
+  await expect(page.getByRole('alert').filter({ hasText: 'The passwords do not match.' })).toBeVisible();
   await page.getByLabel('New password (again)').fill(NEW_PASSWORD);
   await page.getByRole('button', { name: 'Save new password' }).click();
   await expect(page.getByRole('status')).toContainText('Your password was changed');
@@ -68,7 +69,7 @@ test('resend verification, forgot password, set a new password, sign in with it'
   await page.getByLabel('New password', { exact: true }).fill('a third password 2026');
   await page.getByLabel('New password (again)').fill('a third password 2026');
   await page.getByRole('button', { name: 'Save new password' }).click();
-  await expect(page.getByRole('alert')).toContainText('This link is invalid or has expired.');
+  await expect(page.getByRole('alert').filter({ hasText: 'This link is invalid or has expired.' })).toBeVisible();
 
   // Yeni parolayla giriş
   await page.goto('/en/sign-in');
