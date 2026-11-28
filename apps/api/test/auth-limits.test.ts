@@ -116,6 +116,23 @@ describe('per-account sign-in limit', () => {
     assert.equal(other.statusCode, 200);
   });
 
+  test('the account bucket opens again when its window ends', async () => {
+    const short = await createTestApp(db, { trustProxy: [EDGE], authLimits: { signInFailuresPerAccount: 2, signInFailureWindowSeconds: 1 } });
+    try {
+      await signUp(short, 'window@x.test');
+      const attempt = (password: string, i: number) => short.app.inject({
+        method: 'POST', url: '/auth/sign-in/email', remoteAddress: EDGE,
+        headers: { origin: PUBLIC_WEB_URL, 'x-forwarded-for': `198.51.100.${120 + i}` }, payload: { email: 'window@x.test', password },
+      });
+      const codes = [(await attempt('wrong password one xx', 0)).statusCode, (await attempt('wrong password two xx', 1)).statusCode, (await attempt(PASSWORD, 2)).statusCode];
+      assert.deepEqual(codes, [401, 401, 429]);
+      await new Promise((r) => setTimeout(r, 1300));
+      assert.equal((await attempt(PASSWORD, 3)).statusCode, 200, 'a new window starts empty');
+    } finally {
+      await short.close();
+    }
+  });
+
   test('successful sign-ins do not count as failures', async () => {
     await signUp(t, 'often@x.test');
     for (let i = 0; i < 5; i++) {
