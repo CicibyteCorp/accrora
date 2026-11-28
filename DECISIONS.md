@@ -19,6 +19,10 @@
 | K13 | 2026-11-28 | GitHub Actions yok; testler sunucuda | Onaylı (önceki projelerden süregelen talimat) | |
 | K14 | 2026-11-28 | Üretim **`doku`** (K3'ün üretim kısmının yerini alır) | Onaylı (`doku` veya `doku2` serbest) | `doku` seçildi: 297 GB boş, 31 GB RAM. `doku2` diski %96 dolu ve emekliye ayrılıyor |
 | K15 | 2026-11-28 | Geliştirme, `doku` üzerinde çalışan ajanla sürer | Onaylı | Laptopta iş yürütülmez |
+| K16 | 2026-11-28 | TypeScript **6.0.3** (7.x değil) | Varsayım | npm `latest` 7.0.2 Go ile yeniden yazılmış derleyici; Next.js tip denetimi TypeScript'in JS API'sini kullanıyor. 7'ye geçiş Next.js desteği netleşince |
+| K17 | 2026-11-28 | Sunucu kodu derleme adımı olmadan Node 24 tip ayıklamasıyla çalışır (`node src/server.ts`) | Varsayım | `packages/core` ile aynı düzen; yalnız silinebilir TS sözdizimi (`erasableSyntaxOnly`) |
+| K18 | 2026-11-28 | pnpm 10.x'te kalındı (10.34.9) | Varsayım | npm `latest` 12.x; iki ana sürüm atlama kilit dosyası biçimini değiştirebilir, ayrı iş |
+| K19 | 2026-11-28 | Web, API'ye `/api` yeniden yazımıyla aynı kökenden ulaşır | Varsayım | CORS ve üçüncü taraf çerezi gerekmez; mobil/masaüstü API'ye doğrudan gider |
 
 ## Açık kararlar
 

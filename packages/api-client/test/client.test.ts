@@ -1,0 +1,52 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { ApiError, createClient } from '../src/index.ts';
+
+type Seen = { url: string; init: RequestInit };
+
+function fakeFetch(status: number, body: unknown, seen: Seen[] = []): typeof fetch {
+  return (async (url: string | URL | Request, init?: RequestInit) => {
+    seen.push({ url: String(url), init: init ?? {} });
+    return new Response(body === undefined ? '' : JSON.stringify(body), { status });
+  }) as typeof fetch;
+}
+
+const orgId = '7c4f6b2e-9a51-4d3e-8f60-2b1a9c8d7e6f';
+
+test('sends JSON with cookies and validates the response', async () => {
+  const seen: Seen[] = [];
+  const org = { id: orgId, displayName: 'Acme', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'UTC', role: 'owner' };
+  const client = createClient({ baseUrl: '/api', fetch: fakeFetch(200, org, seen) });
+  const result = await client.createOrganization({ displayName: 'Acme', baseCurrency: 'USD', locale: 'en', timezone: 'UTC' });
+  assert.deepEqual(result, org);
+  assert.equal(seen[0]?.url, '/api/v1/organizations');
+  assert.equal(seen[0]?.init.method, 'POST');
+  assert.equal(seen[0]?.init.credentials, 'include');
+  assert.equal(JSON.parse(String(seen[0]?.init.body)).displayName, 'Acme');
+});
+
+test('encodes path parameters', async () => {
+  const seen: Seen[] = [];
+  const client = createClient({ baseUrl: '', fetch: fakeFetch(200, [], seen) });
+  await client.listMembers('../x?y');
+  assert.equal(seen[0]?.url, '/v1/organizations/..%2Fx%3Fy/members');
+});
+
+test('turns an error body into ApiError', async () => {
+  const client = createClient({ baseUrl: '', fetch: fakeFetch(404, { error: { code: 'not_found', message: 'nope' } }) });
+  await assert.rejects(client.getOrganization(orgId), (e: unknown) =>
+    e instanceof ApiError && e.status === 404 && e.code === 'not_found');
+});
+
+test('rejects a response that does not match the contract', async () => {
+  const client = createClient({ baseUrl: '', fetch: fakeFetch(200, { status: 'maybe' }) });
+  await assert.rejects(client.health(), (e: unknown) => e instanceof ApiError && e.code === 'invalid_response');
+});
+
+test('rejects a non-JSON error page', async () => {
+  const client = createClient({
+    baseUrl: '',
+    fetch: (async () => new Response('<html>bad gateway</html>', { status: 502 })) as typeof fetch,
+  });
+  await assert.rejects(client.health(), (e: unknown) => e instanceof ApiError && e.status === 502);
+});

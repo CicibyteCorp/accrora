@@ -1,0 +1,62 @@
+:root {
+  --bg: #f7f7f5;
+  --surface: #ffffff;
+  --text: #1c1d1f;
+  --muted: #5d6066;
+  --border: #dcdcd8;
+  --accent: #1f5f4a;
+  --accent-text: #ffffff;
+  --danger: #a1262b;
+  --radius: 8px;
+  --space: 16px;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141517;
+    --surface: #1d1f22;
+    --text: #ececea;
+    --muted: #a3a6ab;
+    --border: #34373b;
+    --accent: #5fb394;
+    --accent-text: #0d1512;
+    --danger: #f08a8e;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  line-height: 1.5;
+}
+a { color: var(--accent); }
+.topbar {
+  display: flex; align-items: center; justify-content: space-between; gap: var(--space);
+  padding: 12px var(--space); border-bottom: 1px solid var(--border); background: var(--surface);
+}
+.topbar nav { display: flex; gap: var(--space); flex-wrap: wrap; }
+.brand { font-weight: 700; text-decoration: none; color: var(--text); }
+.content { max-width: 960px; margin: 0 auto; padding: calc(var(--space) * 2) var(--space); }
+.hero h1 { font-size: 2rem; margin: 0 0 8px; }
+.hero p { color: var(--muted); margin: 0 0 24px; }
+.actions { display: flex; gap: 12px; flex-wrap: wrap; }
+.button {
+  display: inline-block; padding: 10px 16px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--surface); color: var(--text);
+  text-decoration: none; font: inherit; cursor: pointer;
+}
+.button.primary { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space); }
+.stack { display: grid; gap: 12px; max-width: 420px; }
+label { display: grid; gap: 4px; font-size: 0.9rem; }
+input, select {
+  font: inherit; padding: 8px 10px; border-radius: var(--radius);
+  border: 1px solid var(--border); background: var(--bg); color: var(--text);
+}
+.error { color: var(--danger); }
+.muted { color: var(--muted); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }

@@ -1,0 +1,44 @@
+import type { ReactNode } from 'react';
+import Link from 'next/link';
+import { locales, t } from '@accrora/i18n';
+import { localeFrom } from '../../lib/locale.ts';
+import '../globals.css';
+
+export function generateStaticParams() {
+  return locales.map((locale) => ({ locale }));
+}
+
+export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
+  const locale = await localeFrom(params);
+  return { title: t(locale, 'app.name'), description: t(locale, 'app.tagline') };
+}
+
+export default async function LocaleLayout({
+  children,
+  params,
+}: {
+  children: ReactNode;
+  params: Promise<{ locale: string }>;
+}) {
+  const locale = await localeFrom(params);
+  const other = locale === 'tr' ? 'en' : 'tr';
+  return (
+    <html lang={locale}>
+      <body>
+        <header className="topbar">
+          <Link href={`/${locale}`} className="brand">
+            {t(locale, 'app.name')}
+          </Link>
+          <nav aria-label={t(locale, 'nav.home')}>
+            <Link href={`/${locale}/organizations`}>{t(locale, 'nav.organizations')}</Link>
+            <Link href={`/${locale}/sign-in`}>{t(locale, 'nav.signIn')}</Link>
+            <Link href={`/${other}`} hrefLang={other} aria-label={t(locale, 'nav.language')}>
+              {other.toUpperCase()}
+            </Link>
+          </nav>
+        </header>
+        <main className="content">{children}</main>
+      </body>
+    </html>
+  );
+}

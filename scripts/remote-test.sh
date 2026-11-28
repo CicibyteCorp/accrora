@@ -10,7 +10,10 @@
 #   REMOTE_HOST  varsayılan doku
 #   REMOTE_DIR   varsayılan accrora/ci ($HOME'a göre); yalnız accrora/ci veya altı kabul edilir
 #   ACCRORA_NET  (yerel kip) test konteynerinin bağlanacağı docker ağı; adı accrora ile başlamalı
-#   ACCRORA_DB_URL, ACCRORA_DB_ADMIN_URL  (yerel kip) testlere DATABASE_URL / DATABASE_ADMIN_URL olarak verilir
+#   ACCRORA_ENV_FILE  (yerel kip) test konteynerine --env-file ile verilir (veritabanı bağlantıları);
+#                varsayılan ~/accrora/secrets/test.env varsa o. Yalnız ~/accrora/secrets altı kabul edilir.
+#                Değerler komut satırına yazılmaz, böylece `ps` çıktısında görünmez.
+#   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #
 # DİKKAT: hedef dizin her koşuda `rm -rf` ile silinir. Bu yüzden hedef yalnız
 # $HOME/accrora/ci veya onun alt dizini olabilir; depo (~/accrora/repo) ve başka her yer reddedilir.
@@ -37,12 +40,13 @@ src="$(pwd -P)"
 
 # Konteyner içinde çalışan betik (stdin'den okunur).
 test_script='set -e
-export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NEXT_TELEMETRY_DISABLED=1
 mkdir -p /tmp/bin && corepack enable --install-directory /tmp/bin && export PATH=/tmp/bin:$PATH
 if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
-if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
 pnpm typecheck
-pnpm test'
+pnpm test
+pnpm build'
 
 if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   # ---------------- Yerel kip (doku üzerinde, ssh yok) ----------------
@@ -78,8 +82,17 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
     --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=true
     -v accrora-pnpm-store:/pnpm-store -v "$target_real":/work -w /work)
   if [ -n "$net" ]; then args+=(--network "$net"); fi
-  if [ -n "${ACCRORA_DB_URL:-}" ]; then args+=(-e "DATABASE_URL=$ACCRORA_DB_URL"); fi
-  if [ -n "${ACCRORA_DB_ADMIN_URL:-}" ]; then args+=(-e "DATABASE_ADMIN_URL=$ACCRORA_DB_ADMIN_URL"); fi
+  if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ]; then args+=(-e ACCRORA_LOCK_UPDATE=1); fi
+  env_file="${ACCRORA_ENV_FILE:-$HOME/accrora/secrets/test.env}"
+  if [ -f "$env_file" ]; then
+    env_real="$(cd "$(dirname "$env_file")" && pwd -P)/$(basename "$env_file")"
+    case "$env_real" in
+      "$HOME"/accrora/secrets/*) args+=(--env-file "$env_real") ;;
+      *) echo "ACCRORA_ENV_FILE ~/accrora/secrets altında olmalı: $env_real" >&2; exit 1 ;;
+    esac
+  elif [ -n "${ACCRORA_ENV_FILE:-}" ]; then
+    echo "ACCRORA_ENV_FILE bulunamadı: $env_file" >&2; exit 1
+  fi
 
   # doku başka işler de taşıyor: CPU ve bellek sınırlıdır.
   printf '%s\n' "$test_script" | docker run "${args[@]}" node:24-bookworm-slim bash -s
