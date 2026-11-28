@@ -102,9 +102,10 @@ describe('sessions', () => {
     assert.equal((await phone.post('/auth/sign-in/email', { email: 'multi@x.test', password: PASSWORD })).statusCode, 200);
     assert.equal((await phone.get('/v1/me')).statusCode, 200);
 
-    const list = await laptop.get('/auth/list-sessions');
+    // Better Auth'un /auth/list-sessions uç noktası belirteç döndürdüğü için kapalı (K75); liste /v1/me/sessions'ta.
+    const list = await laptop.get('/v1/me/sessions');
     assert.equal(list.statusCode, 200);
-    assert.equal(list.json().length, 2);
+    assert.equal(list.json().sessions.length, 2);
 
     assert.equal((await laptop.post('/auth/revoke-other-sessions', {})).statusCode, 200);
     assert.equal((await phone.get('/v1/me')).statusCode, 401);
