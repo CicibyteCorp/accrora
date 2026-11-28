@@ -18,7 +18,7 @@ export async function testPki(names: { ip?: string; dns?: string } = { ip: '127.
   const notBeforeDate = new Date(now - 60_000);
   const notAfterDate = new Date(now + 24 * 60 * 60 * 1000);
   const ca = await generate([{ name: 'commonName', value: 'Accrora Test CA' }], {
-    keyType: 'ec', curve: 'P-256', notBeforeDate, notAfterDate,
+    keyType: 'ec', curve: 'P-256', algorithm: 'sha256', notBeforeDate, notAfterDate,
     extensions: [
       { name: 'basicConstraints', cA: true, critical: true },
       { name: 'keyUsage', keyCertSign: true, cRLSign: true, digitalSignature: true, critical: true },
@@ -28,7 +28,7 @@ export async function testPki(names: { ip?: string; dns?: string } = { ip: '127.
   if (names.ip) altNames.push({ type: 7, ip: names.ip });
   if (names.dns) altNames.push({ type: 2, value: names.dns });
   const leaf = await generate([{ name: 'commonName', value: names.dns ?? names.ip ?? 'test' }], {
-    keyType: 'ec', curve: 'P-256', notBeforeDate, notAfterDate,
+    keyType: 'ec', curve: 'P-256', algorithm: 'sha256', notBeforeDate, notAfterDate,
     ca: { key: ca.private, cert: ca.cert },
     extensions: [
       { name: 'basicConstraints', cA: false },
@@ -66,7 +66,8 @@ export async function startFakeSmtp(options: { pki: TestPki; password: string; s
     secure: false,
     key: options.pki.key,
     cert: options.pki.cert,
-    hideSTARTTLS: options.starttls === false,
+    // starttls: false → STARTTLS komutu hiç yok (yalnız gizlemek yetmez: istemci yine dener).
+    ...(options.starttls === false ? { disabledCommands: ['STARTTLS'], allowInsecureAuth: true } : {}),
     authMethods: ['PLAIN', 'LOGIN'],
     // Varsayılan: kimlik doğrulama yalnız TLS'ten sonra (allowInsecureAuth kapalı).
     logger: false,

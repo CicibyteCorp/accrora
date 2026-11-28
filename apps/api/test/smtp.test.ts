@@ -178,7 +178,7 @@ describe('SmtpMailer', () => {
     const bad: Mail[] = [
       { ...mail, subject: 'Hi\r\nBcc: victim@example.test' },
       { ...mail, subject: 'Hi\nBcc: victim@example.test' },
-      { ...mail, subject: 'Hi Bcc: victim@example.test' },
+      { ...mail, subject: 'Hi\u2028Bcc: victim@example.test' },
       { ...mail, to: 'a@example.test\r\nBcc: victim@example.test' },
       { ...mail, to: 'a@example.test, victim@example.test' },
       { ...mail, to: 'Victim <victim@example.test>' },
