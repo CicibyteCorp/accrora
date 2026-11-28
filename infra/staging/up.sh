@@ -25,6 +25,9 @@ if ss -ltn | awk '{print $4}' | grep -q ":$port\$"; then
 fi
 
 secrets="$HOME/accrora/secrets"
+# Fiş deposu: web kökü dışında, yalnız sahibin okuyabildiği dizin (700); dosyalar 600.
+attachments="$HOME/accrora/data/attachments-staging"
+mkdir -p -- "$attachments" && chmod 700 "$HOME/accrora/data" "$attachments"
 test_env="$secrets/test.env"
 staging_env="$secrets/staging.env"
 [ -f "$test_env" ] || { echo "$test_env yok" >&2; exit 1; }
@@ -57,6 +60,7 @@ docker run --rm --name accrora-staging-setup --cpus 1 --memory 512m --network ac
 docker run -d --rm --name accrora-staging --cpus 2 --memory 2g --network accrora-net \
   --env-file "$staging_env" --user "$(id -u):$(id -g)" -e HOME=/tmp \
   -p "$ts_ip:$port:$port" \
+  -e ACCRORA_ATTACHMENTS_DIR=/attachments -v "$attachments":/attachments \
   -v "$HOME/accrora/ci/staging":/work node:24-bookworm-slim bash -c "
     cd /work/apps/api && node src/server.ts &
     cd /work/apps/web && node_modules/.bin/next start -p $port -H 0.0.0.0 &

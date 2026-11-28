@@ -17,6 +17,7 @@ app = await buildApp({
   databaseUrl: required('DATABASE_URL'),
   publicWebUrl: required('PUBLIC_WEB_URL'),
   authSecret: required('BETTER_AUTH_SECRET'),
+  attachmentsDir: required('ACCRORA_ATTACHMENTS_DIR'),
   mailer,
   logger: true,
   ...(trustProxy ? { trustProxy: trustProxy === 'true' ? true : trustProxy.split(',') } : {}),

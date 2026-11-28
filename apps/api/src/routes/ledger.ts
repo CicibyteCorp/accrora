@@ -108,7 +108,7 @@ function validateForPosting(id: string, date: string, currency: string, lines: {
   }
 }
 
-export async function registerLedger(app: FastifyInstance, options: LedgerOptions): Promise<void> {
+export async function registerLedger(app: FastifyInstance, options: LedgerOptions) {
   const { db, inTenant, meta } = options;
   const base = '/v1/organizations/:id';
 
@@ -182,7 +182,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     const [s] = await tx.select().from(ledgerSettings).where(eq(ledgerSettings.tenantId, tenantId));
     if (!s) throw notFound();
     const { currency } = await baseCurrency(tx, tenantId);
-    return { baseCurrency: currency, requireApproval: s.requireApproval, lockedThrough: s.lockedThrough };
+    return { baseCurrency: currency, requireApproval: s.requireApproval, lockedThrough: s.lockedThrough, fiscalYearStartMonth: s.fiscalYearStartMonth };
   }
 
   const auditEntry = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: string, entryId: string, metadata: Record<string, unknown> = {}) =>
@@ -303,7 +303,10 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
   app.patch(`${base}/ledger/settings`, async (request) =>
     inTenant(request, 'ledger.settings', async (tx, ctx) => {
       const body = parse(UpdateLedgerSettingsBody, request.body);
-      await tx.update(ledgerSettings).set({ requireApproval: body.requireApproval }).where(eq(ledgerSettings.tenantId, ctx.tenantId));
+      const changes: Partial<typeof ledgerSettings.$inferInsert> = {};
+      if (body.requireApproval !== undefined) changes.requireApproval = body.requireApproval;
+      if (body.fiscalYearStartMonth !== undefined) changes.fiscalYearStartMonth = body.fiscalYearStartMonth;
+      await tx.update(ledgerSettings).set(changes).where(eq(ledgerSettings.tenantId, ctx.tenantId));
       await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'ledger.settings_changed', targetType: 'ledger', targetId: ctx.tenantId, metadata: body, ...meta(request) });
       return settingsView(tx, ctx.tenantId);
     }));
@@ -435,15 +438,20 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     }));
 
   /** Durum geçişi: önce çekirdekle doğrula (gerekiyorsa), sonra veritabanı tetikleyicisine bırak. */
+  /** Kaydın durumunu değiştirir; dört göz, kilit ve onay kuralları veritabanı tetikleyicisinde. */
+  async function setEntryStatus(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, entryId: string, to: string, action: string, validate: boolean) {
+    const current = await loadEntry(tx, ctx.tenantId, entryId);
+    if (current.entry.status === 'posted') throw new HttpError(409, 'posted_entry_immutable', 'entry is already posted');
+    if (validate) coreEntryFrom(current);
+    await tx.update(journalEntry).set({ status: to }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, entryId)));
+    await auditEntry(tx, request, ctx, action, entryId);
+  }
+
   function transition(path: string, permission: Permission, to: string, action: string, validate: boolean) {
     app.post(`${base}/journal-entries/:entryId/${path}`, async (request) =>
       inTenant(request, permission, async (tx, ctx) => {
         const entryId = idParam(request, 'entryId');
-        const current = await loadEntry(tx, ctx.tenantId, entryId);
-        if (current.entry.status === 'posted') throw new HttpError(409, 'posted_entry_immutable', 'entry is already posted');
-        if (validate) coreEntryFrom(current);
-        await tx.update(journalEntry).set({ status: to }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, entryId)));
-        await auditEntry(tx, request, ctx, action, entryId);
+        await setEntryStatus(tx, request, ctx, entryId, to, action, validate);
         return entryView(await loadEntry(tx, ctx.tenantId, entryId));
       }));
   }
@@ -452,7 +460,47 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
   transition('reject', 'ledger.approve', 'draft', 'journal.rejected', false);
   transition('post', 'ledger.write', 'posted', 'journal.posted', true);
 
-  // Ters kayıt: satırlar packages/core reverseEntry ile üretilir; kaynak bağlantısı korunur (A8, A13).
+  /**
+   * Ters kayıt (tek yol): satırlar packages/core reverseEntry ile üretilir; kaynak bağlantısı korunur (A8, A13).
+   * Aynı idempotency anahtarı ve özet → mevcut ters kayıt (replayed); farklı özet → 409.
+   */
+  async function reverseInTx(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, entryId: string,
+    date: string, key: string | undefined, hash: string): Promise<{ id: string; replayed: boolean }> {
+    if (key) {
+      const [existing] = await tx.select({ id: journalEntry.id, hash: journalEntry.requestHash }).from(journalEntry)
+        .where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.idempotencyKey, key)));
+      if (existing) {
+        if (existing.hash !== hash) throw new HttpError(409, 'idempotency_conflict', 'this idempotency key was used with a different request');
+        return { id: existing.id, replayed: true };
+      }
+    }
+    const original = await loadEntry(tx, ctx.tenantId, entryId);
+    if (original.entry.status !== 'posted') throw new HttpError(409, 'not_posted', 'only a posted entry can be reversed');
+    if (original.reversedBy) throw new HttpError(409, 'already_reversed', 'this entry has already been reversed');
+    const posted = coreEntryFrom(original);
+    const id = randomUUID();
+    let reversal: CoreEntry;
+    try {
+      reversal = reverseEntry(posted, { id, date });
+    } catch (error) {
+      return coreError(error);
+    }
+    const [settings] = await tx.select({ requireApproval: ledgerSettings.requireApproval }).from(ledgerSettings).where(eq(ledgerSettings.tenantId, ctx.tenantId));
+    await tx.insert(journalEntry).values({
+      id, tenantId: ctx.tenantId, entryType: 'reversal', entryDate: reversal.date, currency: reversal.baseCurrency,
+      description: original.entry.description, reversalOf: entryId,
+      sourceType: original.entry.sourceType, sourceId: original.entry.sourceId,
+      idempotencyKey: key ?? null, requestHash: key ? hash : null,
+    });
+    await insertLines(tx, ctx.tenantId, id, reversal.baseCurrency,
+      reversal.lines.map((l) => ({ accountId: l.accountId, amount: l.amount, description: null })));
+    const status = settings?.requireApproval ? 'pending_approval' : 'posted';
+    await tx.update(journalEntry).set({ status }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, id)));
+    await auditEntry(tx, request, ctx, 'journal.reversed', entryId, { reversalId: id, status });
+    return { id, replayed: false };
+  }
+
+  // Ters kayıt uç noktası.
   app.post(`${base}/journal-entries/:entryId/reverse`, async (request, reply) => {
     let key: string | undefined;
     let hash = '';
@@ -463,38 +511,8 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
       key = body.idempotencyKey;
       // Özet ters çevrilen kaydı da içerir: aynı anahtar başka bir kayıtla gelirse çakışmadır.
       hash = requestHash({ reverse: entryId, date: body.date });
-      if (key) {
-        const [existing] = await tx.select({ id: journalEntry.id, hash: journalEntry.requestHash }).from(journalEntry)
-          .where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.idempotencyKey, key)));
-        if (existing) {
-          if (existing.hash !== hash) throw new HttpError(409, 'idempotency_conflict', 'this idempotency key was used with a different request');
-          return { status: 200, view: entryView(await loadEntry(tx, ctx.tenantId, existing.id)) };
-        }
-      }
-      const original = await loadEntry(tx, ctx.tenantId, entryId);
-      if (original.entry.status !== 'posted') throw new HttpError(409, 'not_posted', 'only a posted entry can be reversed');
-      if (original.reversedBy) throw new HttpError(409, 'already_reversed', 'this entry has already been reversed');
-      const posted = coreEntryFrom(original);
-      const id = randomUUID();
-      let reversal: CoreEntry;
-      try {
-        reversal = reverseEntry(posted, { id, date: body.date });
-      } catch (error) {
-        return coreError(error);
-      }
-      const [settings] = await tx.select({ requireApproval: ledgerSettings.requireApproval }).from(ledgerSettings).where(eq(ledgerSettings.tenantId, ctx.tenantId));
-      await tx.insert(journalEntry).values({
-        id, tenantId: ctx.tenantId, entryType: 'reversal', entryDate: reversal.date, currency: reversal.baseCurrency,
-        description: original.entry.description, reversalOf: entryId,
-        sourceType: original.entry.sourceType, sourceId: original.entry.sourceId,
-        idempotencyKey: key ?? null, requestHash: key ? hash : null,
-      });
-      await insertLines(tx, ctx.tenantId, id, reversal.baseCurrency,
-        reversal.lines.map((l) => ({ accountId: l.accountId, amount: l.amount, description: null })));
-      const status = settings?.requireApproval ? 'pending_approval' : 'posted';
-      await tx.update(journalEntry).set({ status }).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, id)));
-      await auditEntry(tx, request, ctx, 'journal.reversed', entryId, { reversalId: id, status });
-      return { status: 201, view: entryView(await loadEntry(tx, ctx.tenantId, id)) };
+      const result = await reverseInTx(tx, request, ctx, entryId, body.date, key, hash);
+      return { status: result.replayed ? 200 : 201, view: entryView(await loadEntry(tx, ctx.tenantId, result.id)) };
     });
     return reply.status(created.status).send(created.view);
     } catch (error) {
@@ -506,4 +524,6 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
       throw error;
     }
   });
+
+  return { loadEntry, entryView, coreEntryFrom, insertLines, setEntryStatus, reverseInTx, requestHash, auditEntry, baseCurrency, uniqueViolation };
 }

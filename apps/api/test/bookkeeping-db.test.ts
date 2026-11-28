@@ -15,6 +15,7 @@ let A: Context;
 let B: Context;
 const acc: Record<string, string> = {};
 let bAccount: string;
+let bBank: string;
 let vendor: string;
 
 const fails = (message: string) => (e: unknown) => (e as { message?: string }).message === message;
@@ -67,6 +68,7 @@ before(async () => {
   acc.sales = await account(A, '4000', 'income', 'sales');
   acc.receivable = await account(A, '1200', 'asset', 'receivable');
   bAccount = await account(B, '6000', 'expense', 'software');
+  bBank = await account(B, '1010', 'asset', 'cash_bank');
   vendor = await asApp(db.app, A, async (c) => (await c.query<{ id: string }>(
     `insert into contact (tenant_id, kind, name) values ($1, 'vendor', 'Cloud Inc') returning id`, [orgA])).rows[0]!.id);
 });
@@ -131,10 +133,11 @@ describe('documents follow the ledger', () => {
   });
 
   test('a document cannot point at an entry, account or contact of another tenant, even for the owner', async () => {
-    const { entry } = await asApp(db.app, A, (c) => insertDocument(c, orgA));
+    const entry = await asApp(db.app, A, async (c) => (await c.query<{ id: string }>(
+      `insert into journal_entry (tenant_id, entry_date, currency) values ($1, '2026-11-20', 'USD') returning id`, [orgA])).rows[0]!.id);
     await assert.rejects(db.owner.query(
       `insert into ledger_document (tenant_id, kind, doc_date, amount_minor, currency, category_account_id, payment_account_id, journal_entry_id)
-       values ($1, 'expense', '2026-11-20', 5, 'USD', $2, $3, $4)`, [orgB, bAccount, bAccount, entry]), code('23503'));
+       values ($1, 'expense', '2026-11-20', 5, 'USD', $2, $3, $4)`, [orgB, bAccount, bBank, entry]), code('23503'));
     await assert.rejects(asApp(db.app, A, (c) => insertDocument(c, orgA, { category: bAccount })), code('23503'));
   });
 

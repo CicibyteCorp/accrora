@@ -7,6 +7,7 @@ import { createDb } from './db/client.ts';
 import { HttpError, sendError } from './http.ts';
 import type { Mailer } from './mail.ts';
 import { registerV1 } from './routes/v1.ts';
+import { AttachmentStore } from './storage.ts';
 
 export interface AppOptions {
   /** Uygulama rolü (accrora_app) bağlantısı. */
@@ -15,6 +16,8 @@ export interface AppOptions {
   /** Tarayıcının gördüğü kök, ör. https://accrora.cicibyte.com (sonunda "/" yok). */
   publicWebUrl: string;
   authSecret: string;
+  /** Fiş deposu: web kökü dışında özel dizin (700/600). */
+  attachmentsDir: string;
   logger?: boolean;
   /** Fastify trustProxy: yalnız önündeki vekil (web/Next veya tünel) için ayarlanır. */
   trustProxy?: boolean | string | string[];
@@ -76,6 +79,13 @@ const domainErrors: Record<string, [number, string]> = {
   reversal_before_original: [400, 'a reversal cannot be dated before the original'],
   reversal_mismatch: [400, 'a reversal must mirror the original lines'],
   ledger_not_initialized: [500, 'ledger settings missing'],
+  // Günlük defter tutma (drizzle/0009_bookkeeping_rules.sql)
+  document_mismatch: [409, 'the journal entry no longer matches its document'],
+  document_immutable: [409, 'only a draft document can be changed; void it instead'],
+  document_identity_immutable: [400, 'this field cannot change'],
+  document_account_type: [400, 'these accounts do not fit this kind of document'],
+  document_contact_kind: [400, 'this contact does not fit this kind of document'],
+  contact_identity_immutable: [400, 'this field cannot change'],
 };
 
 /** Benzersizlik ihlalleri: kısıt adına göre anlamlı kod. */
@@ -83,6 +93,7 @@ const uniqueErrors: Record<string, [number, string, string]> = {
   journal_entry_reversal_uq: [409, 'already_reversed', 'this entry has already been reversed'],
   journal_entry_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
   account_tenant_code_uq: [409, 'account_code_taken', 'an account with this code already exists'],
+  ledger_document_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
 };
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
@@ -168,6 +179,6 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
   });
 
-  await registerV1(app, { db, auth, mailer: options.mailer, publicWebUrl });
+  await registerV1(app, { db, store: new AttachmentStore(options.attachmentsDir), auth, mailer: options.mailer, publicWebUrl });
   return app;
 }

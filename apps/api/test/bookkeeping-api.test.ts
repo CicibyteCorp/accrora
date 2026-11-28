@@ -197,6 +197,48 @@ describe('expense and income documents', () => {
   });
 });
 
+describe('trying to bypass document rules', () => {
+  test('a journal entry cannot pretend to be a document', async () => {
+    const real = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'FORGE-1' }))).json());
+    const forged = await accountant.post(`${base()}/journal-entries`, {
+      date: '2026-11-20', post: true, source: { type: 'expense', id: real.id },
+      lines: [{ accountId: acc.software, amount: '5.00' }, { accountId: acc.bank, amount: '-5.00' }],
+    });
+    assert.equal(forged.statusCode, 409, forged.body);
+    assert.equal(forged.json().error.code, 'document_mismatch');
+  });
+
+  test('editing a document entry through the journal API makes it unpostable', async () => {
+    const doc = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'SIDE-1' }))).json());
+    const side = await accountant.patch(`${base()}/journal-entries/${doc.journalEntryId}`, {
+      lines: [{ accountId: acc.software, amount: '999.00' }, { accountId: acc.bank, amount: '-999.00' }],
+    });
+    assert.equal(side.statusCode, 200);
+    const r = await accountant.post(`${base()}/documents/${doc.id}/post`);
+    assert.equal(r.statusCode, 409);
+    assert.equal(r.json().error.code, 'document_mismatch');
+    const viaJournal = await accountant.post(`${base()}/journal-entries/${doc.journalEntryId}/post`);
+    assert.equal(viaJournal.json().error.code, 'document_mismatch');
+    const date = await accountant.patch(`${base()}/journal-entries/${doc.journalEntryId}`, {
+      date: '2026-11-25', lines: [{ accountId: acc.software, amount: '120.00' }, { accountId: acc.bank, amount: '-120.00' }],
+    });
+    assert.equal(date.statusCode, 200);
+    assert.equal((await accountant.post(`${base()}/documents/${doc.id}/post`)).json().error.code, 'document_mismatch');
+  });
+
+  test('a document cannot switch to an unfit contact, and voiding respects the period lock', async (t2) => {
+    const doc = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'LOCK-1', post: true }))).json());
+    assert.equal((await accountant.patch(`${base()}/documents/${doc.id}`, { contactId: customer })).statusCode, 409, 'posted is frozen');
+    const draft = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'LOCK-2' }))).json());
+    assert.equal((await accountant.patch(`${base()}/documents/${draft.id}`, { contactId: customer })).statusCode, 400);
+    t2.after(async () => { await owner.put(`${base()}/ledger/lock-date`, { lockedThrough: null, reason: 'test cleanup' }); });
+    assert.equal((await owner.put(`${base()}/ledger/lock-date`, { lockedThrough: '2026-11-30' })).statusCode, 200);
+    const v = await accountant.post(`${base()}/documents/${doc.id}/void`, { date: '2026-11-25' });
+    assert.equal(v.statusCode, 409);
+    assert.equal(v.json().error.code, 'period_locked');
+  });
+});
+
 describe('receipt attachments', () => {
   let doc: string;
   before(async () => {

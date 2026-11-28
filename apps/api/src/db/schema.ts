@@ -251,9 +251,14 @@ export const ledgerSettings = pgTable(
   /** Kilidi geri almak (yeniden açmak) için tek kullanımlık gerekçe; tetikleyici denetim kaydına yazar ve temizler. */
   lockChangeReason: text('lock_change_reason'),
   nextEntryNumber: bigint('next_entry_number', { mode: 'bigint' }).notNull().default(sql`1`),
+  /** Mali yılın başladığı ay (1–12); raporlarda dönem kârı / geçmiş yıllar ayrımı buna göre yapılır (A14). */
+  fiscalYearStartMonth: smallint('fiscal_year_start_month').notNull().default(1),
   updatedAt: updatedAt(),
   },
-  (t) => [check('ledger_settings_lock_range_check', sql`${t.lockedThrough} is null or ${t.lockedThrough} between '1900-01-01' and '2200-12-31'`)],
+  (t) => [
+    check('ledger_settings_fiscal_month_check', sql`${t.fiscalYearStartMonth} between 1 and 12`),
+    check('ledger_settings_lock_range_check', sql`${t.lockedThrough} is null or ${t.lockedThrough} between '1900-01-01' and '2200-12-31'`),
+  ],
 );
 
 export const account = pgTable(
@@ -358,5 +363,109 @@ export const journalLine = pgTable(
     foreignKey({ name: 'journal_line_account_fk', columns: [t.tenantId, t.accountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
     check('journal_line_amount_check', sql`${t.amountMinor} <> 0`),
     check('journal_line_no_check', sql`${t.lineNo} between 1 and 1000`),
+  ],
+);
+
+// ---------------- Günlük defter tutma (M3) ----------------
+
+export const attachmentContentTypes = ['application/pdf', 'image/png', 'image/jpeg', 'image/webp'] as const;
+
+/** Müşteri ve tedarikçi. Silinmez, arşivlenir (belgeler ona bağlı kalır). */
+export const contact = pgTable(
+  'contact',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    kind: text('kind').notNull(),
+    name: text('name').notNull(),
+    email: text('email'),
+    taxId: text('tax_id'),
+    notes: text('notes'),
+    status: text('status').notNull().default('active'),
+    createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('contact_tenant_id_uq').on(t.tenantId, t.id),
+    index('contact_tenant_name_idx').on(t.tenantId, t.name),
+    check('contact_kind_check', sql`${t.kind} in ('customer', 'vendor', 'both')`),
+    check('contact_status_check', sql`${t.status} in ('active', 'archived')`),
+    check('contact_name_check', sql`length(btrim(${t.name})) between 1 and 200`),
+    check('contact_email_check', sql`${t.email} is null or (length(${t.email}) <= 320 and position('@' in ${t.email}) > 1)`),
+    check('contact_tax_id_check', sql`${t.taxId} is null or length(${t.taxId}) <= 50`),
+    check('contact_notes_check', sql`${t.notes} is null or length(${t.notes}) <= 1000`),
+  ],
+);
+
+/**
+ * Gelir veya gider belgesi. Muhasebe etkisi yalnız bağlı yevmiye kaydındadır (journal_entry_id);
+ * belgenin durumu o kaydın durumudur. Kayıt taslaktan çıkınca belge değişmez.
+ */
+export const ledgerDocument = pgTable(
+  'ledger_document',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    kind: text('kind').notNull(),
+    docDate: date('doc_date', { mode: 'string' }).notNull(),
+    contactId: uuid('contact_id'),
+    description: text('description').notNull().default(''),
+    reference: text('reference'),
+    amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+    currency: text('currency').notNull().references(() => currency.code, { onDelete: 'restrict' }),
+    categoryAccountId: uuid('category_account_id').notNull(),
+    paymentAccountId: uuid('payment_account_id').notNull(),
+    journalEntryId: uuid('journal_entry_id').notNull(),
+    idempotencyKey: text('idempotency_key'),
+    requestHash: text('request_hash'),
+    createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (t) => [
+    unique('ledger_document_tenant_id_uq').on(t.tenantId, t.id),
+    uniqueIndex('ledger_document_entry_uq').on(t.journalEntryId),
+    uniqueIndex('ledger_document_idempotency_uq').on(t.tenantId, t.idempotencyKey).where(sql`${t.idempotencyKey} is not null`),
+    index('ledger_document_tenant_date_idx').on(t.tenantId, t.docDate),
+    index('ledger_document_duplicate_idx').on(t.tenantId, t.kind, t.amountMinor),
+    foreignKey({ name: 'ledger_document_entry_fk', columns: [t.tenantId, t.journalEntryId], foreignColumns: [journalEntry.tenantId, journalEntry.id] }).onDelete('restrict'),
+    foreignKey({ name: 'ledger_document_category_fk', columns: [t.tenantId, t.categoryAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
+    foreignKey({ name: 'ledger_document_payment_fk', columns: [t.tenantId, t.paymentAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
+    foreignKey({ name: 'ledger_document_contact_fk', columns: [t.tenantId, t.contactId], foreignColumns: [contact.tenantId, contact.id] }).onDelete('restrict'),
+    foreignKey({ name: 'ledger_document_org_currency_fk', columns: [t.tenantId, t.currency], foreignColumns: [organization.id, organization.baseCurrency] }),
+    check('ledger_document_kind_check', sql`${t.kind} in ('expense', 'income')`),
+    check('ledger_document_amount_check', sql`${t.amountMinor} > 0`),
+    check('ledger_document_date_range_check', sql`${t.docDate} between '1900-01-01' and '2200-12-31'`),
+    check('ledger_document_description_check', sql`length(${t.description}) <= 500`),
+    check('ledger_document_reference_check', sql`${t.reference} is null or length(${t.reference}) between 1 and 100`),
+    check('ledger_document_idempotency_check', sql`${t.idempotencyKey} is null or length(${t.idempotencyKey}) between 1 and 200`),
+  ],
+);
+
+/** Fiş eki: dosya diskte (web kökü dışında, özel dizin), burada yalnız üst veri. Yalnız eklenir. */
+export const attachment = pgTable(
+  'attachment',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    documentId: uuid('document_id').notNull(),
+    /** Sunucunun ürettiği ad: "<tenant_id>/<uuid>". Kullanıcı adından türetilmez. */
+    storageKey: text('storage_key').notNull().unique(),
+    displayName: text('display_name').notNull(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index('attachment_document_idx').on(t.tenantId, t.documentId),
+    foreignKey({ name: 'attachment_document_fk', columns: [t.tenantId, t.documentId], foreignColumns: [ledgerDocument.tenantId, ledgerDocument.id] }).onDelete('restrict'),
+    check('attachment_storage_key_check', sql`${t.storageKey} ~ ('^' || ${t.tenantId}::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')`),
+    check('attachment_content_type_check', sql.raw(`content_type in (${attachmentContentTypes.map((c) => `'${c}'`).join(', ')})`)),
+    check('attachment_size_check', sql`${t.sizeBytes} between 1 and 10485760`),
+    check('attachment_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+    check('attachment_name_check', sql`length(${t.displayName}) between 1 and 200 and ${t.displayName} !~ '[/\\\\[:cntrl:]]'`),
   ],
 );

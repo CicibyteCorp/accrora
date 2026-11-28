@@ -65,7 +65,7 @@ test('ledger amounts are sent and validated as strings, never numbers', async ()
   assert.equal(JournalLineInput.safeParse({ accountId: orgId, amount: -12.5 }).success, false);
   assert.equal(JournalLineInput.safeParse({ accountId: orgId, amount: '1e3' }).success, false);
   const seen: Seen[] = [];
-  const client = createClient({ baseUrl: '', fetch: fakeFetch(200, { baseCurrency: 'USD', requireApproval: false, lockedThrough: '2026-01-31' }, seen) });
+  const client = createClient({ baseUrl: '', fetch: fakeFetch(200, { baseCurrency: 'USD', requireApproval: false, lockedThrough: '2026-01-31', fiscalYearStartMonth: 1 }, seen) });
   await client.setLockDate(orgId, '2026-01-31');
   assert.equal(seen[0]?.init.method, 'PUT');
   assert.deepEqual(JSON.parse(String(seen[0]?.init.body)), { lockedThrough: '2026-01-31' });
