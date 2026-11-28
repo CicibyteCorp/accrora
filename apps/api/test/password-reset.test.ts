@@ -242,6 +242,15 @@ describe('using the reset token', () => {
         assert.ok(codes.every((c) => c < 500), codes.join(','));
         assert.ok(codes.filter((c) => c === 200).length <= 1, `round ${round}: ${codes.join(',')} ${results.map((r) => r.body).join(' | ')}`);
       }
+      // Çözüm kuralı Better Auth'la aynı: boş gövde belirteci sorgudakini gizlemez, istek tek başına geçerlidir.
+      await signUp(relaxed, 'query-only@reset.test');
+      await new Session(relaxed, nextIp()).post('/auth/request-password-reset', { email: 'query-only@reset.test', redirectTo: '/en/reset-password' });
+      const single = tokenOf((await mailsTo(relaxed, 'query-only@reset.test')).filter((m) => m.text.includes('reset-password#token=')).at(-1)!);
+      const alone = await new Session(relaxed, nextIp()).request({
+        method: 'POST', url: `/auth/reset-password?token=${encodeURIComponent(single)}`, payload: { token: '', newPassword: NEW_PASSWORD },
+      });
+      assert.equal(alone.statusCode, 200, alone.body);
+
       // Belirteç çözülemezse istek Better Auth'a hiç gitmez (kilitsiz geçiş yok).
       for (const [url, payload] of [
         ['/auth/reset-password', { newPassword: NEW_PASSWORD }],
@@ -252,6 +261,8 @@ describe('using the reset token', () => {
       ] as const) {
         const r = await new Session(relaxed, nextIp()).request({ method: 'POST', url, payload });
         assert.equal(r.statusCode, 400, `${url} ${JSON.stringify(payload)}: ${r.statusCode} ${r.body}`);
+        // Bizim yanıt biçimimiz: istek kilit aşamasında reddedildi, Better Auth'a ulaşmadı.
+        assert.equal(r.json().error?.code, 'INVALID_TOKEN', r.body);
       }
     } finally {
       await relaxed.close();

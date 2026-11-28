@@ -69,5 +69,8 @@ test('the URL redaction rule', () => {
   assert.equal(redactRequestUrl('/api/%61uth/reset-password/SECRET'), '/api/auth/reset-password/[redacted]');
   assert.equal(redactRequestUrl('/en/reset-password/SECRET'), '/en/reset-password/[redacted]');
   assert.ok(!redactRequestUrl('/%2561uth/reset-password/SECRET').includes('SECRET'));
+  // Çift kodlanmış kimlik öneki, belirteç taşımayan bir uç adıyla da tanınır (yol ve sorgu maskeli).
+  const doubled = redactRequestUrl('/%2561uth/callback/SECRET?code=CODE123');
+  assert.ok(!doubled.includes('SECRET') && !doubled.includes('CODE123'), doubled);
   assert.ok(!redactRequestUrl('/AUTH/verify-email/SECRET').includes('SECRET'));
 });
