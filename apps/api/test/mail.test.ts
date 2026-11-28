@@ -5,14 +5,18 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FileOutboxMailer } from '../src/mail.ts';
 
-test('the file outbox refuses to run in production', () => {
-  assert.throws(() => new FileOutboxMailer('/tmp/x', 'production'), /not allowed in production/);
+test('the file outbox needs an explicit test flag and a non-production NODE_ENV', () => {
+  assert.throws(() => new FileOutboxMailer('/tmp/x', { NODE_ENV: 'production', ACCRORA_TEST_MAILBOX: '1' }), /not allowed/);
+  assert.throws(() => new FileOutboxMailer('/tmp/x', { ACCRORA_TEST_MAILBOX: '1' }), /not allowed/, 'NODE_ENV unset');
+  assert.throws(() => new FileOutboxMailer('/tmp/x', { NODE_ENV: 'test' }), /not allowed/, 'flag missing');
+  assert.throws(() => new FileOutboxMailer('/tmp/x', { NODE_ENV: 'test', ACCRORA_TEST_MAILBOX: 'yes' }), /not allowed/, 'flag must be exactly 1');
+  assert.ok(new FileOutboxMailer('/tmp/x', { NODE_ENV: 'test', ACCRORA_TEST_MAILBOX: '1' }));
 });
 
 test('the file outbox writes private files', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'accrora-outbox-'));
   try {
-    const box = new FileOutboxMailer(join(dir, 'box'), 'test');
+    const box = new FileOutboxMailer(join(dir, 'box'), { NODE_ENV: 'test', ACCRORA_TEST_MAILBOX: '1' });
     await box.send({ to: 'a@b.test', subject: 's', text: 't' });
     const files = await readdir(join(dir, 'box'));
     assert.equal(files.length, 1);

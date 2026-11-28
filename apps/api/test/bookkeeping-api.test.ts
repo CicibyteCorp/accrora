@@ -239,6 +239,70 @@ describe('trying to bypass document rules', () => {
   });
 });
 
+describe('review fixes (M3 verification)', () => {
+  const expensesIn = async (date: string) => {
+    const r = await owner.get(`${base()}/reports/income-statement?from=${date}&to=${date}`);
+    return r.json().totalExpenses as string;
+  };
+
+  test('a voided document cannot come back by reversing its void', async () => {
+    const doc = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'BACK-1', amount: '25.00', date: '2026-10-05', post: true }))).json());
+    const voided = LedgerDocument.parse((await accountant.post(`${base()}/documents/${doc.id}/void`, { date: '2026-10-05' })).json());
+    assert.equal(voided.status, 'voided');
+    const r = await owner.post(`${base()}/journal-entries/${voided.voidEntryId}/reverse`, { date: '2026-10-05' });
+    assert.equal(r.statusCode, 409, r.body);
+    assert.equal(r.json().error.code, 'document_void_final');
+    assert.equal(await expensesIn('2026-10-05'), '0.00');
+    assert.equal(LedgerDocument.parse((await owner.get(`${base()}/documents/${doc.id}`)).json()).status, 'voided');
+  });
+
+  test('with approval required: a pending void cannot be reversed, and once approved it is final', async (t2) => {
+    t2.after(async () => { await owner.patch(`${base()}/ledger/settings`, { requireApproval: false }); });
+    const doc = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'BACK-2', amount: '30.00', date: '2026-10-06', post: true }))).json());
+    await owner.patch(`${base()}/ledger/settings`, { requireApproval: true });
+    const pending = LedgerDocument.parse((await accountant.post(`${base()}/documents/${doc.id}/void`, { date: '2026-10-06' })).json());
+    assert.equal(pending.status, 'void_pending');
+    assert.equal((await owner.post(`${base()}/journal-entries/${pending.voidEntryId}/reverse`, { date: '2026-10-06' })).statusCode, 409);
+    assert.equal((await accountant.post(`${base()}/journal-entries/${pending.voidEntryId}/submit`)).statusCode, 200);
+    assert.equal((await owner.post(`${base()}/journal-entries/${pending.voidEntryId}/approve`)).statusCode, 200);
+    assert.equal((await accountant.post(`${base()}/journal-entries/${pending.voidEntryId}/post`)).statusCode, 200);
+    assert.equal(LedgerDocument.parse((await owner.get(`${base()}/documents/${doc.id}`)).json()).status, 'voided');
+    const back = await owner.post(`${base()}/journal-entries/${pending.voidEntryId}/reverse`, { date: '2026-10-06' });
+    assert.equal(back.statusCode, 409);
+    assert.equal(back.json().error.code, 'document_void_final');
+    assert.equal(await expensesIn('2026-10-06'), '0.00');
+  });
+
+  test('upload rights are checked before the body is read', async () => {
+    const doc = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'ORDER-1' }))).json());
+    const huge = Buffer.alloc(11 * 1024 * 1024);
+    const anon = new Session(t, '10.8.8.8');
+    assert.equal((await anon.upload(`${base()}/documents/${doc.id}/attachments`, huge, 'x.png')).statusCode, 401);
+    assert.equal((await outsider.upload(`${base()}/documents/${doc.id}/attachments`, huge, 'x.png')).statusCode, 404);
+    assert.equal((await viewer.upload(`${base()}/documents/${doc.id}/attachments`, huge, 'x.png')).statusCode, 403);
+    assert.equal((await accountant.upload(`${base()}/documents/${doc.id}/attachments`, huge, 'x.png')).statusCode, 413);
+  });
+
+  test('a document holds at most 20 receipts and 50 MiB', async () => {
+    const many = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'MANY-1' }))).json());
+    for (let i = 0; i < 20; i++) assert.equal((await accountant.upload(`${base()}/documents/${many.id}/attachments`, PNG, `r${i}.png`)).statusCode, 201, `#${i}`);
+    const over = await accountant.upload(`${base()}/documents/${many.id}/attachments`, PNG, 'r20.png');
+    assert.equal(over.statusCode, 409);
+    assert.equal(over.json().error.code, 'attachment_limit');
+    const heavy = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'HEAVY-1' }))).json());
+    const tenMiB = Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024 - PNG.length)]);
+    for (let i = 0; i < 5; i++) assert.equal((await accountant.upload(`${base()}/documents/${heavy.id}/attachments`, tenMiB, `big${i}.png`)).statusCode, 201, `big #${i}`);
+    const tooMuch = await accountant.upload(`${base()}/documents/${heavy.id}/attachments`, PNG, 'small.png');
+    assert.equal(tooMuch.statusCode, 409);
+    assert.equal(tooMuch.json().error.code, 'attachment_limit');
+    const n = await db.owner.query(`select count(*)::int as n from attachment where document_id = $1`, [heavy.id]);
+    assert.equal(n.rows[0].n, 5);
+    const files = await readdir(join(t.attachmentsDir, org));
+    const rows = await db.owner.query(`select count(*)::int as n from attachment where tenant_id = $1`, [org]);
+    assert.equal(files.length, rows.rows[0].n, 'refused uploads leave no file behind');
+  });
+});
+
 describe('receipt attachments', () => {
   let doc: string;
   before(async () => {

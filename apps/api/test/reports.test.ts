@@ -252,6 +252,19 @@ describe('CSV export', () => {
       `"'-1+2","'\tx","'\rx","'+1","-12.50","ok"`);
   });
 
+  test('formula characters after leading whitespace or a line break are escaped too', async () => {
+    const { csvRow } = await import('../src/csv.ts');
+    const row = csvRow([{ text: '\n=HYPERLINK("http://x")' }, { text: ' =1+1' }, { text: 'ok\r\n@SUM(A1)' }, { text: 'a\n  -2+3' }, { text: 'plain\ntext' }]);
+    const cells = row.split('","').map((c) => c.replace(/^"|"$/g, ''));
+    for (const cell of cells) {
+      for (const line of cell.split(/\r\n|\r|\n/)) {
+        assert.ok(!/^\s*[=+\-@]/.test(line), `unescaped line ${JSON.stringify(line)} in ${JSON.stringify(cell)}`);
+      }
+    }
+    assert.ok(cells[0]!.startsWith("'"), 'a cell starting with a line break is escaped');
+    assert.equal(cells[4], 'plain\ntext', 'harmless text is untouched');
+  });
+
   test('totals beyond 64 bits are written exactly as text', async () => {
     const s = await signUp(t, 'big@reports.test');
     const o = (await s.post('/v1/organizations', { displayName: 'Big', baseCurrency: 'USD', locale: 'en', timezone: 'UTC' })).json().id;

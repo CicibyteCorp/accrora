@@ -35,14 +35,15 @@ async function insertDocument(c: pg.PoolClient, tenantId: string, o: {
   const amount = o.amount ?? 1000;
   const category = o.category ?? acc.software!;
   const payment = o.payment ?? acc.bank!;
+  // API ile aynı sıra: belge kimliği önce üretilir, kayıt kaynağı olarak yazılır.
+  const doc = crypto.randomUUID();
   const entry = (await c.query<{ id: string }>(
     `insert into journal_entry (tenant_id, entry_date, currency, description, source_type, source_id)
-     values ($1, '2026-11-20', 'USD', 'doc', $2, gen_random_uuid()::text) returning id`, [tenantId, kind])).rows[0]!.id;
-  const doc = (await c.query<{ id: string }>(
-    `insert into ledger_document (tenant_id, kind, doc_date, contact_id, amount_minor, currency, category_account_id, payment_account_id, journal_entry_id)
-     values ($1, $2, '2026-11-20', $3, $4, 'USD', $5, $6, $7) returning id`,
-    [tenantId, kind, o.contact === undefined ? null : o.contact, amount, category, payment, entry])).rows[0]!.id;
-  await c.query(`update journal_entry set source_id = $2 where id = $1`, [entry, doc]);
+     values ($1, '2026-11-20', 'USD', 'doc', $2, $3) returning id`, [tenantId, kind, doc])).rows[0]!.id;
+  await c.query(
+    `insert into ledger_document (id, tenant_id, kind, doc_date, contact_id, amount_minor, currency, category_account_id, payment_account_id, journal_entry_id)
+     values ($8, $1, $2, '2026-11-20', $3, $4, 'USD', $5, $6, $7)`,
+    [tenantId, kind, o.contact === undefined ? null : o.contact, amount, category, payment, entry, doc]);
   const lines = o.lines ?? (kind === 'expense' ? [[category, amount], [payment, -amount]] : [[payment, amount], [category, -amount]]);
   let n = 1;
   for (const [accountId, minor] of lines) {
@@ -146,6 +147,81 @@ describe('documents follow the ledger', () => {
     const r = await asApp(db.app, A, (c) => c.query(`update contact set status = 'archived' where id = $1`, [vendor]));
     assert.equal(r.rowCount, 1);
     await asApp(db.app, A, (c) => c.query(`update contact set status = 'active' where id = $1`, [vendor]));
+  });
+});
+
+describe('review fixes (M3 verification)', () => {
+  const postedEntry = async (c: pg.PoolClient, source: [string, string] | null = null) => {
+    const e = (await c.query<{ id: string }>(
+      `insert into journal_entry (tenant_id, entry_date, currency, source_type, source_id) values ($1, '2026-11-20', 'USD', $2, $3) returning id`,
+      [orgA, source?.[0] ?? null, source?.[1] ?? null])).rows[0]!.id;
+    await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, 1, $3, 999999, 'USD'), ($1, $2, 2, $4, -999999, 'USD')`,
+      [orgA, e, acc.software, acc.bank]);
+    await c.query(`update journal_entry set status = 'posted' where id = $1`, [e]);
+    return e;
+  };
+
+  test('a document cannot be attached to an already posted entry', async () => {
+    const e = await asApp(db.app, A, (c) => postedEntry(c));
+    await assert.rejects(asApp(db.app, A, (c) => c.query(
+      `insert into ledger_document (tenant_id, kind, doc_date, amount_minor, currency, category_account_id, payment_account_id, journal_entry_id)
+       values ($1, 'expense', '2026-11-20', 999999, 'USD', $2, $3, $4)`, [orgA, acc.software, acc.bank, e])), fails('document_entry_mismatch'));
+  });
+
+  test('a new document must match its draft entry: source type and id, date and currency', async () => {
+    const cases: [string, string][] = [['income', 'same'], ['expense', 'other'], ['expense', 'date']];
+    for (const [sourceType, variant] of cases) {
+      await assert.rejects(asApp(db.app, A, async (c) => {
+        const doc = crypto.randomUUID();
+        const e = (await c.query<{ id: string }>(
+          `insert into journal_entry (tenant_id, entry_date, currency, source_type, source_id) values ($1, $2, 'USD', $3, $4) returning id`,
+          [orgA, variant === 'date' ? '2026-11-21' : '2026-11-20', sourceType, variant === 'other' ? crypto.randomUUID() : doc])).rows[0]!.id;
+        await c.query(
+          `insert into ledger_document (id, tenant_id, kind, doc_date, amount_minor, currency, category_account_id, payment_account_id, journal_entry_id)
+           values ($1, $2, 'expense', '2026-11-20', 5, 'USD', $3, $4, $5)`, [doc, orgA, acc.software, acc.bank, e]);
+      }), fails('document_entry_mismatch'), `${sourceType}/${variant}`);
+    }
+  });
+
+  test('the source link of a document entry cannot be removed or changed, and the match check follows the document link', async () => {
+    const { entry } = await asApp(db.app, A, (c) => insertDocument(c, orgA));
+    await assert.rejects(asApp(db.app, A, (c) => c.query(`update journal_entry set source_type = null, source_id = null where id = $1`, [entry])), fails('document_link_immutable'));
+    await assert.rejects(asApp(db.app, A, (c) => c.query(`update journal_entry set source_id = 'x' where id = $1`, [entry])), fails('document_link_immutable'));
+    // Bağlantı tablo sahibince sökülse bile denetim belge bağından yapılır.
+    await db.owner.query('alter table journal_entry disable trigger journal_entry_before_update');
+    try {
+      await db.owner.query(`update journal_entry set source_type = null, source_id = null where id = $1`, [entry]);
+    } finally {
+      await db.owner.query('alter table journal_entry enable trigger journal_entry_before_update');
+    }
+    await assert.rejects(asApp(db.app, A, async (c) => {
+      await c.query(`update journal_line set account_id = $2 where entry_id = $1 and amount_minor > 0`, [entry, acc.receivable]);
+      await c.query(`update journal_entry set status = 'posted' where id = $1`, [entry]);
+    }), fails('document_mismatch'));
+  });
+
+  test('the reversal of a document (void) cannot itself be reversed', async () => {
+    const { entry } = await asApp(db.app, A, async (c) => {
+      const x = await insertDocument(c, orgA, { amount: 2500 });
+      await c.query(`update journal_entry set status = 'posted' where id = $1`, [x.entry]);
+      return x;
+    });
+    const voidEntry = await asApp(db.app, A, async (c) => {
+      const v = (await c.query<{ id: string }>(
+        `insert into journal_entry (tenant_id, entry_type, entry_date, currency, reversal_of, source_type, source_id)
+         select tenant_id, 'reversal', '2026-11-21', currency, id, source_type, source_id from journal_entry where id = $1 returning id`, [entry])).rows[0]!.id;
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency)
+                     select tenant_id, $2, line_no, account_id, -amount_minor, currency from journal_line where entry_id = $1`, [entry, v]);
+      await c.query(`update journal_entry set status = 'posted' where id = $1`, [v]);
+      return v;
+    });
+    await assert.rejects(asApp(db.app, A, async (c) => {
+      const r = (await c.query<{ id: string }>(
+        `insert into journal_entry (tenant_id, entry_type, entry_date, currency, reversal_of) values ($1, 'reversal', '2026-11-22', 'USD', $2) returning id`, [orgA, voidEntry])).rows[0]!.id;
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency)
+                     select tenant_id, $2, line_no, account_id, -amount_minor, currency from journal_line where entry_id = $1`, [voidEntry, r]);
+      await c.query(`update journal_entry set status = 'posted' where id = $1`, [r]);
+    }), fails('document_void_final'));
   });
 });
 
