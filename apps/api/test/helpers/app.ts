@@ -58,6 +58,9 @@ export class Session {
   patch(url: string, payload: unknown) {
     return this.request({ method: 'PATCH', url, payload: payload as object });
   }
+  put(url: string, payload: unknown) {
+    return this.request({ method: 'PUT', url, payload: payload as object });
+  }
   delete(url: string) {
     return this.request({ method: 'DELETE', url });
   }

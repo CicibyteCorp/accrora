@@ -19,9 +19,12 @@ after(async () => {
   await db?.close();
 });
 
-async function begin(userId: string, tenantId = ''): Promise<pg.PoolClient> {
+type Isolation = 'read committed' | 'repeatable read' | 'serializable';
+const levels: Isolation[] = ['read committed', 'repeatable read', 'serializable'];
+
+async function begin(userId: string, tenantId = '', isolation: Isolation = 'read committed'): Promise<pg.PoolClient> {
   const c = await db.app.connect();
-  await c.query('begin isolation level read committed');
+  await c.query(`begin isolation level ${isolation}`);
   await c.query(`select set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)`, [userId, tenantId]);
   return c;
 }
@@ -76,46 +79,60 @@ async function race(
   return results;
 }
 
-describe('the last owner under concurrency', () => {
-  test('two owners demoting each other at the same time leave one owner', async () => {
-    const { a, b, org } = await twoOwners('demote');
-    const c1 = await begin(a, org);
-    const c2 = await begin(b, org);
-    const r = await race(
-      (c) => c.query(`update membership set role = 'member' where tenant_id = $1 and user_id = $2`, [org, b]),
-      (c) => c.query(`update membership set role = 'member' where tenant_id = $1 and user_id = $2`, [org, a]),
-      c1, c2,
-    );
-    assert.equal(r.second, 'last_owner');
-    assert.equal(await owners(org), 1);
-  });
+/** Daha sıkı yalıtımda ikinci işlem ya iş kuralıyla ya da serileştirme hatasıyla (40001) reddedilir. */
+const refused = (result: unknown) => result === 'last_owner' || /could not serialize/.test(String(result));
 
-  test('two owners removing each other at the same time leave one owner', async () => {
-    const { a, b, org } = await twoOwners('remove');
-    const c1 = await begin(a, org);
-    const c2 = await begin(b, org);
-    const r = await race(
-      (c) => c.query(`delete from membership where tenant_id = $1 and user_id = $2`, [org, b]),
-      (c) => c.query(`delete from membership where tenant_id = $1 and user_id = $2`, [org, a]),
-      c1, c2,
-    );
-    assert.equal(r.second, 'last_owner');
-    assert.equal(await owners(org), 1);
-  });
+describe('the last owner under concurrency', () => {
+  for (const level of levels) {
+    test(`two owners demoting each other at the same time leave one owner (${level})`, async () => {
+      const { a, b, org } = await twoOwners(`demote-${level.replace(' ', '-')}`);
+      const c1 = await begin(a, org, level);
+      const c2 = await begin(b, org, level);
+      // Anlık görüntü iki işlemde de değişiklikten önce alınsın.
+      await c1.query('select count(*) from membership');
+      await c2.query('select count(*) from membership');
+      const r = await race(
+        (c) => c.query(`update membership set role = 'member' where tenant_id = $1 and user_id = $2`, [org, b]),
+        (c) => c.query(`update membership set role = 'member' where tenant_id = $1 and user_id = $2`, [org, a]),
+        c1, c2,
+      );
+      assert.ok(refused(r.second), String(r.second));
+      assert.equal(await owners(org), 1);
+    });
+
+    test(`two owners removing each other at the same time leave one owner (${level})`, async () => {
+      const { a, b, org } = await twoOwners(`remove-${level.replace(' ', '-')}`);
+      const c1 = await begin(a, org, level);
+      const c2 = await begin(b, org, level);
+      await c1.query('select count(*) from membership');
+      await c2.query('select count(*) from membership');
+      const r = await race(
+        (c) => c.query(`delete from membership where tenant_id = $1 and user_id = $2`, [org, b]),
+        (c) => c.query(`delete from membership where tenant_id = $1 and user_id = $2`, [org, a]),
+        c1, c2,
+      );
+      assert.ok(refused(r.second), String(r.second));
+      assert.equal(await owners(org), 1);
+    });
+  }
 });
 
 describe('billing account under concurrency', () => {
-  test('two simultaneous first organizations share one billing account', async () => {
-    const u = await insertUser(db, 'race-billing@c.test');
-    const c1 = await begin(u);
-    const c2 = await begin(u);
-    const create = (name: string) => (c: pg.PoolClient) =>
-      c.query(`select app.create_organization($1, null, 'USD', 'en', 'UTC')`, [name]);
-    const r = await race(create('First'), create('Second'), c1, c2);
-    assert.equal(r.second, 'ok');
-    const accounts = await db.owner.query(`select id from billing_account where owner_user_id = $1`, [u]);
-    assert.equal(accounts.rowCount, 1);
-    const orgs = await db.owner.query(`select distinct billing_account_id from organization where created_by = $1`, [u]);
-    assert.equal(orgs.rowCount, 1);
-  });
+  for (const level of levels) {
+    test(`two simultaneous first organizations share one billing account (${level})`, async () => {
+      const u = await insertUser(db, `race-billing-${level.replace(' ', '-')}@c.test`);
+      const c1 = await begin(u, '', level);
+      const c2 = await begin(u, '', level);
+      await c1.query('select count(*) from billing_account');
+      await c2.query('select count(*) from billing_account');
+      const create = (name: string) => (c: pg.PoolClient) =>
+        c.query(`select app.create_organization($1, null, 'USD', 'en', 'UTC')`, [name]);
+      const r = await race(create('First'), create('Second'), c1, c2);
+      assert.ok(r.second === 'ok' || /could not serialize/.test(String(r.second)), String(r.second));
+      const accounts = await db.owner.query(`select id from billing_account where owner_user_id = $1`, [u]);
+      assert.equal(accounts.rowCount, 1);
+      const orgs = await db.owner.query(`select distinct billing_account_id from organization where created_by = $1`, [u]);
+      assert.equal(orgs.rowCount, 1);
+    });
+  }
 });

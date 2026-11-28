@@ -1,6 +1,6 @@
 // Test veritabanı: her test dosyası kendi geçici veritabanını kurar, migrasyonları
 // tablo sahibi rolle çalıştırır, uygulamaya yalnız RLS'e tabi `accrora_app` rolünü verir.
-import { randomBytes } from 'node:crypto';
+import { createHash, randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { bootstrapCluster, createDatabase, dropDatabase } from '../../src/db/bootstrap.ts';
 import { runMigrations } from '../../src/db/migrate.ts';
@@ -105,4 +105,19 @@ export async function createOrg(db: TestDatabase, userId: string, displayName: s
     );
     return r.rows[0]!.id;
   });
+}
+
+/** Davet + kabul yoluyla bir kullanıcıyı verilen rolle kiracıya ekler (sahip rolü için sonra yükseltir). */
+export async function addMember(db: TestDatabase, ownerId: string, tenantId: string, userId: string, email: string, role: string) {
+  const token = randomBytes(32).toString('base64url');
+  const hash = createHash('sha256').update(token).digest('hex');
+  const invited = role === 'owner' ? 'admin' : role;
+  await asApp(db.app, { userId: ownerId, tenantId }, (c) => c.query(
+    `insert into invitation (tenant_id, email, role, token_hash, invited_by, expires_at)
+     values ($1, $2, $3, $4, $5, now() + interval '1 day')`, [tenantId, email, invited, hash, ownerId]));
+  await asApp(db.app, { userId }, (c) => c.query('select * from app.accept_invitation($1)', [hash]));
+  if (role === 'owner') {
+    await asApp(db.app, { userId: ownerId, tenantId }, (c) =>
+      c.query(`update membership set role = 'owner' where tenant_id = $1 and user_id = $2`, [tenantId, userId]));
+  }
 }
