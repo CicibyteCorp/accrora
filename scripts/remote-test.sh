@@ -13,6 +13,7 @@
 #   ACCRORA_ENV_FILE  (yerel kip) test konteynerine --env-file ile verilir (veritabanı bağlantıları);
 #                varsayılan ~/accrora/secrets/test.env varsa o. Yalnız ~/accrora/secrets altı kabul edilir.
 #                Değerler komut satırına yazılmaz, böylece `ps` çıktısında görünmez.
+#   ACCRORA_E2E=1  Playwright imajında (aynı tek sınırlı konteyner) derleme + uçtan uca test (scripts/e2e/run.sh)
 #   ACCRORA_SMOKE=1  derlemeden sonra uçtan uca duman testini (scripts/smoke/run.sh) da çalıştır
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #
@@ -45,13 +46,19 @@ src="$(pwd -P)"
 # Konteyner içinde çalışan betik (stdin'den okunur).
 test_script='set -e
 export COREPACK_ENABLE_DOWNLOAD_PROMPT=0 NEXT_TELEMETRY_DISABLED=1
-mkdir -p /tmp/bin && corepack enable --install-directory /tmp/bin && export PATH=/tmp/bin:$PATH
+if command -v corepack >/dev/null; then
+  mkdir -p /tmp/bin && corepack enable --install-directory /tmp/bin && export PATH=/tmp/bin:$PATH
+else
+  # Node 25+ corepack içermez (Playwright imajı): pnpm sabit sürümüyle geçici dizine kurulur.
+  npm install --silent --prefix /tmp/pnpm pnpm@10.34.9 && export PATH=/tmp/pnpm/node_modules/.bin:$PATH
+fi
 if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
 if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
 pnpm typecheck
 pnpm test
 pnpm build
-if [ "${ACCRORA_SMOKE:-}" = 1 ]; then bash scripts/smoke/run.sh; fi'
+if [ "${ACCRORA_SMOKE:-}" = 1 ]; then bash scripts/smoke/run.sh; fi
+if [ "${ACCRORA_E2E:-}" = 1 ]; then bash scripts/e2e/run.sh; fi'
 
 if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   # ---------------- Yerel kip (doku üzerinde, ssh yok) ----------------
@@ -89,6 +96,11 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   if [ -n "$net" ]; then args+=(--network "$net"); fi
   if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ]; then args+=(-e ACCRORA_LOCK_UPDATE=1); fi
   if [ "${ACCRORA_SMOKE:-}" = 1 ]; then args+=(-e ACCRORA_SMOKE=1); fi
+  image=node:24-bookworm-slim
+  if [ "${ACCRORA_E2E:-}" = 1 ]; then
+    args+=(-e ACCRORA_E2E=1 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1)
+    image=mcr.microsoft.com/playwright:v1.65.1-noble
+  fi
   env_file="${ACCRORA_ENV_FILE:-$HOME/accrora/secrets/test.env}"
   if [ -f "$env_file" ]; then
     env_real="$(cd "$(dirname "$env_file")" && pwd -P)/$(basename "$env_file")"
@@ -102,7 +114,7 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
 
   # doku başka işler de taşıyor: CPU ve bellek sınırlıdır.
   status=0
-  printf '%s\n' "$test_script" | docker run "${args[@]}" node:24-bookworm-slim bash -s || status=$?
+  printf '%s\n' "$test_script" | docker run "${args[@]}" "$image" bash -s || status=$?
 
   # Kilit dosyası testler başarısız olsa da geri alınır (kurulum başarılıysa).
   if [ -f "$target_real/pnpm-lock.yaml" ] && { [ ! -f pnpm-lock.yaml ] || ! cmp -s "$target_real/pnpm-lock.yaml" pnpm-lock.yaml; }; then
