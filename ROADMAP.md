@@ -29,7 +29,7 @@ Dal: `m1-platform` — kurucu onayıyla 2026-11-28'de `main`'e birleştirildi (b
 - [x] Denetim kaydı altyapısı (yalnız eklenir; kimlik ve kiracı olayları)
 - [x] Web kabuğu TR/EN: kayıt, giriş (2FA adımı), organizasyonlar, ekip/davet, davet kabulü, denetim kaydı; temel tasarım değişkenleri (açık/koyu)
 - [x] Hazırlık ortamı (yalnız Tailscale, `infra/staging/up.sh`, `100.83.19.28:8062`) — 2026-11-28 kuruldu, denendi ve durduruldu; sürekli açık değil
-- [ ] Tarayıcı uçtan uca testi (Playwright); şimdilik HTTP düzeyinde duman testi var
+- [x] Tarayıcı uçtan uca testi (Playwright) — M3'te eklendi (gider + fiş akışı; davet akışının tarayıcı testi yok)
 - [ ] Ayrıcalıklı kullanıcılar için MFA zorunluluğu, MFA açma/kapama arayüzü, oturum listesi arayüzü
 - [ ] **Üretim engeli — vekil arkasında tek hız sınırı kovası:** API, Next.js vekiline güvenmediği için tüm istemcileri tek adresten görür; bir saldırgan herkesin girişini kısıtlayabilir. Çözüm: `/api` Accrora tüneli düzeyinde API'ye yönlendirilir, yalnız `cf-connecting-ip` güvenilir (SECURITY.md açık riskler)
 - [ ] Parola sıfırlama akışı yok (Better Auth `requestPasswordReset`/`resetPassword` uç noktaları açılmadı; e-posta gönderimine bağlı)
@@ -59,9 +59,9 @@ Muhasebe işleri:
 - [x] RLS ve kiracılar arası testler: `account`, `journal_entry`, `journal_line`, `ledger_settings` (+ `currency` başvuru tablosu)
 - [x] Defter ekranları TR/EN: hesap planı, hesap dökümü, yevmiye listesi/formu/ayrıntısı, defter ayarları
 - [x] Bağımsız doğrulama düzeltmeleri (2026-11-28, migrasyon `0006`, `0007`): geçmişli hesapta alt tür kilidi; dört göz (oluşturan, gönderen, düzenleyen onaylayamaz — K35); int64 tutar sınırı (400) ve 64 biti aşan toplamların doğru gösterimi; tarih aralığı 1900–2200 (400); ters kayıtta idempotency yeniden oynatma; arşivli hesapta aynalık şartıyla ters kayıt (K36)
-- [ ] Alt türlerin arayüzde çevirisi (şimdilik anahtar gösteriliyor)
-- [ ] Taslak düzenleme ekranı (API var: `PATCH /journal-entries/:id`; arayüzde yalnız yeni kayıt ve eylemler)
-- [ ] Tarayıcı uçtan uca testi (Playwright) — M1'den açık
+- [x] Alt türlerin arayüzde çevirisi — M3'te yapıldı
+- [x] Taslak düzenleme ekranı — M3'te yapıldı
+- [x] Tarayıcı uçtan uca testi (Playwright) — M3'te eklendi
 
 **Kabul:** ACCOUNTING_RULES.md'deki her kuralın otomatik testi var ve geçiyor.
 Durum (2026-11-28): M2 sütunundaki A1, A2, A5–A13 için veritabanı testleri geçiyor; her kural için zorlama geçici olarak geri alınınca ilgili test başarısız oluyor (mutasyon denetimi). A14 ve A15 M3'tedir.
@@ -72,7 +72,7 @@ M1'den süren açık maddeler: gerçek e-posta gönderimi, parola sıfırlama, *
 
 ## M3 — Günlük defter tutma (ilk kullanılabilir sürüm)
 
-Dal: `m3-bookkeeping` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` ve `ACCRORA_E2E=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` (Playwright, aynı tek sınırlı konteyner).
+Dal: `m3-bookkeeping` — **web parçası** kurucu onayıyla 2026-11-28'de `main`'e birleştirildi (bağımsız doğrulama `66dec25` üzerinde). M3, masaüstü ve mobil uygulamalar bitmeden kapanmaz. Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` ve `ACCRORA_E2E=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` (Playwright, aynı tek sınırlı konteyner).
 
 İlk parça (web) — 2026-11-28:
 
@@ -86,6 +86,7 @@ Dal: `m3-bookkeeping` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: 
 - [ ] `__Host-` oturum çerezi öneki (üretim, M8) ve mobil/masaüstü için çerezsiz belirteç yolu (M7) — K45
 - [ ] Zararlı yazılım taraması (yerel ClamAV konteyneri, karantina) — gerçek müşteri verisinden önce (K41)
 - [ ] PDF rapor çıktısı, karşılaştırmalı dönemler, gider kırılımı, nakit özeti (PROJECT.md §6'nın kalanı)
+- [ ] İkinci parça başında: `/v1` köken ve oturum kancaları ham adres yerine eşleşen rotaya (`request.routeOptions.url`) baksın. Yüzde kodlu yollar bugün iki kancayı da atlıyor ve yalnız rota içindeki oturum denetimi sayesinde 401 ile reddediliyor (açık değil, sağlamlaştırma)
 - [ ] Masaüstü kabuğu (Tauri) — Windows ve Linux (bu parçada yok)
 - [ ] Mobil uygulama (Expo): giriş, gider ekleme, fiş fotoğrafı — Android (bu parçada yok)
 
