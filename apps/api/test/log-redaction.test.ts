@@ -39,6 +39,16 @@ test('verification, reset and invitation tokens never reach the request log', as
   await s.post('/v1/invitations/accept', { token: inviteToken });
   await s.get(`/v1/me?token=${inviteToken}`);
 
+  // Önekli (web /api öneki API'ye ulaşırsa) ve başka önekli 404 istekleri de maskelenir.
+  for (const path of [
+    `/api/auth/reset-password/${resetToken}`, `/api/auth/verify-email/${verifyToken}`, `//auth/reset-password/${resetToken}`,
+    `/api/%61uth/reset-password/${resetToken}`, `/x/y/auth/reset-password/${resetToken}?token=${verifyToken}`, `/AUTH/reset-password/${resetToken}`,
+    `/en/reset-password/${resetToken}`, `/%2561uth/reset-password/${resetToken}`,
+  ]) {
+    const r = await new Session(t, nextIp()).get(path);
+    assert.ok(r.statusCode >= 300, `${path}: ${r.statusCode}`);
+  }
+
   const logs = t.logs.join('\n');
   assert.match(logs, /incoming request/);
   assert.match(logs, /\/auth\/verify-email\?token=\[redacted\]/);
@@ -54,4 +64,10 @@ test('the URL redaction rule', () => {
   assert.equal(redactRequestUrl('/%61uth/verify-email?token=abc'), '/%61uth/verify-email?token=[redacted]');
   assert.equal(redactRequestUrl('/v1/me?token=abc&x=1'), '/v1/me?token=[redacted]&x=1');
   assert.equal(redactRequestUrl('/v1/organizations'), '/v1/organizations');
+  assert.equal(redactRequestUrl('/api/auth/reset-password/SECRET'), '/api/auth/reset-password/[redacted]');
+  assert.equal(redactRequestUrl('//auth/reset-password/SECRET?x=1'), '//auth/reset-password/[redacted]?x=[redacted]');
+  assert.equal(redactRequestUrl('/api/%61uth/reset-password/SECRET'), '/api/auth/reset-password/[redacted]');
+  assert.equal(redactRequestUrl('/en/reset-password/SECRET'), '/en/reset-password/[redacted]');
+  assert.ok(!redactRequestUrl('/%2561uth/reset-password/SECRET').includes('SECRET'));
+  assert.ok(!redactRequestUrl('/AUTH/verify-email/SECRET').includes('SECRET'));
 });

@@ -217,6 +217,47 @@ describe('using the reset token', () => {
     assert.ok([400, 409].includes(codes[1]!), `${ra.body} / ${rb.body}`);
   });
 
+  test('the password lock cannot be bypassed through the query string: at most one parallel reset wins', async () => {
+    // Bu test aynı kullanıcı için üç sıfırlama e-postası ister: alıcı sınırı gevşek ayrı bir uygulama.
+    const relaxed = await createTestApp(db, { mailLimits: { recipientPerHour: 20, recipientPerDay: 50 } });
+    try {
+      for (let round = 0; round < 3; round++) {
+        const email = `query-lock-${round}@reset.test`;
+        await signUp(relaxed, email);
+        const tokens: string[] = [];
+        for (let i = 0; i < 3; i++) {
+          const r = await new Session(relaxed, nextIp()).post('/auth/request-password-reset', { email, redirectTo: '/en/reset-password' });
+          assert.equal(r.statusCode, 200);
+          const mail = (await mailsTo(relaxed, email)).filter((m) => m.text.includes('reset-password#token=')).at(-1)!;
+          tokens.push(tokenOf(mail));
+        }
+        const post = (url: string, payload: Record<string, unknown>) =>
+          new Session(relaxed, nextIp()).request({ method: 'POST', url, payload });
+        const results = await Promise.all([
+          post(`/auth/reset-password?token=${encodeURIComponent(tokens[0]!)}`, { token: '', newPassword: 'query lock password AA1' }),
+          post(`/auth/reset-password?token=${encodeURIComponent(tokens[1]!)}`, { newPassword: 'query lock password BB2' }),
+          post('/auth/reset-password', { token: tokens[2], newPassword: 'query lock password CC3' }),
+        ]);
+        const codes = results.map((r) => r.statusCode);
+        assert.ok(codes.every((c) => c < 500), codes.join(','));
+        assert.ok(codes.filter((c) => c === 200).length <= 1, `round ${round}: ${codes.join(',')} ${results.map((r) => r.body).join(' | ')}`);
+      }
+      // Belirteç çözülemezse istek Better Auth'a hiç gitmez (kilitsiz geçiş yok).
+      for (const [url, payload] of [
+        ['/auth/reset-password', { newPassword: NEW_PASSWORD }],
+        ['/auth/reset-password', { token: '', newPassword: NEW_PASSWORD }],
+        ['/auth/reset-password?token=', { newPassword: NEW_PASSWORD }],
+        ['/auth/reset-password?token=unknown-token-value', { newPassword: NEW_PASSWORD }],
+        ['/auth/reset-password?token=a&token=b', { newPassword: NEW_PASSWORD }],
+      ] as const) {
+        const r = await new Session(relaxed, nextIp()).request({ method: 'POST', url, payload });
+        assert.equal(r.statusCode, 400, `${url} ${JSON.stringify(payload)}: ${r.statusCode} ${r.body}`);
+      }
+    } finally {
+      await relaxed.close();
+    }
+  });
+
   test('the same token used twice at the same time: exactly one wins, no 5xx', async () => {
     await signUp(t, 'race@reset.test');
     const token = await resetTokenFor('race@reset.test');
