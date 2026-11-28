@@ -1,0 +1,73 @@
+# Mimari
+
+Modüler monolit. Tek API, üç istemci. Mikroservis yok.
+
+```
+ web (Next.js)      masaüstü (Tauri 2)      mobil (Expo)
+       \                    |                    /
+        └──────────  HTTPS / sürümlü API (/v1)  ┘
+                            |
+              API (Node + TypeScript, Fastify)
+              alan modülleri · yetki · denetim
+                  |                    |
+             PostgreSQL (RLS)    özel dosya deposu
+                  |
+             arka plan işleri (PostgreSQL tabanlı kuyruk)
+```
+
+## Yığın
+
+| Katman | Seçim | Not |
+|---|---|---|
+| Dil | TypeScript | Tüm katmanlarda |
+| Depo | pnpm çalışma alanı | Tek depo |
+| Web | Next.js | Duyarlı, PWA'ya hazır |
+| Masaüstü | Tauri 2 | Web arayüzünü paketler |
+| Mobil | Expo (React Native) | Kamera ile fiş, yerel his |
+| API | Fastify + Zod | Üç istemci için ayrı servis |
+| Veri | PostgreSQL + Drizzle, SQL migrasyonları | Değişmezler veritabanında da zorlanır |
+| Kimlik | Better Auth (kendi sunucumuzda) | M1'de MFA, oturum iptali ve organizasyon desteği doğrulanır |
+| Abonelik | Stripe, sağlayıcı bağdaştırıcısı arkasında | Bu proje için ayrı kısıtlı anahtar |
+| E-posta | SMTP bağdaştırıcısı → mevcut BillionMail | |
+| Test | `node:test` (çekirdek), entegrasyon için gerçek PostgreSQL, Playwright | |
+
+Sürümler paket kurulurken sabitlenir. Henüz yalnızca `packages/core` vardır.
+
+## Depo düzeni (hedef)
+
+```
+apps/{api,web,desktop,mobile}
+packages/{core,api-client,i18n,ui}
+infra/   dağıtım tanımları
+scripts/ uzak test ve dağıtım betikleri
+```
+
+`packages/core` çatıdan bağımsızdır: para, yevmiye kuralları. Veritabanı veya ağ bilmez.
+
+## Kiracı modeli
+
+`BillingAccount` (abonelik, haklar) → `Organization` (kiracı, `tenant_id`) → `Membership` → `Role`.
+Abonelik organizasyonun üstündedir; böylece plan başına organizasyon sayısı ve muhasebecinin çok müşterisi modellenebilir.
+
+Her kiracı kaydında `tenant_id` vardır. Sunucu üyeliği doğrular, işlem içinde kiracı bağlamını ayarlar, PostgreSQL RLS ikinci engeldir. Uygulama veritabanı rolü RLS'i atlayamaz ve tablo sahibi değildir.
+
+## Modüller
+
+PROJECT.md §11'deki 18 modül. Her modül kendi tablolarının sahibidir; başka modüle yalnız servis arayüzüyle erişir.
+
+## Sunucu düzeni (Tailscale)
+
+| Rol | Makine | Ayrıntı |
+|---|---|---|
+| Üretim | `cicibytetechnology` (100.65.84.67) | Docker compose projesi `accrora`; web `127.0.0.1:8060`, API `127.0.0.1:8061`; önde mevcut nginx; Cloudflare |
+| Geliştirme, test, hazırlık | `doku` (100.83.19.28) | `~/accrora`; yalnız Tailscale'den erişim |
+| Yedek kopyası | `doku` | Gecelik, şifreli |
+| Kullanılmaz | `doku2` (disk dolu, emekliye ayrılıyor), `cicibyte-kale` (başka projeye ayrılmış) | |
+
+### Kısıtlar
+
+- Üretim sunucusu **paylaşımlı** (40'tan fazla konteyner) ve 2026-11-28'de diski %90 dolu (20 GB boş; 118 GB site yedeği). Gerçek müşteri verisinden önce disk açılmalı veya ayrı sunucuya geçilmeli.
+- Üretimde yalnız Accrora kaynaklarına dokunulur. nginx değişikliğinden önce yedek ve `nginx -t`.
+- `doku` üretim işi de taşıyor ve geçmişte ağır derlemede kilitlendi: Accrora işleri CPU/bellek sınırlı konteynerde çalışır.
+- GitHub Actions kullanılmaz (hesap faturalaması kapalı); doğrulama `scripts/remote-test.sh` ile.
+- `dl380`, `yedek` (PBS) ve `doku-isci` 2026-11-28'de çevrimdışıydı.

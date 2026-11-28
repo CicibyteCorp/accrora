@@ -1,0 +1,23 @@
+node_modules/
+dist/
+build/
+.next/
+.expo/
+target/
+coverage/
+*.log
+*.tsbuildinfo
+
+# sırlar
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.token
+secrets/
+
+# PROJECT.md olarak kopyalandı
+CiciByte_Financial_SaaS_Project.md
+
+.claude/
