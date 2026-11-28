@@ -28,6 +28,9 @@
 | K22 | 2026-11-28 | PostgreSQL **18.7** (`postgres:18.7-alpine`), konteyner `accrora-pg`, ağ `accrora-net`, port dışa açık değil | Varsayım | Güncel kararlı ana sürüm. Hazırlık ortamında yalnız gerekiyorsa 127.0.0.1/Tailscale'e bağlanır |
 | K23 | 2026-11-28 | Migrasyonlar: şema `apps/api/src/db/schema.ts` (Drizzle) → `drizzle-kit generate` ile SQL; RLS/rol/fonksiyonlar elle yazılmış özel migrasyon (`0001_rls.sql`). Uygulama `src/db/migrate.ts` ile sahip rolle uygular | Varsayım | Her şema değişikliği gözden geçirilebilir SQL dosyasıdır (PROJECT.md §12) |
 | K24 | 2026-11-28 | E-posta gönderimi henüz bağlı değil: testte bellek içi kutu, sunucuda gönderim kapalı (içerik günlüğe yazılmaz) | Varsayım | Gerçek e-posta göndermek kurucu onayı ister; SMTP (BillionMail) bağdaştırıcısı ve kimlik bilgisi bekliyor |
+| K25 | 2026-11-28 | Hazırlık ortamı: tek konteyner `accrora-staging` (API 127.0.0.1:8061 + web), yalnız Tailscale adresine `100.83.19.28:8062`; veritabanı `accrora_staging`; `TRUST_PROXY` yok | Varsayım | 8060/8061 üretime ayrıldı. Elle başlatılır (`infra/staging/up.sh`), sürekli açık bırakılmadı |
+| K26 | 2026-11-28 | `remote-test.sh` hedefi yalnız `~/accrora/ci/<ad>` (varsayılan `test`); ci kökü, depo ve sembolik bağ reddedilir | Varsayım | Betik hedefi her koşuda siler; hazırlık kopyası (`ci/staging`) test koşusundan etkilenmez |
+
 ## Açık kararlar
 
 - Yedeğin ikinci konumu: üretim `doku`'ya geçtiği için yedek aynı makinede kalamaz (`dl380`/PBS çevrimdışıydı)
@@ -36,3 +39,5 @@
 - Apple Developer hesabı ve macOS derleme yolu (M7)
 - Gerçek veri için ayrı üretim sunucusu (M8)
 - Plan adları ve fiyatlar
+- E-posta gönderimi: BillionMail SMTP kimlik bilgisi ve gönderen adresi (gerçek e-posta göndermek onay ister)
+- Üretimde `/api` yönlendirmesi: Accrora'ya ait Cloudflare Tunnel ingress kuralıyla (yol tabanlı) — tünel/DNS kurucu onayı ister

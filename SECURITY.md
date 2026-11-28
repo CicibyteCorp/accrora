@@ -1,6 +1,6 @@
 # Güvenlik
 
-Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler. **Henüz hiçbiri uygulanmadı** (uygulama kodu yok).
+Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 
 ## En önemli tehditler
 
@@ -15,9 +15,33 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Paylaşımlı sunucuda komşu uygulamanın ele geçirilmesi | Ayrı konteyner ağı ve DB; gerçek veri öncesi ayrı sunucu | M8 |
 | İçe aktarılan belgede komut enjeksiyonu (YZ) | PROJECT.md §7 | M10 |
 
+## Uygulama durumu (M1, 2026-11-28)
+
+| Önlem | Durum | Kanıt |
+|---|---|---|
+| Kiracı yalıtımı: sunucu üyelik denetimi + PostgreSQL RLS | Uygulandı | `apps/api/test/rls.test.ts`, `tenant-isolation.test.ts` (her `/v1/organizations/:id…` uç noktası üye olmayana 404) |
+| Uygulama rolü RLS'i atlayamaz, tablo/fonksiyon sahibi değil | Uygulandı | `rls.test.ts` "application role" |
+| Rol matrisi sunucuda; sahiplik yalnız sahiple; son sahip korunur | Uygulandı | `permissions.test.ts`, RLS politikaları, `membership_owner_remains` tetikleyicisi |
+| Davet belirteci yalnız e-postada; veritabanında SHA-256 özeti; tek kullanımlık, 7 gün, e-posta eşleşmeli | Uygulandı | `rls.test.ts` "invitations" |
+| E-posta doğrulaması olmadan giriş yok; parola en az 12 karakter (Better Auth scrypt) | Uygulandı | `auth.test.ts` |
+| Oturum iptali (diğer oturumlar, çıkış), çerez önbelleği kapalı | Uygulandı | `auth.test.ts` "sessions" |
+| Çerez HttpOnly, SameSite=Lax; https kökte Secure | Uygulandı | `auth.test.ts` |
+| Köken (CSRF) denetimi: yabancı Origin reddedilir | Uygulandı | `auth.test.ts`, duman testi |
+| Hız sınırı: giriş/kayıt 5/dk, 2FA 5/dk (Better Auth, veritabanında); /v1 300/dk | Uygulandı | `auth.test.ts`; sahte `X-Forwarded-For` sınırı aşamaz |
+| MFA (TOTP + yedek kod) | Hazır, isteğe bağlı | `auth.test.ts` "multi-factor"; ayrıcalıklı kullanıcıya zorunlu tutma henüz yok |
+| Denetim kaydı: yalnız eklenir (uygulama ve sahip için) | Uygulandı | `rls.test.ts` "audit log" |
+| Günlükte çerez/yetki başlığı maskeli; e-posta içeriği günlüğe yazılmaz | Uygulandı | `app.ts` redact, `DisabledMailer` |
+| Dış telemetri kapalı (Better Auth, Next.js) | Uygulandı | `auth.ts`, `remote-test.sh` |
+
+Açık riskler:
+- **İstemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).
+- E-posta gönderimi bağlı değil (K24).
+- Kimlik tabloları (`auth_*`) RLS dışında; uygulama rolü tüm kullanıcı satırlarını okuyabilir (Better Auth gereği). Kiracı verisi değildir.
+
 ## Sır yönetimi
 
 - Sırlar depoya, günlüğe, sohbete yazılmaz.
 - Şirket anahtarları üretim sunucusundaki kök erişimli dizinde tutulur; kullanıldığı yerde okunur.
 - Accrora kendi anahtarlarını kullanır; başka projenin canlı ödeme anahtarı kopyalanmaz.
 - Üretim sırları sunucudaki `.env` dosyasında, yalnız sahibinin okuyabileceği izinle durur.
+- Geliştirme/test/hazırlık sırları `~/accrora/secrets/` (dizin 700, dosyalar 600): `pg.env` (süper kullanıcı), `test.env` (rol parolaları, test oturum anahtarı), `staging.env` (yalnız uygulama rolü bağlantısı). Test konteynerine `--env-file` ile verilir; komut satırında görünmez.

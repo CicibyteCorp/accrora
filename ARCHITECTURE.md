@@ -31,7 +31,24 @@ Modüler monolit. Tek API, üç istemci. Mikroservis yok.
 | E-posta | SMTP bağdaştırıcısı → mevcut BillionMail | |
 | Test | `node:test` (çekirdek), entegrasyon için gerçek PostgreSQL, Playwright | |
 
-Sürümler paket kurulurken sabitlenir. Henüz yalnızca `packages/core` vardır.
+Sabitlenen sürümler (2026-11-28): Node 24, TypeScript 6.0.3 (K16), pnpm 10.34.9, Fastify 5.12.8, Zod 4.6.7,
+Next.js 16.4.6, React 19.3.1, Drizzle ORM 0.45.4 / drizzle-kit 0.31.11, pg 8.23.1, Better Auth 1.7.28, PostgreSQL 18.7.
+
+## Uygulanan düzen (M1)
+
+```
+apps/api      Fastify; src/app.ts (Better Auth /auth/*, /v1/*), src/routes/v1.ts, src/db/{schema,client,bootstrap,migrate,setup}.ts
+              drizzle/0000_init.sql (şema), drizzle/0001_rls.sql (roller, RLS, güvenlik fonksiyonları)
+apps/web      Next.js App Router; app/[locale]/… TR/EN; /api/* → API yeniden yazımı (next.config.ts)
+packages/api-client  /v1 sözleşmesi (Zod) + tipli istemci; sunucu aynı şemaları kullanır
+packages/i18n        TR/EN metinleri; anahtar ve yer tutucu eşliği testle denetlenir
+scripts/remote-test.sh  sınırlı konteynerde kurulum + tip denetimi + test + derleme (+ ACCRORA_SMOKE=1 duman testi)
+infra/postgres/up.sh, infra/staging/{up,down}.sh
+```
+
+İstek akışı: tarayıcı → web `/api/...` → API. Kiracı uç noktaları `inTenant` ile: oturum → `:id` UUID mi →
+işlem içinde `app.user_id`/`app.tenant_id` → `app.member_role()` (üye değilse 404) → rol matrisi (`permissions.ts`, yetkisizse 403)
+→ RLS'e tabi sorgular. Veritabanı reddi (42501) de 404'e çevrilir.
 
 ## Depo düzeni (hedef)
 
@@ -60,7 +77,9 @@ PROJECT.md §11'deki 18 modül. Her modül kendi tablolarının sahibidir; başk
 | Rol | Makine | Ayrıntı |
 |---|---|---|
 | Üretim (hedef, K14) | `doku` (100.83.19.28) | Docker compose projesi `accrora`; web `127.0.0.1:8060`, API `127.0.0.1:8061`; Accrora'ya ait ayrı Cloudflare Tunnel |
-| Geliştirme, test, hazırlık | `doku` | `~/accrora`; hazırlık yalnız Tailscale'den; üretimden ayrı compose projesi, veritabanı ve portlar |
+| Geliştirme, test | `doku` | Depo `~/accrora/repo`; test kopyası `~/accrora/ci/test` (her koşuda silinir); sırlar `~/accrora/secrets` (700) |
+| Veritabanı | `doku` | Konteyner `accrora-pg` (PostgreSQL 18.7), ağ `accrora-net`, birim `accrora-pg-data`; **port dışa açık değil** |
+| Hazırlık | `doku` | `infra/staging/up.sh`: yalnız `100.83.19.28:8062` (Tailscale), veritabanı `accrora_staging`, kopya `~/accrora/ci/staging` |
 | Yedek kopyası | **açık karar** | Üretimden başka bir makine olmalı; gecelik, şifreli |
 | Geçici | `cicibytetechnology` (100.65.84.67) | Bekleme sayfası, üretim `doku`'ya taşınana kadar |
 | Kullanılmaz | `doku2` (disk dolu, emekliye ayrılıyor), `cicibyte-kale` (başka projeye ayrılmış) | |

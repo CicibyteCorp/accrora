@@ -14,20 +14,29 @@ Takvim verilmedi: her kilometre taşı kabul koşulu sağlanınca kapanır. **Ya
 - [x] GitHub deposu (CicibyteCorp/accrora, gizli)
 - [x] accrora.cicibyte.com bekleme sayfası (2026-11-28, dışarıdan HTTPS 200 doğrulandı)
 
-**M0 tamamlandı.** Sıradaki: M1.
+**M0 tamamlandı.**
 
 ## M1 — Platform temeli
 
-- [ ] pnpm çalışma alanı: `apps/api`, `apps/web`, `packages/core`, `packages/api-client`, `packages/i18n`
-- [ ] PostgreSQL, sürümlü SQL migrasyonları
-- [ ] Kayıt, e-posta doğrulama, oturum, MFA'ya hazır kimlik doğrulama
-- [ ] Faturalama hesabı → organizasyon → üyelik → rol modeli
-- [ ] Satır düzeyi güvenlik (RLS) ve **kiracılar arası erişim test paketi**
-- [ ] Denetim kaydı altyapısı
-- [ ] Web kabuğu, tasarım sistemi, TR/EN
-- [ ] Hazırlık ortamı (yalnız Tailscale)
+Dal: `m1-platform` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` (doku, sınırlı konteyner).
+
+- [x] pnpm çalışma alanı: `apps/api`, `apps/web`, `packages/core`, `packages/api-client`, `packages/i18n` (sürümler sabit, ARCHITECTURE.md)
+- [x] PostgreSQL 18.7 (`accrora-pg`, port dışa kapalı), Drizzle ile sürümlü SQL migrasyonları, şema-migrasyon kayma testi
+- [x] Kayıt, e-posta doğrulama (zorunlu), oturum, oturum iptali, hız sınırı, köken denetimi, MFA'ya hazır (TOTP + yedek kod) — Better Auth (K20)
+- [ ] Gerçek e-posta gönderimi (SMTP → BillionMail): kimlik bilgisi ve gönderim onayı bekliyor (K24). Şimdilik yalnız testlerde bellek içi kutu
+- [x] Faturalama hesabı → organizasyon → üyelik → rol modeli; davet (tek kullanımlık, özetlenmiş belirteç), rol değiştirme, üye çıkarma, son sahip koruması
+- [x] Satır düzeyi güvenlik (RLS) ve **kiracılar arası erişim test paketi** (veritabanı + API; testler uygulamadan önce yazıldı)
+- [x] Denetim kaydı altyapısı (yalnız eklenir; kimlik ve kiracı olayları)
+- [x] Web kabuğu TR/EN: kayıt, giriş (2FA adımı), organizasyonlar, ekip/davet, davet kabulü, denetim kaydı; temel tasarım değişkenleri (açık/koyu)
+- [x] Hazırlık ortamı (yalnız Tailscale, `infra/staging/up.sh`, `100.83.19.28:8062`) — 2026-11-28 kuruldu, denendi ve durduruldu; sürekli açık değil
+- [ ] Tarayıcı uçtan uca testi (Playwright); şimdilik HTTP düzeyinde duman testi var
+- [ ] Ayrıcalıklı kullanıcılar için MFA zorunluluğu, MFA açma/kapama arayüzü, oturum listesi arayüzü
+- [ ] Üretimde istemci IP'si: `/api` tünel düzeyinde yönlendirilmeli, `cf-connecting-ip` güvenilmeli (SECURITY.md açık riskler)
 
 **Kabul:** Test kullanıcısı kayıt olur, organizasyon kurar, ekip arkadaşı davet eder; başka kiracının verisine hiçbir yoldan erişemez (otomatik test).
+Durum (2026-11-28): **API düzeyinde otomatik testle sağlandı** (`apps/api/test/tenant-isolation.test.ts` "acceptance flow" + her kiracı uç noktasının üye olmayana 404 dönmesi; `rls.test.ts` veritabanı düzeyi). Açık kalan: gerçek e-posta teslimi ve tarayıcı testi.
+
+Son test koşusu (2026-11-28): core 34, i18n 5, api-client 5, web 1, api 64 — hepsi geçti; `next build` başarılı; duman testi geçti.
 
 ## M2 — Muhasebe çekirdeği
 

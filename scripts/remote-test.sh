@@ -8,7 +8,7 @@
 #
 # Değişkenler:
 #   REMOTE_HOST  varsayılan doku
-#   REMOTE_DIR   varsayılan accrora/ci ($HOME'a göre); yalnız accrora/ci veya altı kabul edilir
+#   REMOTE_DIR   varsayılan accrora/ci/test ($HOME'a göre); yalnız accrora/ci/<ad> kabul edilir
 #   ACCRORA_NET  (yerel kip) test konteynerinin bağlanacağı docker ağı; adı accrora ile başlamalı
 #   ACCRORA_ENV_FILE  (yerel kip) test konteynerine --env-file ile verilir (veritabanı bağlantıları);
 #                varsayılan ~/accrora/secrets/test.env varsa o. Yalnız ~/accrora/secrets altı kabul edilir.
@@ -17,17 +17,20 @@
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #
 # DİKKAT: hedef dizin her koşuda `rm -rf` ile silinir. Bu yüzden hedef yalnız
-# $HOME/accrora/ci veya onun alt dizini olabilir; depo (~/accrora/repo) ve başka her yer reddedilir.
+# $HOME/accrora/ci/<ad> olabilir; ci kökü, depo (~/accrora/repo) ve başka her yer reddedilir.
 set -euo pipefail
 
 host="${REMOTE_HOST:-doku}"
-dir="${REMOTE_DIR:-accrora/ci}"
+dir="${REMOTE_DIR:-accrora/ci/test}"
 net="${ACCRORA_NET:-}"
 
 # --- Hedef dizin koruması (iki kipte de geçerli) ---
+# Yalnız ~/accrora/ci altında tek düzey bir dizin (ör. accrora/ci/test, accrora/ci/staging):
+# ci kökünün kendisi hedef olamaz, böylece bir koşu kardeş dizinleri (çalışan hazırlık) silmez.
 case "$dir" in
-  accrora/ci|accrora/ci/*) ;;
-  *) echo "REMOTE_DIR 'accrora/ci' veya altı olmalı: $dir" >&2; exit 1 ;;
+  accrora/ci/*/*) echo "REMOTE_DIR accrora/ci altında tek düzey olmalı: $dir" >&2; exit 1 ;;
+  accrora/ci/?*) ;;
+  *) echo "REMOTE_DIR 'accrora/ci/<ad>' olmalı: $dir" >&2; exit 1 ;;
 esac
 case "$dir" in
   *..*|*//*|*/.|*/./*|*/) echo "REMOTE_DIR içinde '..', '.', '//' veya sonda '/' olamaz: $dir" >&2; exit 1 ;;
@@ -59,9 +62,9 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   if [ -L "$target" ]; then echo "Hedef sembolik bağ, reddedildi: $target" >&2; exit 1; fi
   parent_real="$(mkdir -p -- "$(dirname "$target")" && cd "$(dirname "$target")" && pwd -P)"
   target_real="$parent_real/$(basename "$target")"
-  # Hedefin gerçek yolu ci kökü veya onun altı olmalı.
-  case "$target_real/" in
-    "$ci_root_real"/*) ;;
+  # Hedefin gerçek yolu ci kökünün altında olmalı (kökün kendisi değil).
+  case "$target_real" in
+    "$ci_root_real"/?*) ;;
     *) echo "Hedef $ci_root_real dışında, reddedildi: $target_real" >&2; exit 1 ;;
   esac
   # Depo (~/accrora/repo) ve çalıştırılan depo hiçbir koşulda hedef olamaz; biri ötekini içeremez.
