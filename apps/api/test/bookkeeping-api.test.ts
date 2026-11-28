@@ -322,13 +322,16 @@ describe('receipt attachments', () => {
     assert.equal((await stat(t.attachmentsDir)).mode & 0o777, 0o700);
     assert.equal((await stat(tenantDir)).mode & 0o777, 0o700);
     const files = await readdir(tenantDir);
-    assert.ok(files.every((f) => /^[0-9a-f-]{36}$/.test(f)), files.join(','));
-    assert.equal((await stat(join(tenantDir, files[0]!))).mode & 0o777, 0o600);
-    assert.deepEqual(await readFile(join(tenantDir, files[0]!)), PNG);
+    assert.ok(files.every((f) => /^[0-9a-f-]{36}$/.test(f)), 'only server-generated names on disk');
+    // Bu ekin dosyası kayıttaki anahtarla bulunur (dizinde başka testlerin dosyaları da var).
+    const key = (await db.owner.query(`select storage_key from attachment where id = $1`, [a.id])).rows[0].storage_key as string;
+    assert.ok(files.includes(key.split('/')[1]!));
+    assert.equal((await stat(join(t.attachmentsDir, key))).mode & 0o777, 0o600);
+    assert.ok((await readFile(join(t.attachmentsDir, key))).equals(PNG), 'stored bytes equal the upload');
 
     const d = await viewer.get(`${base()}/attachments/${a.id}`);
     assert.equal(d.statusCode, 200);
-    assert.deepEqual(d.rawPayload, PNG);
+    assert.ok(d.rawPayload.equals(PNG), 'downloaded bytes equal the upload');
     assert.equal(d.headers['content-type'], 'image/png');
     assert.equal(d.headers['x-content-type-options'], 'nosniff');
     assert.match(String(d.headers['content-disposition']), /^attachment; filename="[^"\\/]*"; filename\*=UTF-8''Fi%C5%9F%20%C5%9EUBAT\.png$/);
