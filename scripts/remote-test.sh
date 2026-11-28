@@ -16,6 +16,8 @@
 #   ACCRORA_E2E=1  Playwright imajında (aynı tek sınırlı konteyner) derleme + uçtan uca test (scripts/e2e/run.sh)
 #   ACCRORA_SMOKE=1  derlemeden sonra uçtan uca duman testini (scripts/smoke/run.sh) da çalıştır
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
+#   ACCRORA_TEST_FILES="test/a.test.ts test/b.test.ts"  (yerel kip) yalnız bu API test dosyalarını çalıştır:
+#                tip denetimi ve derleme yapılmaz (önce-başarısız-test sayımı için); tam doğrulama yerine geçmez
 #
 # DİKKAT: hedef dizin her koşuda `rm -rf` ile silinir. Bu yüzden hedef yalnız
 # $HOME/accrora/ci/<ad> olabilir; ci kökü, depo (~/accrora/repo) ve başka her yer reddedilir.
@@ -54,6 +56,7 @@ else
 fi
 if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
 if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
+if [ -n "${ACCRORA_TEST_FILES:-}" ]; then cd apps/api && exec node --test --test-concurrency=1 $ACCRORA_TEST_FILES; fi
 pnpm typecheck
 pnpm test
 pnpm build
@@ -96,6 +99,10 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   if [ -n "$net" ]; then args+=(--network "$net"); fi
   if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ]; then args+=(-e ACCRORA_LOCK_UPDATE=1); fi
   if [ "${ACCRORA_SMOKE:-}" = 1 ]; then args+=(-e ACCRORA_SMOKE=1); fi
+  if [ -n "${ACCRORA_TEST_FILES:-}" ]; then
+    case "$ACCRORA_TEST_FILES" in *[!a-zA-Z0-9_./\ -]*) echo "ACCRORA_TEST_FILES yalnız dosya yolları içerebilir" >&2; exit 1 ;; esac
+    args+=(-e "ACCRORA_TEST_FILES=$ACCRORA_TEST_FILES")
+  fi
   image=node:24-bookworm-slim
   if [ "${ACCRORA_E2E:-}" = 1 ]; then
     args+=(-e ACCRORA_E2E=1 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1)
