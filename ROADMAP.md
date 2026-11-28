@@ -12,7 +12,9 @@ Takvim verilmedi: her kilometre taşı kabul koşulu sağlanınca kapanır. **Ya
 - [x] Proje belgeleri
 - [x] Çekirdek paket: para aritmetiği ve yevmiye dengesi (34 test, tip denetimi doku'da geçti)
 - [x] GitHub deposu (CicibyteCorp/accrora, gizli)
-- [ ] accrora.cicibyte.com (bekleme sayfası)
+- [x] accrora.cicibyte.com bekleme sayfası (2026-11-28, dışarıdan HTTPS 200 doğrulandı)
+
+**M0 tamamlandı.** Sıradaki: M1.
 
 ## M1 — Platform temeli
 

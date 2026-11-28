@@ -64,6 +64,18 @@ PROJECT.md §11'deki 18 modül. Her modül kendi tablolarının sahibidir; başk
 | Yedek kopyası | `doku` | Gecelik, şifreli |
 | Kullanılmaz | `doku2` (disk dolu, emekliye ayrılıyor), `cicibyte-kale` (başka projeye ayrılmış) | |
 
+### accrora.cicibyte.com
+
+| Parça | Yer |
+|---|---|
+| DNS | Cloudflare `A accrora → 187.126.19.251`, vekil açık; bölge SSL modu strict |
+| Sertifika | Cloudflare Origin CA, bitiş 2041-11-24; `infra/issue-origin-cert.sh`. Anahtar yalnız sunucuda |
+| nginx | `infra/nginx/accrora.cicibyte.com.conf` → `/www/server/panel/vhost/nginx/` |
+| Sayfa | `infra/site/index.html` → `/www/wwwroot/accrora.cicibyte.com/` |
+
+Site aaPanel arayüzünden değil dosyayla eklendi; panel listesinde görünmez.
+Geri alma: nginx dosyasını sil, `nginx -t && nginx -s reload`, DNS kaydını kaldır.
+
 ### Kısıtlar
 
 - Üretim sunucusu **paylaşımlı** (40'tan fazla konteyner) ve 2026-11-28'de diski %90 dolu (20 GB boş; 118 GB site yedeği). Gerçek müşteri verisinden önce disk açılmalı veya ayrı sunucuya geçilmeli.
