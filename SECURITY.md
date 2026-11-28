@@ -37,7 +37,7 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | E-posta içeriği: CR/LF başlık enjeksiyonu, kullanıcı metninde sahte bağlantı ve HTML enjeksiyonu yok; tek alıcılı zarf (K53) | Uygulandı | `mail-content.test.ts`, `smtp.test.ts` |
 | E-posta gönderim sınırları: alıcı başına kimlik ve davet kovaları ayrı, gönderen, organizasyon, tür başına genel havuz; eşzamanlı isteklerde kilitli sayım; gönderim kaydı adres değil özet tutar, uygulama rolü okuyamaz (K50, `0013`) | Uygulandı | `mail-delivery.test.ts` (iki gerçek bağlantıyla eşzamanlı; anonim kayıtlar sıfırlamayı susturamaz; davetler kişinin kendi kotasını tüketemez) |
 | Başarılı sıfırlama ve parola değişimi bekleyen tüm sıfırlama bağlantılarını geçersiz kılar; paralel iki belirteçten en çok biri başarılı (K51) | Uygulandı | `password-reset.test.ts` |
-| İstek günlüğünde belirteç yok: `/auth/*` sorgu değerleri ve yol belirteci, her yolda `token` sorgu değeri maskeli (K54) | Uygulandı | `log-redaction.test.ts`, uçtan uca günlük denetimi |
+| İstek günlüğünde belirteç yok: `/auth/*` sorgu değerleri ve yol belirteci (önekten bağımsız), her yolda `token` sorgu değeri maskeli (K54) | Uygulandı | `log-redaction.test.ts`, uçtan uca günlük denetimi |
 | Dış telemetri kapalı (Better Auth, Next.js) | Uygulandı | `auth.ts`, `remote-test.sh` |
 | Defterin sonradan değiştirilmesi: kesinleşmiş kayıt/satır değişmez, silinmez, tablolar boşaltılamaz (tablo sahibine karşı da) | Uygulandı (M2) | `ledger-db.test.ts` A8 |
 | Defter tablolarında RLS; satır yalnız aynı kiracının hesabına (bileşik FK, RLS'ten bağımsız) | Uygulandı (M2) | `ledger-db.test.ts` "ledger tenant isolation", `tenant-isolation.test.ts` (her defter uç noktası üye olmayana 404) |

@@ -54,15 +54,30 @@ export function redactRequestUrl(url: string): string {
   const q = url.indexOf('?');
   const path = q < 0 ? url : url.slice(0, q);
   const query = q < 0 ? '' : url.slice(q + 1);
+  // Birkaç kez çözülür (%2561 → %61 → a): kodlanmış önekler de tanınır.
   let decoded = path;
-  try {
-    decoded = decodeURIComponent(path);
-  } catch {
-    decoded = path;
+  for (let i = 0; i < 3; i++) {
+    try {
+      const next = decodeURIComponent(decoded);
+      if (next === decoded) break;
+      decoded = next;
+    } catch {
+      break;
+    }
   }
-  const isAuth = decoded.startsWith('/auth/');
-  const segments = decoded.split('/');
-  const outPath = isAuth && segments.length > 3 ? `${segments.slice(0, 3).join('/')}/[redacted]` : path;
+  const lower = decoded.toLowerCase();
+  // Önek ne olursa olsun (/api/auth/, //auth/, /x/auth/): `/auth/<uç>/` sonrası maskelenir.
+  const authAt = lower.indexOf('/auth/');
+  const isAuth = authAt >= 0;
+  let outPath = path;
+  if (isAuth) {
+    const segments = decoded.slice(authAt).split('/');
+    if (segments.length > 3) outPath = `${decoded.slice(0, authAt)}${segments.slice(0, 3).join('/')}/[redacted]`;
+  } else {
+    // Kimlik öneki olmadan da belirteç taşıyabilecek yollar.
+    const m = /\/(reset-password|verify-email)\/./i.exec(decoded);
+    if (m) outPath = `${decoded.slice(0, m.index)}/${m[1]}/[redacted]`;
+  }
   if (!query) return outPath;
   const pairs = query.split('&').map((pair) => {
     const eq = pair.indexOf('=');
@@ -332,14 +347,20 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (request.body !== undefined && request.method !== 'GET') init.body = JSON.stringify(request.body);
       const endpoint = url.pathname.replace(/\/+$/, '');
       let passwordUser: string | undefined;
+      // Belirteç Better Auth'la birebir aynı kuralla çözülür (body.token || query.token). Kilit için belirteç
+      // veya kullanıcı çözülemezse istek Better Auth'a hiç gitmez (kilitsiz geçiş yok).
       if (request.method === 'POST' && endpoint === `${AUTH_BASE_PATH}/reset-password`) {
-        const token = body?.token ?? url.searchParams.get('token');
-        if (typeof token === 'string' && token.length > 0 && token.length <= 512) {
-          const r = await lockPool.query<{ value: string }>(`select value from auth_verification where identifier = $1`, [`reset-password:${token}`]);
-          passwordUser = r.rows[0]?.value;
+        const queryTokens = url.searchParams.getAll('token');
+        const token = body?.token || queryTokens[0];
+        if (queryTokens.length > 1 || typeof token !== 'string' || token.length === 0 || token.length > 512) {
+          return sendError(reply, 400, 'INVALID_TOKEN', 'invalid token');
         }
+        const r = await lockPool.query<{ value: string }>(`select value from auth_verification where identifier = $1`, [`reset-password:${token}`]);
+        passwordUser = r.rows[0]?.value;
+        if (!passwordUser) return sendError(reply, 400, 'INVALID_TOKEN', 'invalid token');
       } else if (request.method === 'POST' && endpoint === `${AUTH_BASE_PATH}/change-password`) {
         passwordUser = (await auth.api.getSession({ headers: fromNodeHeaders(request.headers) }))?.user.id;
+        if (!passwordUser) return sendError(reply, 401, 'unauthenticated', 'sign in required');
       }
       const response = await withPasswordLock(passwordUser, async () => {
         const res = await auth.handler(new Request(url, init));
