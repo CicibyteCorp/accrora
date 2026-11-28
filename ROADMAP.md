@@ -114,11 +114,28 @@ Kurucu onayı bekleyen: gerçek bir deneme e-postası; SMTP'nin hazırlık veya 
 
 ## M4 — Fatura ve borçlar
 
-- [ ] Satış faturası, sıra numarası, PDF, alacak dekontu
-- [ ] Tedarikçi faturası, ödeme takibi (para hareketi yok)
-- [ ] Alacak ve borç yaşlandırma
+Dal: `m4-invoicing` (2026-11-29, `main`'e birleştirilmedi; kurucu onayı ve bağımsız doğrulama bekliyor). Migrasyon `0014_invoicing` (tablolar), `0015_invoicing_rules` (kurallar, RLS, yetkiler); 0000–0013 değişmedi. Kurallar A16–A23, kararlar K55–K64.
 
-**Kabul:** Fatura + tahsilat geliri iki kez yazmaz (test).
+- [x] Satış faturası: gelir satırları, vade, müşteri, koşullar, notlar; durum hesaplanır (taslak, onay, kesildi, kısmen ödendi, ödendi, dekontla kapandı, iptal; vadesi geçti saklanmaz); numara yalnız kesmede, boşluksuz ve eşzamanlılıkta tekrarsız (`INV-000001`); kesilen fatura tablo sahibine karşı da değişmez
+- [x] Alacak dekontu: faturaya bağlı, ayrı seri (`CN-000001`), kısmi ters kayıt; açık bakiyeyi aşamaz (K56)
+- [x] Tahsilat ve tedarikçi ödemesi (yalnız kayıt, para hareketi yok): kısmi serbest, fazlası reddedilir; iptal = ters kayıt + iptal kaydı, faturanın durumunu geri getirir, iptal kesin
+- [x] Tedarikçi faturası: gider/varlık satırları, vade, koşullar, ekler (M3 altyapısı ve sınırları), ödeme takibi; aynı tedarikçi + aynı numara olası mükerrer olarak gösterilir, engellenmez
+- [x] Tek muhasebe yolu (K38): fatura alacak borç / gelir alacak, tahsilat banka borç / alacak alacak; borç tarafı aynası; **gelir iki kez yazılmaz (kabul testi)**; dönem kilidi, dört göz, idempotency, kaynak bağı; bağlı kayıt genel yevmiyeden ters çevrilmez ve kaynak bağı sökülmez (veritabanı + onay bekleyen yol)
+- [x] Vergi: otomatik hesap yok, elle satır, hesabı kullanıcı seçer (K57)
+- [x] Alacak/borç yaşlandırma yalnız defterden; "defterle fark" satırı her zaman (ekran, JSON, CSV); CSV K43, büyük toplamlar tam
+- [x] PDF fatura: sunucuda pdfkit, tarayıcı yok, gömülü Noto Sans (OFL), uzak kaynak yok, metin temizlenir/kesilir, eşzamanlılık sınırı, indirmede üyelik ve güvenli başlıklar, yasal geçerlilik iddiası yok; organizasyon fatura bilgileri ayarlanabilir
+- [x] Tek para birimi (K6); yeni tablolarda RLS ve kiracılar arası testler (gerçek kimliklerle); görüntüleyici yazamaz; denetim kaydı; /v1 köken testi yeni rotaları kendiliğinden kapsar
+- [x] Web TR/EN: satış faturaları, tedarikçi faturaları, fatura ayrıntısı (kes, PDF, tahsilat, dekont, iptal, ek), yaşlandırma, fatura bilgileri; Playwright masaüstü + mobil: fatura → PDF → kısmi tahsilat → yaşlandırma; tedarikçi faturası → ek → ödeme
+- [ ] Bir ödemenin birden çok faturaya dağıtılması, ön ödeme, fazla ödeme, müşteriye para iadesi
+- [ ] Ondalık miktar (saat, kg) — açık yuvarlama kuralı gerekir (K64)
+- [ ] Taslak faturayı silme/atma yolu yok (geçmiş korunur; silme kurucu onayı ister, K55)
+- [ ] PDF çizimi süreç içinde; çok kullanıcıda ayrı işçiye taşınmalı (SECURITY açık risk)
+
+**Kabul:** Fatura + tahsilat geliri iki kez yazmaz (test). Durum (2026-11-29): **otomatik testle sağlandı** (`invoicing-api.test.ts` "issue → partial receipt → final receipt", `invoicing-db.test.ts` A18).
+
+Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner): 33 zorlamanın 33'ü geri alınınca ilgili test başarısız oldu (ilk koşuda yakalanmayan M33 — API'deki satır taşma denetimi, veritabanı da 400 verdiği için — test sıkılaştırılarak yakalandı). Ayrıca denenmeyen savunma katmanları: numara atamasında `pg_trigger_depth()` koşulu ve kesinleştirmedeki fatura satırı kilidi; ikisi de tüm kesinleştirmeleri sıraya sokan `ledger_settings` kilidi nedeniyle ayrı bir testle ayırt edilemez.
+
+Son test koşusu (2026-11-29): core 43, i18n 6, api-client 8, web 5, api 368 — hepsi geçti; `next build` başarılı; duman testi geçti (`4b3c8ac`); Playwright 6/6 (gider akışı, fatura akışı, parola sıfırlama; masaüstü ve mobil), API/web günlüklerinde belirteç yok. Hazırlık veritabanı (`accrora_staging`) 0013'ten 0015'e yükseltildi (14 → 16 migrasyon, mevcut satırlar değişmedi, yeni tablolarda RLS açık); hazırlık konteyneri durdurulmuş kalıyor.
 
 ## M5 — Banka aktarımı ve mutabakat
 
