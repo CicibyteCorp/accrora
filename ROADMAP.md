@@ -18,7 +18,7 @@ Takvim verilmedi: her kilometre taşı kabul koşulu sağlanınca kapanır. **Ya
 
 ## M1 — Platform temeli
 
-Dal: `m1-platform` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` (doku, sınırlı konteyner).
+Dal: `m1-platform` — kurucu onayıyla 2026-11-28'de `main`'e birleştirildi (bağımsız doğrulama `2c759e7` üzerinde). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh` (doku, sınırlı konteyner).
 
 - [x] pnpm çalışma alanı: `apps/api`, `apps/web`, `packages/core`, `packages/api-client`, `packages/i18n` (sürümler sabit, ARCHITECTURE.md)
 - [x] PostgreSQL 18.7 (`accrora-pg`, port dışa kapalı), Drizzle ile sürümlü SQL migrasyonları, şema-migrasyon kayma testi
@@ -41,6 +41,13 @@ Durum (2026-11-28): **API düzeyinde otomatik testle sağlandı** (`apps/api/tes
 Son test koşusu (2026-11-28, düzeltmelerden sonra): core 35, i18n 5, api-client 6, web 1, api 72 — hepsi geçti; `next build` başarılı; duman testi geçti.
 
 ## M2 — Muhasebe çekirdeği
+
+İlk iş, M1 yeniden doğrulamasından kalan iki düşük önemli madde:
+
+- [ ] Son sahip koruması `REPEATABLE READ` yalıtımında aşılıyor (iki eşzamanlı düşürme sahip bırakmıyor). Uygulama bugün bu düzeyi kullanmıyor; defter kodu daha sıkı yalıtım kullanmadan önce kapatılmalı (ör. tetikleyicide organizasyon satırını güncelleyerek serileştirme hatası doğurmak veya başka düzeyi reddetmek)
+- [ ] Kiracı A bağlamında aynı kullanıcının B organizasyonu hâlâ görünüyor (`organization_select`). Başka kullanıcıya sızıntı yok; bağlam varsa `id = app.current_tenant_id()` koşulu eklenmeli
+
+Muhasebe işleri:
 
 - [ ] Hesap planı ve şablonlar, arşivleme kuralları
 - [ ] Yevmiye motoru: taslak → onay (isteğe bağlı) → kesinleşmiş; ters kayıt
