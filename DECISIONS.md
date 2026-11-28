@@ -32,6 +32,12 @@
 | K26 | 2026-11-28 | `remote-test.sh` hedefi yalnız `~/accrora/ci/<ad>` (varsayılan `test`); ci kökü, depo ve sembolik bağ reddedilir | Varsayım | Betik hedefi her koşuda siler; hazırlık kopyası (`ci/staging`) test koşusundan etkilenmez |
 | K27 | 2026-11-28 | Bir kullanıcı organizasyon kurarken sahip olduğu (en eski) faturalama hesabı kullanılır; eşzamanlı kurulumlar kullanıcıya özel işlem kilidiyle sıraya girer. Benzersiz kısıt konmadı | Varsayım | K7 ile uyum; ileride bir kullanıcının birden fazla faturalama hesabı (ör. muhasebeci) gerekebilir, kısıt bunu kapatırdı |
 | K28 | 2026-11-28 | Desteklenen para birimleri tek kaynaktan: `packages/core` `supportedCurrencies`; API sözleşmesi ve veritabanı CHECK kısıtı bundan üretilir | Varsayım | Çekirdeğe para birimi eklemek yeni bir migrasyon gerektirir (kayma testi yakalar) |
+| K29 | 2026-11-28 | Dönem kilidi **kilit tarihi** modeliyle (kiracı başına `locked_through`); ayrı mali dönem tablosu yok | Varsayım | Basit ve kesin: tarih ≤ kilit ise kesinleştirme yok. Geri alma gerekçe ister ve veritabanı tetikleyicisi denetim kaydı yazar. Mali yıl/dönem raporları M3'te |
+| K30 | 2026-11-28 | Onay isteğe bağlı (`require_approval`); onaylayıcı sahip/yönetici ve kaydın yazarından farklı | Varsayım | Görevler ayrılığı. Onay zorunluyken ters kayıt da onaya düşer |
+| K31 | 2026-11-28 | Denge ve en az iki satır yalnız **ertelenmiş kısıt tetikleyicisinde** (işlem sonu) denetlenir; kesinleştirme tetikleyicisi dönem kilidi, hesap durumu, ters kayıt aynası ve açılış kurallarını hemen denetler | Varsayım | API önce `packages/core` ile doğrular (iyi hata iletisi); veritabanı son sözdür. `SET CONSTRAINTS ALL IMMEDIATE` ile de çalışır (test) |
+| K32 | 2026-11-28 | Kesinleştirme kiracının `ledger_settings` satırını günceller (kayıt numarası sayacı): kiracı içinde kesinleştirmeler sıraya girer, numaralar boşluksuzdur, kilit değişikliğiyle yarış olmaz | Varsayım | Küçük işletme hacminde darboğaz değil; gerekirse sayaç ayrılabilir |
+| K33 | 2026-11-28 | Sıkı yalıtımda (RR/SERIALIZABLE) tutarlılık, tetikleyicilerin ortak bir satırı güncellemesiyle (serileştirme hatası) sağlanır; API 40001'i 409 `concurrent_change` olarak döner, yeniden deneme istemcide | Varsayım | Uygulama bugün READ COMMITTED kullanır |
+| K34 | 2026-11-28 | Hesap planı şablonları ve alt tür listesi `packages/core`'da; veritabanı CHECK kısıtı aynı listeden üretilir (kayma testi) | Varsayım | Ülkeye özgü (Tek Düzen) şablonlar M9 |
 
 ## Açık kararlar
 

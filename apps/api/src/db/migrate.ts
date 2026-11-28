@@ -7,7 +7,7 @@ import { migrate } from 'drizzle-orm/node-postgres/migrator';
 
 export const migrationsFolder = fileURLToPath(new URL('../../drizzle', import.meta.url));
 
-export async function runMigrations(ownerUrl: string): Promise<void> {
+export async function runMigrations(ownerUrl: string, folder: string = migrationsFolder): Promise<void> {
   const client = new pg.Client({ connectionString: ownerUrl });
   await client.connect();
   try {
@@ -16,7 +16,7 @@ export async function runMigrations(ownerUrl: string): Promise<void> {
         where d.datname = current_database() and r.rolname = current_user`,
     );
     if (!who.rows[0]?.owner) throw new Error('migrations must run as the database owner role');
-    await migrate(drizzle(client), { migrationsFolder });
+    await migrate(drizzle(client), { migrationsFolder: folder });
   } finally {
     await client.end();
   }

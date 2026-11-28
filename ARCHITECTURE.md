@@ -46,6 +46,11 @@ scripts/remote-test.sh  sınırlı konteynerde kurulum + tip denetimi + test + d
 infra/postgres/up.sh, infra/staging/{up,down}.sh
 ```
 
+Defter (M2): `apps/api/src/routes/ledger.ts` → `packages/core` (doğrulama, ters kayıt) → tablolar `account`,
+`journal_entry`, `journal_line`, `ledger_settings`, `currency`. Kurallar `drizzle/0005_ledger_rules.sql` tetikleyicilerinde
+(değiştirilemezlik, kesinleştirme, ertelenmiş denge) ve RLS politikalarında. Tutarlar veritabanında `bigint` en küçük birim,
+API'de ondalık metin.
+
 İstek akışı: tarayıcı → web `/api/...` → API. Kiracı uç noktaları `inTenant` ile: oturum → `:id` UUID mi →
 işlem içinde `app.user_id`/`app.tenant_id` → `app.member_role()` (üye değilse 404) → rol matrisi (`permissions.ts`, yetkisizse 403)
 → RLS'e tabi sorgular. Veritabanı reddi (42501) de 404'e çevrilir.

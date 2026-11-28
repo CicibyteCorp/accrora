@@ -1,6 +1,8 @@
 # Muhasebe kuralları
 
 Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `packages/core` içinde uygulananları gösterir.
+"Veritabanı" sütunundaki M2 kuralları `apps/api/drizzle/0004_ledger.sql` ve `0005_ledger_rules.sql` ile zorlanır; testleri
+`apps/api/test/ledger-db.test.ts` (adları kural numarasıyla başlar), eşzamanlılık `ledger-concurrency.test.ts`, API `ledger-api.test.ts`.
 
 | # | Kural | Çekirdek | Veritabanı |
 |---|---|---|---|
@@ -22,4 +24,9 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 
 A14 bir varsayımdır ve muhasebe incelemesinde doğrulanmalıdır.
 
-Normal bakiye: varlık ve gider borç; borç, özkaynak ve gelir alacak.
+Normal bakiye: varlık ve gider borç; borç, özkaynak ve gelir alacak. Ters (contra) hesapta tersidir; veritabanında
+`account.normal_balance` türden ve `is_contra`dan hesaplanan sütundur.
+
+Veritabanında ek olarak (M2): kayıt organizasyonun ana para biriminde olmalı (K6, bileşik yabancı anahtar); satır yalnız aynı
+kiracının hesabına ve kaydına bağlanır; dönem kârı (`current_earnings`) hesabına kayıt atılmaz (A14'ün veritabanı tarafı);
+açılış bakiyesi yalnız bilanço hesaplarına yazılır; onay zorunluysa yazar kendi kaydını onaylayamaz.

@@ -42,20 +42,32 @@ Son test koşusu (2026-11-28, düzeltmelerden sonra): core 35, i18n 5, api-clien
 
 ## M2 — Muhasebe çekirdeği
 
-İlk iş, M1 yeniden doğrulamasından kalan iki düşük önemli madde:
+Dal: `m2-accounting-core` (main'e birleştirme kurucu onayı bekliyor). Doğrulama: `ACCRORA_SMOKE=1 ACCRORA_NET=accrora-net bash scripts/remote-test.sh`.
 
-- [ ] Son sahip koruması `REPEATABLE READ` yalıtımında aşılıyor (iki eşzamanlı düşürme sahip bırakmıyor). Uygulama bugün bu düzeyi kullanmıyor; defter kodu daha sıkı yalıtım kullanmadan önce kapatılmalı (ör. tetikleyicide organizasyon satırını güncelleyerek serileştirme hatası doğurmak veya başka düzeyi reddetmek)
-- [ ] Kiracı A bağlamında aynı kullanıcının B organizasyonu hâlâ görünüyor (`organization_select`). Başka kullanıcıya sızıntı yok; bağlam varsa `id = app.current_tenant_id()` koşulu eklenmeli
+M1'den devreden:
+
+- [x] Son sahip koruması `READ COMMITTED`, `REPEATABLE READ` ve `SERIALIZABLE`'da (tetikleyici organizasyon satırını günceller; sıkı yalıtımda ikinci işlem 40001 alır). Aynı yöntemle eşzamanlı ilk faturalama hesabı da
+- [x] Kiracı bağlamı varken `organization_select` yalnız o kiracıyı gösterir; bağlam yokken kullanıcının listesi
 
 Muhasebe işleri:
 
-- [ ] Hesap planı ve şablonlar, arşivleme kuralları
-- [ ] Yevmiye motoru: taslak → onay (isteğe bağlı) → kesinleşmiş; ters kayıt
-- [ ] Idempotency, dönem kilidi, açılış bakiyeleri
-- [ ] Veritabanı düzeyinde değiştirilemezlik ve denge kısıtı
-- [ ] Defter ekranları
+- [x] Hesap planı: tür, alt tür (çekirdekten), normal bakiye (hesaplanan sütun), ters hesap, kod; şablonlar (`packages/core` `chartTemplates`, TR/EN) yalnız açık onayla uygulanır; arşivleme; geçmişi olan hesap silinemez, türü değişmez
+- [x] Yevmiye motoru: taslak → onaya gönder → onay (isteğe bağlı, yazar kendi kaydını onaylayamaz) → kesinleşmiş; ters kayıt `packages/core` `reverseEntry` ile, kaynak bağlantısı korunur, bir kayıt bir kez ters çevrilir
+- [x] Idempotency (kiracı başına benzersiz anahtar, aynı içerik → aynı kayıt, farklı içerik → 409, eşzamanlı istek tek kayıt)
+- [x] Dönem kilidi (kilit tarihi), gerekçeli ve veritabanınca denetim kaydına yazılan yeniden açma; açılış bakiyeleri (yalnız bilanço hesapları)
+- [x] Veritabanında değiştirilemezlik (tablo sahibine karşı da; TRUNCATE yok), ertelenmiş kısıt tetikleyicisiyle denge ve en az iki satır, bileşik yabancı anahtarlar, kiracı başına boşluksuz kayıt numarası
+- [x] RLS ve kiracılar arası testler: `account`, `journal_entry`, `journal_line`, `ledger_settings` (+ `currency` başvuru tablosu)
+- [x] Defter ekranları TR/EN: hesap planı, hesap dökümü, yevmiye listesi/formu/ayrıntısı, defter ayarları
+- [ ] Alt türlerin arayüzde çevirisi (şimdilik anahtar gösteriliyor)
+- [ ] Taslak düzenleme ekranı (API var: `PATCH /journal-entries/:id`; arayüzde yalnız yeni kayıt ve eylemler)
+- [ ] Tarayıcı uçtan uca testi (Playwright) — M1'den açık
 
 **Kabul:** ACCOUNTING_RULES.md'deki her kuralın otomatik testi var ve geçiyor.
+Durum (2026-11-28): M2 sütunundaki A1, A2, A5–A13 için veritabanı testleri geçiyor; her kural için zorlama geçici olarak geri alınınca ilgili test başarısız oluyor (mutasyon denetimi). A14 ve A15 M3'tedir.
+
+Son test koşusu (2026-11-28): core 40, i18n 5, api-client 7, web 5, api 152 — hepsi geçti; `next build` başarılı; duman testi geçti.
+
+M1'den süren açık maddeler: gerçek e-posta gönderimi, parola sıfırlama, **vekil arkasında tek hız sınırı kovası (üretim engeli)**, MFA arayüzü.
 
 ## M3 — Günlük defter tutma (ilk kullanılabilir sürüm)
 

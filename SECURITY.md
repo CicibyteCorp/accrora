@@ -32,6 +32,9 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Denetim kaydı: yalnız eklenir (uygulama ve sahip için) | Uygulandı | `rls.test.ts` "audit log" |
 | Günlükte çerez/yetki başlığı maskeli; e-posta içeriği günlüğe yazılmaz | Uygulandı | `app.ts` redact, `DisabledMailer` |
 | Dış telemetri kapalı (Better Auth, Next.js) | Uygulandı | `auth.ts`, `remote-test.sh` |
+| Defterin sonradan değiştirilmesi: kesinleşmiş kayıt/satır değişmez, silinmez, tablolar boşaltılamaz (tablo sahibine karşı da) | Uygulandı (M2) | `ledger-db.test.ts` A8 |
+| Defter tablolarında RLS; satır yalnız aynı kiracının hesabına (bileşik FK, RLS'ten bağımsız) | Uygulandı (M2) | `ledger-db.test.ts` "ledger tenant isolation", `tenant-isolation.test.ts` (her defter uç noktası üye olmayana 404) |
+| Görevler ayrılığı: onaylayıcı yazar olamaz | Uygulandı (M2) | `ledger-db.test.ts`, `ledger-api.test.ts` |
 
 Açık riskler:
 - **Üretim engeli — istemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).
