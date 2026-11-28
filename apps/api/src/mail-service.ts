@@ -10,15 +10,19 @@ import { assertSafeMail, MailDeliveryError, type Mail, type Mailer } from './mai
 export type MailKind = 'verification' | 'password_reset' | 'invitation';
 
 export interface MailLimits {
+  /** Bir adrese giden kimlik e-postaları (doğrulama + parola sıfırlama). */
   recipientPerHour: number;
   recipientPerDay: number;
+  /** Bir adrese giden davetler (tüm organizasyonların toplamı); kimlik kovasından ayrıdır. */
+  invitationRecipientPerHour: number;
+  invitationRecipientPerDay: number;
   /** Bir kullanıcının gönderdiği (davet, yeniden gönderme) e-postalar. */
   senderPerHour: number;
   senderPerDay: number;
   /** Bir organizasyon adına gönderilen e-postalar. */
   organizationPerHour: number;
   organizationPerDay: number;
-  /** Tüm Accrora gönderimleri. */
+  /** Genel havuz, tür başına ayrı: kayıt veya davet seli parola sıfırlamanın kapasitesini tüketemez. */
   globalPerHour: number;
   globalPerDay: number;
 }
@@ -26,12 +30,14 @@ export interface MailLimits {
 export const defaultMailLimits: Readonly<MailLimits> = Object.freeze({
   recipientPerHour: 3,
   recipientPerDay: 6,
+  invitationRecipientPerHour: 3,
+  invitationRecipientPerDay: 6,
   senderPerHour: 10,
   senderPerDay: 30,
   organizationPerHour: 10,
   organizationPerDay: 30,
-  globalPerHour: 100,
-  globalPerDay: 500,
+  globalPerHour: 60,
+  globalPerDay: 300,
 });
 
 export interface MailScope {
@@ -62,7 +68,7 @@ export class MailService {
     this.#log = options.log;
     const l = { ...defaultMailLimits, ...options.limits };
     this.#limits = [
-      l.recipientPerHour, l.recipientPerDay, l.senderPerHour, l.senderPerDay,
+      l.recipientPerHour, l.recipientPerDay, l.invitationRecipientPerHour, l.invitationRecipientPerDay, l.senderPerHour, l.senderPerDay,
       l.organizationPerHour, l.organizationPerDay, l.globalPerHour, l.globalPerDay,
     ];
   }

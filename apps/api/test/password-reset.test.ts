@@ -212,14 +212,19 @@ describe('using the reset token', () => {
     const b = await resetTokenFor('parallel@reset.test');
     const [ra, rb] = await Promise.all([resetPassword(a, 'parallel password AAAA1'), resetPassword(b, 'parallel password BBBB2')]);
     assert.ok(ra.statusCode < 500 && rb.statusCode < 500);
-    assert.deepEqual([ra.statusCode, rb.statusCode].sort(), [200, 400], `${ra.body} / ${rb.body}`);
+    const codes = [ra.statusCode, rb.statusCode].sort();
+    assert.equal(codes.filter((c) => c === 200).length, 1, `${ra.body} / ${rb.body}`);
+    assert.ok([400, 409].includes(codes[1]!), `${ra.body} / ${rb.body}`);
   });
 
   test('the same token used twice at the same time: exactly one wins, no 5xx', async () => {
     await signUp(t, 'race@reset.test');
     const token = await resetTokenFor('race@reset.test');
     const [a, b] = await Promise.all([resetPassword(token, 'race winner password A1'), resetPassword(token, 'race winner password B2')]);
-    assert.deepEqual([a.statusCode, b.statusCode].sort(), [200, 400], `${a.statusCode} ${a.body} / ${b.statusCode} ${b.body}`);
+    // Kaybeden ya kilide takılır (409) ya da tüketilmiş belirteci görür (400).
+    const codes = [a.statusCode, b.statusCode].sort();
+    assert.equal(codes[0], 200, `${a.statusCode} ${a.body} / ${b.statusCode} ${b.body}`);
+    assert.ok([400, 409].includes(codes[1]!), `${a.statusCode} ${a.body} / ${b.statusCode} ${b.body}`);
     const winner = a.statusCode === 200 ? 'race winner password A1' : 'race winner password B2';
     const loser = a.statusCode === 200 ? 'race winner password B2' : 'race winner password A1';
     assert.equal((await signIn('race@reset.test', winner)).r.statusCode, 200);

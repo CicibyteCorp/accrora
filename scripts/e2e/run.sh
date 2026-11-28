@@ -16,6 +16,13 @@ done
 status=0
 (cd /work/apps/e2e && node_modules/.bin/playwright test) || status=$?
 if [ "$status" -ne 0 ]; then echo "--- api log (son satırlar)"; tail -n 30 /tmp/e2e-api.log; fi
+# Günlükte belirteç olmamalı (doğrulama bağlantısı web /api yeniden yazımı üzerinden API'ye gider; davet ve
+# sıfırlama belirteçleri yalnız gövdede veya parçada taşınır).
+if grep -E -o 'token=[A-Za-z0-9_.%-]{8,}' /tmp/e2e-api.log /tmp/e2e-web.log | grep -v -F 'token=[redacted]' | head -3 | grep -q .; then
+  echo "E2E FAIL: token in api/web log"; status=1
+else
+  echo "log check: no tokens in api/web logs ($(grep -c 'incoming request' /tmp/e2e-api.log) api request lines)"
+fi
 node --input-type=module -e "
 const { dropDatabase } = await import('/work/apps/api/src/db/bootstrap.ts');
 await dropDatabase(process.env.DATABASE_ADMIN_URL, '$db');

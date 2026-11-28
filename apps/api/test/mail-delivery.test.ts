@@ -137,7 +137,9 @@ describe('per-sender and per-organization limits', () => {
   });
 
   test('anonymous sign-ups cannot use up the password reset capacity (each kind has its own pool)', async () => {
-    const pool = await createTestApp(db, { mailLimits: { globalPerHour: 6 } });
+    // Genel havuz veritabanı geneli sayıldığı için bu test kendi boş veritabanını kullanır.
+    const own = await createTestDatabase();
+    const pool = await createTestApp(own, { mailLimits: { globalPerHour: 6 } });
     try {
       const owner = await signUp(pool, 'pool-user@limits.test');
       const org = await createOrganization(owner, 'Pool Co');
@@ -154,6 +156,7 @@ describe('per-sender and per-organization limits', () => {
         'the reset mail still goes out');
     } finally {
       await pool.close();
+      await own.close();
     }
   });
 

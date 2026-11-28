@@ -1,6 +1,7 @@
 // Kimlik doğrulama: Better Auth (kendi sunucumuzda, kendi veritabanımızda).
 // Organizasyon/üyelik/rol Better Auth eklentisiyle değil, kendi modülümüzle yönetilir (DECISIONS.md K20).
 import { betterAuth } from 'better-auth';
+import { sql } from 'drizzle-orm';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import type { FastifyBaseLogger } from 'fastify';
@@ -37,6 +38,15 @@ function maskLogMessage(message: string): string {
     .replace(/[^\s@"'<>]+@[^\s@"'<>]+/g, '[email]')
     .replace(/[a-z][a-z0-9+.-]*:\/\/\S+/gi, '[url]')
     .slice(0, 300);
+}
+
+/**
+ * Kullanıcının bekleyen tüm parola sıfırlama belirteçlerini geçersiz kılar (süreleri geçmişe çekilir;
+ * satır silinmez). Başarılı sıfırlamada ve parola değişiminde çağrılır.
+ */
+export async function invalidateResetTokens(db: Db, userId: string): Promise<void> {
+  await db.execute(sql`update auth_verification set expires_at = now() - interval '1 second'
+    where identifier like 'reset-password:%' and value = ${userId} and expires_at > now()`);
 }
 
 function mailLocale(request: Request | undefined): Locale {
@@ -90,6 +100,7 @@ export function createAuth(options: AuthOptions) {
         mail.enqueue('password_reset', resetMail(locale, { to: user.email, name: user.name, url }));
       },
       async onPasswordReset({ user }) {
+        await invalidateResetTokens(db, user.id);
         await audit(db, { tenantId: null, actorUserId: user.id, action: 'auth.password_reset', targetType: 'user', targetId: user.id });
       },
     },

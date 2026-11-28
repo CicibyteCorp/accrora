@@ -1,8 +1,9 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
+import pg from 'pg';
 import { fromNodeHeaders } from 'better-auth/node';
-import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, PUBLIC_API_PREFIX, createAuth } from './auth.ts';
+import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, PUBLIC_API_PREFIX, createAuth, invalidateResetTokens } from './auth.ts';
 import { createDb } from './db/client.ts';
 import { HttpError, sendError } from './http.ts';
 import { isPlainAddress, type Mailer } from './mail.ts';
@@ -43,6 +44,39 @@ export function mailServiceOf(app: FastifyInstance): MailService {
   const mail = mailRegistry.get(app);
   if (!mail) throw new Error('no mail service for this app');
   return mail;
+}
+
+/**
+ * İstek günlüğü için adres: /auth/* altında tüm sorgu değerleri ve `/auth/<uç>/` sonrasındaki yol
+ * (ör. sıfırlama belirteci) maskelenir; her yolda adında `token` geçen sorgu değerleri maskelenir.
+ */
+export function redactRequestUrl(url: string): string {
+  const q = url.indexOf('?');
+  const path = q < 0 ? url : url.slice(0, q);
+  const query = q < 0 ? '' : url.slice(q + 1);
+  let decoded = path;
+  try {
+    decoded = decodeURIComponent(path);
+  } catch {
+    decoded = path;
+  }
+  const isAuth = decoded.startsWith('/auth/');
+  const segments = decoded.split('/');
+  const outPath = isAuth && segments.length > 3 ? `${segments.slice(0, 3).join('/')}/[redacted]` : path;
+  if (!query) return outPath;
+  const pairs = query.split('&').map((pair) => {
+    const eq = pair.indexOf('=');
+    if (eq < 0) return isAuth ? '[redacted]' : pair;
+    const key = pair.slice(0, eq);
+    let name = key;
+    try {
+      name = decodeURIComponent(key);
+    } catch {
+      name = key;
+    }
+    return isAuth || /token/i.test(name) ? `${key}=[redacted]` : pair;
+  });
+  return `${outPath}?${pairs.join('&')}`;
 }
 
 /** Better Auth gövdesinde ve sorgusunda yönlendirme taşıyan alanlar. */
@@ -142,10 +176,20 @@ const uniqueErrors: Record<string, [number, string, string]> = {
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const publicWebUrl = options.publicWebUrl.replace(/\/+$/, '');
   const redact = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
+  // İstek günlüğünde adres maskeli (doğrulama/sıfırlama belirteçleri, /auth/* sorgu değerleri).
+  const serializers = {
+    req: (req: FastifyRequest) => ({
+      method: req.method,
+      url: redactRequestUrl(req.url),
+      host: req.host,
+      remoteAddress: req.ip,
+      remotePort: req.socket?.remotePort ?? 0,
+    }),
+  };
   const app = Fastify({
     logger: options.logStream
-      ? { redact, stream: options.logStream }
-      : options.logger ? { redact } : false,
+      ? { redact, serializers, stream: options.logStream }
+      : options.logger ? { redact, serializers } : false,
     bodyLimit: 1024 * 1024,
     trustProxy: options.trustProxy ?? false,
   });
@@ -160,11 +204,36 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const { db, pool } = createDb(options.databaseUrl);
   const mail = new MailService({ db, mailer: options.mailer, log: app.log, ...(options.mailLimits ? { limits: options.mailLimits } : {}) });
   mailRegistry.set(app, mail);
+  // Parola işlemleri için kullanıcı başına oturum kilidi: ayrı küçük havuz (ana havuzu tıkayıp kilitlenmesin).
+  const lockPool = new pg.Pool({ connectionString: options.databaseUrl, max: 4, application_name: 'accrora-api-locks' });
   app.addHook('onClose', async () => {
     // Arka planda bekleyen gönderimler bitmeden veritabanı havuzu kapanmaz.
     await mail.idle();
+    await lockPool.end();
     await pool.end();
   });
+
+  /**
+   * Aynı kullanıcının parola sıfırlama / değiştirme istekleri sıraya girmez, tek tek geçer: kilit
+   * alınamazsa 409. Başarıdan sonra bekleyen tüm sıfırlama belirteçleri geçersizdir; böylece iki farklı
+   * belirteçle paralel sıfırlamada en çok biri başarılı olur.
+   */
+  async function withPasswordLock<T>(userId: string | undefined, fn: () => Promise<T>): Promise<T | 'busy'> {
+    if (!userId) return fn();
+    const client = await lockPool.connect();
+    try {
+      const key = `accrora.password:${userId}`;
+      const got = await client.query<{ ok: boolean }>(`select pg_try_advisory_lock(hashtextextended($1, 0)) as ok`, [key]);
+      if (!got.rows[0]?.ok) return 'busy';
+      try {
+        return await fn();
+      } finally {
+        await client.query(`select pg_advisory_unlock(hashtextextended($1, 0))`, [key]);
+      }
+    } finally {
+      client.release();
+    }
+  }
   const auth = createAuth({ db, mail, log: app.log, publicWebUrl, secret: options.authSecret });
   const floorMs = options.authResponseFloorMs ?? 300;
 
@@ -261,7 +330,25 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (locale === 'tr' || locale === 'en') headers.set(MAIL_LOCALE_HEADER, locale);
       const init: RequestInit = { method: request.method, headers };
       if (request.body !== undefined && request.method !== 'GET') init.body = JSON.stringify(request.body);
-      const response = await auth.handler(new Request(url, init));
+      const endpoint = url.pathname.replace(/\/+$/, '');
+      let passwordUser: string | undefined;
+      if (request.method === 'POST' && endpoint === `${AUTH_BASE_PATH}/reset-password`) {
+        const token = body?.token ?? url.searchParams.get('token');
+        if (typeof token === 'string' && token.length > 0 && token.length <= 512) {
+          const r = await lockPool.query<{ value: string }>(`select value from auth_verification where identifier = $1`, [`reset-password:${token}`]);
+          passwordUser = r.rows[0]?.value;
+        }
+      } else if (request.method === 'POST' && endpoint === `${AUTH_BASE_PATH}/change-password`) {
+        passwordUser = (await auth.api.getSession({ headers: fromNodeHeaders(request.headers) }))?.user.id;
+      }
+      const response = await withPasswordLock(passwordUser, async () => {
+        const res = await auth.handler(new Request(url, init));
+        if (passwordUser && res.status === 200 && endpoint === `${AUTH_BASE_PATH}/change-password`) {
+          await invalidateResetTokens(db, passwordUser);
+        }
+        return res;
+      });
+      if (response === 'busy') return sendError(reply, 409, 'concurrent_change', 'another password change is in progress; retry');
       // Hesabın var olup olmadığı yanıt süresinden anlaşılmasın.
       if (FLOORED_AUTH_PATHS.has(url.pathname.replace(/\/+$/, ''))) {
         const remaining = started + floorMs - performance.now();

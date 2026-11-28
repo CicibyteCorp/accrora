@@ -92,6 +92,13 @@
       "when": 1795896997160,
       "tag": "0012_mail_rules",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1795899074118,
+      "tag": "0013_mail_pools",
+      "breakpoints": true
     }
   ]
 }
