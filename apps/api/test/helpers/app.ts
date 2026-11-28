@@ -2,34 +2,59 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, InjectOptions } from 'fastify';
-import { buildApp } from '../../src/app.ts';
-import { MemoryMailer, type Mail } from '../../src/mail.ts';
+import { buildApp, mailServiceOf } from '../../src/app.ts';
+import { MailDeliveryError, MemoryMailer, type Mail, type Mailer } from '../../src/mail.ts';
+import type { MailLimits } from '../../src/mail-service.ts';
 import type { TestDatabase } from './db.ts';
 
 export const PUBLIC_WEB_URL = 'http://web.accrora.test';
 
+/** Bellek içi kutu; `fail = true` iken gönderim, SMTP bağlantı hatası gibi başarısız olur. */
+export class SwitchableMailer extends MemoryMailer {
+  fail = false;
+  override async send(mail: Mail): Promise<void> {
+    if (this.fail) throw new MailDeliveryError('ECONNECTION');
+    return super.send(mail);
+  }
+}
+
 export interface TestApp {
   app: FastifyInstance;
-  mailer: MemoryMailer;
+  mailer: SwitchableMailer;
   /** Fiş deposu: her test uygulaması kendi geçici dizinini kullanır. */
   attachmentsDir: string;
+  /** captureLogs ile: uygulamanın yazdığı her günlük satırı. */
+  logs: string[];
+  /** Arka planda gönderilen e-postaların bitmesini bekler. */
+  mailIdle(): Promise<void>;
   close(): Promise<void>;
 }
 
-export async function createTestApp(db: TestDatabase): Promise<TestApp> {
-  const mailer = new MemoryMailer();
+export interface TestAppOptions {
+  /** Bellek içi kutu yerine (ör. sahte SMTP sunucusuna bağlı SmtpMailer). */
+  mailer?: Mailer;
+  mailLimits?: Partial<MailLimits>;
+  captureLogs?: boolean;
+}
+
+export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
+  const mailer = new SwitchableMailer();
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret) throw new Error('BETTER_AUTH_SECRET tanımlı değil');
   const attachmentsDir = await mkdtemp(join(tmpdir(), 'accrora-attachments-'));
+  const logs: string[] = [];
   const app = await buildApp({
     attachmentsDir,
     databaseUrl: db.appUrl,
-    mailer,
+    mailer: options.mailer ?? mailer,
     publicWebUrl: PUBLIC_WEB_URL,
     authSecret: secret,
+    ...(options.mailLimits ? { mailLimits: options.mailLimits } : {}),
+    ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {
-    app, mailer, attachmentsDir,
+    app, mailer, attachmentsDir, logs,
+    mailIdle: () => mailServiceOf(app).idle(),
     close: async () => {
       await app.close();
       await rm(attachmentsDir, { recursive: true, force: true });
@@ -88,10 +113,17 @@ export class Session {
 let ipCounter = 10;
 export const nextIp = () => `10.0.${Math.floor(ipCounter / 250)}.${(ipCounter++ % 250) + 1}`;
 
-export function lastMailTo(mailer: MemoryMailer, to: string): Mail {
-  const mail = mailer.sent.filter((m) => m.to === to).at(-1);
+/** Arka plandaki gönderimler bittikten sonra adrese giden son e-posta. */
+export async function lastMailTo(t: TestApp, to: string): Promise<Mail> {
+  await t.mailIdle();
+  const mail = t.mailer.sent.filter((m) => m.to === to).at(-1);
   if (!mail) throw new Error(`no mail to ${to}`);
   return mail;
+}
+
+export async function mailsTo(t: TestApp, to: string): Promise<Mail[]> {
+  await t.mailIdle();
+  return t.mailer.sent.filter((m) => m.to === to);
 }
 
 /** E-postadaki bağlantıyı API'nin iç yoluna çevirir (/api öneki web'in yeniden yazımıdır). */
@@ -115,7 +147,7 @@ export async function signUp(t: TestApp, email: string, name = email.split('@')[
   const s = new Session(t, nextIp());
   const r = await s.post('/auth/sign-up/email', { email, password: PASSWORD, name });
   if (r.statusCode !== 200) throw new Error(`sign-up ${r.statusCode} ${r.body}`);
-  const v = await s.get(linkPath(lastMailTo(t.mailer, email), 'verify-email'));
+  const v = await s.get(linkPath(await lastMailTo(t, email), 'verify-email'));
   // Doğrulama bağlantısı callbackURL taşır: başarıda hatasız yönlendirme döner.
   const location = String(v.headers.location ?? '');
   if (!(v.statusCode === 200 || (v.statusCode === 302 && !location.includes('error')))) {

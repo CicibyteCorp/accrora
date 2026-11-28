@@ -27,7 +27,7 @@ const PDF = Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF\n');
 
 async function join_(email: string, role: string): Promise<Session> {
   await owner.post(`${base()}/invitations`, { email, role });
-  const token = tokenFrom(lastMailTo(t.mailer, email));
+  const token = tokenFrom(await lastMailTo(t, email));
   const s = await signUp(t, email);
   await s.post('/v1/invitations/accept', { token });
   return s;

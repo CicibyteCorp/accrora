@@ -56,7 +56,7 @@ describe('registration and verification', () => {
     assert.equal((await s.post('/auth/sign-in/email', { email: 'v@x.test', password: PASSWORD })).statusCode, 403);
     assert.equal((await s.get('/v1/me')).statusCode, 401);
 
-    const mail = lastMailTo(t.mailer, 'v@x.test');
+    const mail = await lastMailTo(t, 'v@x.test');
     assert.match(mail.text, /^https?:\/\/web\.accrora\.test\/api\/auth\/verify-email\?token=/m);
     await s.get(linkPath(mail, 'verify-email'));
     const signIn = await s.post('/auth/sign-in/email', { email: 'v@x.test', password: PASSWORD });
@@ -76,7 +76,7 @@ describe('registration and verification', () => {
   test('the session cookie is HttpOnly and SameSite=Lax', async () => {
     const s = new Session(t, nextIp());
     await s.post('/auth/sign-up/email', { email: 'c@x.test', password: PASSWORD, name: 'C' });
-    await s.get(linkPath(lastMailTo(t.mailer, 'c@x.test'), 'verify-email'));
+    await s.get(linkPath(await lastMailTo(t, 'c@x.test'), 'verify-email'));
     const r = await s.post('/auth/sign-in/email', { email: 'c@x.test', password: PASSWORD });
     const cookies = ([] as string[]).concat(r.headers['set-cookie'] ?? []);
     const session = cookies.find((c) => c.includes('session_token'));

@@ -49,7 +49,7 @@ describe('acceptance flow', () => {
     assert.equal(invitation.status, 'pending');
     assert.equal('token' in r.json(), false, 'token must only travel by email');
 
-    const token = tokenFrom(lastMailTo(t.mailer, 'carol@a.test'));
+    const token = tokenFrom(await lastMailTo(t, 'carol@a.test'));
     carol = await signUp(t, 'carol@a.test');
     const accepted = await carol.post('/v1/invitations/accept', { token });
     assert.equal(accepted.statusCode, 200, accepted.body);
@@ -161,7 +161,7 @@ describe('cross-tenant access', () => {
 
   test('a token for someone else cannot be used', async () => {
     await alice.post(`/v1/organizations/${orgA}/invitations`, { email: 'dave@d.test', role: 'admin' });
-    const token = tokenFrom(lastMailTo(t.mailer, 'dave@d.test'));
+    const token = tokenFrom(await lastMailTo(t, 'dave@d.test'));
     const r = await bob.post('/v1/invitations/accept', { token });
     assert.equal(r.statusCode, 400);
     assert.equal(r.json().error.code, 'invitation_invalid');

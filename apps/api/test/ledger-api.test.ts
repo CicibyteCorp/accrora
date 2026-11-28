@@ -22,7 +22,7 @@ const base = () => `/v1/organizations/${org}`;
 async function join(email: string, role: string): Promise<Session> {
   const r = await owner.post(`${base()}/invitations`, { email, role });
   assert.equal(r.statusCode, 201, r.body);
-  const token = tokenFrom(lastMailTo(t.mailer, email));
+  const token = tokenFrom(await lastMailTo(t, email));
   const s = await signUp(t, email);
   assert.equal((await s.post('/v1/invitations/accept', { token })).statusCode, 200);
   return s;

@@ -113,4 +113,30 @@ describe('cross-site requests with a valid session cookie', () => {
     assert.equal(bodyless.statusCode, 200, bodyless.body);
     await owner.request({ method: 'POST', url: `/v1/organizations/${org}/contacts/${ids.contactId}/unarchive` });
   });
+
+  test('percent-encoded /v1 paths are covered by the origin and session hooks (routeOptions.url)', async () => {
+    // Oturum kancası: kodlu yolda da kullanıcıyı yükler (yoksa rota 401 döner).
+    for (const path of ['/%76%31/me', '/v%31/me', '/%76%31/organizations']) {
+      const res = await owner.get(path);
+      assert.equal(res.statusCode, 200, `${path}: ${res.statusCode} ${res.body}`);
+    }
+    // Köken kancası: kodlu yolda yabancı Origin yine 403, düz metin gövde yine 415.
+    const before = await snapshot();
+    for (const path of [`/%76%31/organizations/${org}/contacts`, `/v1/%6frganizations/${org}/contacts`, `/%76%31/organizations/${org}/journal-entries/${ids.entryId}/post`]) {
+      const foreign = await owner.request({ method: 'POST', url: path, payload: { kind: 'customer', name: 'Encoded' }, headers: { origin: 'https://other.cicibyte.com' } });
+      assert.equal(foreign.statusCode, 403, `${path}: ${foreign.statusCode} ${foreign.body}`);
+      assert.equal(foreign.json().error.code, 'origin_forbidden');
+      const plain = await owner.request({ method: 'POST', url: path, payload: '{}', headers: { 'content-type': 'text/plain' } });
+      assert.equal(plain.statusCode, 415, `${path}: ${plain.statusCode} ${plain.body}`);
+    }
+    assert.deepEqual(await snapshot(), before);
+  });
+
+  test('auth routes also require the web Origin for state-changing requests', async () => {
+    for (const path of ['/auth/sign-in/email', '/auth/sign-up/email', '/auth/request-password-reset', '/auth/reset-password', '/auth/send-verification-email', '/auth/sign-out', '/%61uth/sign-out']) {
+      const res = await owner.request({ method: 'POST', url: path, payload: { email: 'owner@origin.test' }, headers: { origin: 'https://other.cicibyte.com' } });
+      assert.ok(res.statusCode === 403 || res.statusCode === 404, `${path}: ${res.statusCode} ${res.body}`);
+    }
+    assert.equal((await owner.get('/v1/me')).statusCode, 200, 'still signed in');
+  });
 });
