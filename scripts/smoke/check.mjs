@@ -12,6 +12,12 @@ out.push(['signin unverified', (await fetch(base + '/api/auth/sign-in/email', { 
 out.push(['me anon', (await fetch(base + '/api/v1/me')).status]);
 const evil = await fetch(base + '/api/auth/sign-in/email', { method: 'POST', headers: { ...h, origin: 'https://evil.example' }, body: JSON.stringify({ email: 'smoke@x.test', password: 'x' }) });
 out.push(['foreign origin', evil.status]);
+const resetBody = JSON.stringify({ email: 'smoke@x.test', redirectTo: '/en/reset-password' });
+out.push(['reset request', (await fetch(base + '/api/auth/request-password-reset', { method: 'POST', headers: h, body: resetBody })).status]);
+out.push(['reset request sibling origin', (await fetch(base + '/api/auth/request-password-reset', { method: 'POST', headers: { ...h, origin: 'https://other.cicibyte.com' }, body: resetBody })).status]);
+out.push(['reset request foreign redirect', (await fetch(base + '/api/auth/request-password-reset', { method: 'POST', headers: h, body: JSON.stringify({ email: 'smoke@x.test', redirectTo: 'https://evil.example/' }) })).status]);
+for (const page of ['forgot-password', 'reset-password']) out.push([`page ${page}`, (await fetch(`${base}/tr/${page}`)).status]);
+out.push(['encoded v1 path anon', (await fetch(base + '/api/%76%31/me')).status]);
 const fakeOrg = '00000000-0000-4000-8000-000000000000';
 for (const page of ['accounts', 'journal', 'journal/new', 'ledger-settings']) {
   const r = await fetch(`${base}/en/organizations/${fakeOrg}/${page}`);
@@ -33,6 +39,12 @@ const expected = {
   'page journal/new': 200,
   'page ledger-settings': 200,
   'ledger api anon': 401,
+  'reset request': 200,
+  'reset request sibling origin': 403,
+  'reset request foreign redirect': 400,
+  'page forgot-password': 200,
+  'page reset-password': 200,
+  'encoded v1 path anon': 401,
 };
 let failed = 0;
 for (const [name, value] of out) {

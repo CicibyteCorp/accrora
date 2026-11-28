@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { ResendVerification } from './resend-verification.tsx';
 
 function safeNext(value: string | null, locale: Locale): string {
   // Yalnız site içi yol: açık yönlendirmeyi önler.
@@ -16,6 +17,7 @@ export function SignInForm({ locale }: { locale: Locale }) {
   const [mfa, setMfa] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [unverified, setUnverified] = useState<string | null>(null);
   const next = safeNext(params.get('next'), locale);
 
   function fail(status: number) {
@@ -30,12 +32,14 @@ export function SignInForm({ locale }: { locale: Locale }) {
     setBusy(true);
     setError(null);
     const form = new FormData(event.currentTarget);
-    const result = await authPost('/sign-in/email', {
-      email: String(form.get('email')),
-      password: String(form.get('password')),
-    });
+    const email = String(form.get('email'));
+    setUnverified(null);
+    const result = await authPost('/sign-in/email', { email, password: String(form.get('password')) });
     setBusy(false);
-    if (!result.ok) return fail(result.status);
+    if (!result.ok) {
+      if (result.status === 403) setUnverified(email);
+      return fail(result.status);
+    }
     if (result.data?.twoFactorRedirect) return setMfa(true);
     router.push(next);
   }
@@ -75,7 +79,9 @@ export function SignInForm({ locale }: { locale: Locale }) {
             <input name="password" type="password" autoComplete="current-password" required />
           </label>
           {error && <p className="error" role="alert">{error}</p>}
+          {unverified && <ResendVerification locale={locale} email={unverified} />}
           <button className="button primary" type="submit" disabled={busy}>{t(locale, 'auth.submitSignIn')}</button>
+          <Link href={`/${locale}/forgot-password`}>{t(locale, 'auth.forgot.link')}</Link>
           <Link href={`/${locale}/sign-up`}>{t(locale, 'auth.noAccount')}</Link>
         </form>
       )}

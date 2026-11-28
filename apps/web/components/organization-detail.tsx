@@ -15,6 +15,8 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [message, setMessage] = useState<string | null>(null);
+  /** Kalıcı olmayan uyarı (ör. gönderim sınırı): sayfayı hata durumuna düşürmez. */
+  const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -42,14 +44,28 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
     const form = new FormData(formElement);
     const email = String(form.get('email'));
     const role = String(form.get('role')) as (typeof invitable)[number];
+    setNotice(null);
     try {
-      await api.createInvitation(id, { email, role });
-      setMessage(t(locale, 'org.invite.sent', { email }));
+      const created = await api.createInvitation(id, { email, role });
+      setMessage(t(locale, created.emailSent ? 'org.invite.sent' : 'org.invite.mailFailed', { email }));
       formElement.reset();
       await load();
-    } catch {
-      setError(t(locale, 'error.generic'));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429) setNotice(t(locale, 'org.invite.limited'));
+      else setError(t(locale, 'error.generic'));
     }
+  }
+
+  async function onResend(invitation: Invitation) {
+    setNotice(null);
+    try {
+      const resent = await api.resendInvitation(id, invitation.id);
+      setMessage(t(locale, resent.emailSent ? 'org.invitations.resent' : 'org.invite.mailFailed', { email: invitation.email }));
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 429) setNotice(t(locale, 'org.invite.limited'));
+      else setError(t(locale, 'error.generic'));
+    }
+    await load();
   }
 
   async function onRevoke(invitationId: string) {
@@ -68,6 +84,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
       <h1>{org.displayName}</h1>
       <p className="muted">{org.legalName ?? ''} {org.baseCurrency} · {org.timezone}</p>
       {message && <p role="status">{message}</p>}
+      {notice && <p className="error" role="alert">{notice}</p>}
 
       <section className="card">
         <h2>{t(locale, 'org.members.title')}</h2>
@@ -110,6 +127,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
                     <tr key={i.id}>
                       <td>{i.email}</td>
                       <td>{t(locale, `role.${i.role}`)}</td>
+                      <td><button className="button" type="button" onClick={() => void onResend(i)}>{t(locale, 'org.invitations.resend')}</button></td>
                       <td><button className="button" type="button" onClick={() => void onRevoke(i.id)}>{t(locale, 'org.invitations.revoke')}</button></td>
                     </tr>
                   ))}

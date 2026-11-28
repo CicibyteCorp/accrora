@@ -3,6 +3,7 @@ import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { ResendVerification } from './resend-verification.tsx';
 
 export function SignUpForm({ locale }: { locale: Locale }) {
   const [sentTo, setSentTo] = useState<string | null>(null);
@@ -26,7 +27,14 @@ export function SignUpForm({ locale }: { locale: Locale }) {
     else setError(t(locale, result.status === 429 ? 'auth.error.rateLimited' : 'error.generic'));
   }
 
-  if (sentTo) return <p role="status">{t(locale, 'auth.checkEmail', { email: sentTo })}</p>;
+  if (sentTo) {
+    return (
+      <div className="stack">
+        <p role="status">{t(locale, 'auth.checkEmail', { email: sentTo })}</p>
+        <ResendVerification locale={locale} email={sentTo} />
+      </div>
+    );
+  }
   return (
     <form className="stack card" onSubmit={onSubmit}>
       <label>
