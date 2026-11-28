@@ -148,6 +148,30 @@ describe('role permissions inside a tenant', () => {
     assert.equal((await carol.get(`/v1/organizations/${orgA}/invitations`)).statusCode, 403);
   });
 
+  test('an expired invitation does not block a new one to the same address', async () => {
+    const first = await alice.post(`/v1/organizations/${orgA}/invitations`, { email: 'late@a.test', role: 'viewer' });
+    assert.equal(first.statusCode, 201, first.body);
+    const firstId = first.json().id;
+    await db.owner.query(`update invitation set expires_at = now() - interval '1 second' where id = $1`, [firstId]);
+    const again = await alice.post(`/v1/organizations/${orgA}/invitations`, { email: 'late@a.test', role: 'viewer' });
+    assert.equal(again.statusCode, 201, again.body);
+    const stored = await db.owner.query(`select id, revoked_at from invitation where lower(email) = 'late@a.test' order by created_at`);
+    assert.equal(stored.rowCount, 2, 'the expired invitation is kept, not deleted');
+    assert.equal(stored.rows[0].id, firstId);
+    assert.ok(stored.rows[0].revoked_at, 'the expired invitation is closed');
+    assert.equal(stored.rows[1].revoked_at, null);
+  });
+
+  test('a pending invitation still blocks a duplicate', async () => {
+    const r = await alice.post(`/v1/organizations/${orgA}/invitations`, { email: 'late@a.test', role: 'viewer' });
+    assert.equal(r.statusCode, 409);
+  });
+
+  test('an unknown currency is rejected', async () => {
+    const r = await alice.post('/v1/organizations', { displayName: 'X', baseCurrency: 'XXX', locale: 'en', timezone: 'UTC' });
+    assert.equal(r.statusCode, 400);
+  });
+
   test('ownership cannot be granted through an invitation', async () => {
     const r = await alice.post(`/v1/organizations/${orgA}/invitations`, { email: 'o@a.test', role: 'owner' });
     assert.equal(r.statusCode, 400);

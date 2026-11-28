@@ -50,3 +50,11 @@ test('rejects a non-JSON error page', async () => {
   });
   await assert.rejects(client.health(), (e: unknown) => e instanceof ApiError && e.status === 502);
 });
+
+test('the contract accepts only currencies the accounting core supports', async () => {
+  const { CreateOrganizationBody } = await import('../src/contract.ts');
+  const { supportedCurrencies } = await import('@accrora/core');
+  const base = { displayName: 'A', locale: 'en', timezone: 'UTC' } as const;
+  for (const c of supportedCurrencies) assert.ok(CreateOrganizationBody.safeParse({ ...base, baseCurrency: c }).success, c);
+  for (const c of ['XXX', 'usd', 'US']) assert.equal(CreateOrganizationBody.safeParse({ ...base, baseCurrency: c }).success, false, c);
+});

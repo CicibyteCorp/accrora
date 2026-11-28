@@ -102,3 +102,13 @@ test('rejects weights that cannot share an amount', () => {
     assert.throws(() => allocate(money(100n, 'USD'), weights), code('INVALID_WEIGHTS'));
   }
 });
+
+test('exposes the supported currencies with their decimal places', async () => {
+  const { supportedCurrencies, currencyExponent, isSupportedCurrency } = await import('../src/money.ts');
+  assert.deepEqual([...supportedCurrencies], ['EUR', 'GBP', 'JPY', 'KWD', 'TRY', 'USD']);
+  assert.equal(currencyExponent('JPY'), 0);
+  assert.equal(currencyExponent('KWD'), 3);
+  assert.equal(isSupportedCurrency('USD'), true);
+  assert.equal(isSupportedCurrency('XXX'), false);
+  assert.throws(() => currencyExponent('XXX'), (e: unknown) => e instanceof MoneyError && e.code === 'UNKNOWN_CURRENCY');
+});

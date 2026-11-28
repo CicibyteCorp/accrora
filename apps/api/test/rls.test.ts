@@ -178,6 +178,24 @@ describe('organizations and billing accounts', () => {
       c.query(`delete from organization where id = $1`, [orgA])), rlsViolation);
   });
 
+  test('a second organization reuses the user\'s billing account', async () => {
+    const second = await createOrg(db, alice, 'Org A2');
+    const r = await db.owner.query(
+      `select count(distinct billing_account_id)::int as accounts, count(*)::int as orgs
+         from organization where created_by = $1`, [alice]);
+    assert.deepEqual(r.rows[0], { accounts: 1, orgs: 2 });
+    const owned = await db.owner.query(`select count(*)::int as n from billing_account where owner_user_id = $1`, [alice]);
+    assert.equal(owned.rows[0].n, 1);
+    assert.ok(second);
+  });
+
+  test('an organization cannot use a currency the accounting core does not know', async () => {
+    await assert.rejects(
+      asApp(db.app, { userId: alice }, (c) => c.query(`select app.create_organization('X', null, 'XXX', 'en', 'UTC')`)),
+      (e: unknown) => (e as { code?: string }).code === '23514',
+    );
+  });
+
   test('an unverified user cannot create an organization', async () => {
     const unverified = await insertUser(db, 'new@n.test', false);
     await assert.rejects(createOrg(db, unverified, 'N'), raised('email_not_verified'));
