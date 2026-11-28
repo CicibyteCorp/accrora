@@ -59,9 +59,10 @@ PROJECT.md §11'deki 18 modül. Her modül kendi tablolarının sahibidir; başk
 
 | Rol | Makine | Ayrıntı |
 |---|---|---|
-| Üretim | `cicibytetechnology` (100.65.84.67) | Docker compose projesi `accrora`; web `127.0.0.1:8060`, API `127.0.0.1:8061`; önde mevcut nginx; Cloudflare |
-| Geliştirme, test, hazırlık | `doku` (100.83.19.28) | `~/accrora`; yalnız Tailscale'den erişim |
-| Yedek kopyası | `doku` | Gecelik, şifreli |
+| Üretim (hedef, K14) | `doku` (100.83.19.28) | Docker compose projesi `accrora`; web `127.0.0.1:8060`, API `127.0.0.1:8061`; Accrora'ya ait ayrı Cloudflare Tunnel |
+| Geliştirme, test, hazırlık | `doku` | `~/accrora`; hazırlık yalnız Tailscale'den; üretimden ayrı compose projesi, veritabanı ve portlar |
+| Yedek kopyası | **açık karar** | Üretimden başka bir makine olmalı; gecelik, şifreli |
+| Geçici | `cicibytetechnology` (100.65.84.67) | Bekleme sayfası, üretim `doku`'ya taşınana kadar |
 | Kullanılmaz | `doku2` (disk dolu, emekliye ayrılıyor), `cicibyte-kale` (başka projeye ayrılmış) | |
 
 ### accrora.cicibyte.com
@@ -78,8 +79,8 @@ Geri alma: nginx dosyasını sil, `nginx -t && nginx -s reload`, DNS kaydını k
 
 ### Kısıtlar
 
-- Üretim sunucusu **paylaşımlı** (40'tan fazla konteyner) ve 2026-11-28'de diski %90 dolu (20 GB boş; 118 GB site yedeği). Gerçek müşteri verisinden önce disk açılmalı veya ayrı sunucuya geçilmeli.
-- Üretimde yalnız Accrora kaynaklarına dokunulur. nginx değişikliğinden önce yedek ve `nginx -t`.
-- `doku` üretim işi de taşıyor ve geçmişte ağır derlemede kilitlendi: Accrora işleri CPU/bellek sınırlı konteynerde çalışır.
+- `doku` **paylaşımlı** bir ev sunucusudur (Doku platformu üretimi): elektrik ve internet kesintisi riski vardır. Gerçek müşteri verisinden önce ayrı sunucu yeniden değerlendirilir (M8).
+- Yalnız Accrora kaynaklarına dokunulur.
+- Geçmişte ağır derlemede kilitlendi: derleme ve testler CPU/bellek sınırlı konteynerde çalışır.
 - GitHub Actions kullanılmaz (hesap faturalaması kapalı); doğrulama `scripts/remote-test.sh` ile.
 - `dl380`, `yedek` (PBS) ve `doku-isci` 2026-11-28'de çevrimdışıydı.

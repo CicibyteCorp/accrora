@@ -17,8 +17,12 @@
 | K11 | 2026-11-28 | Depo `CicibyteCorp/accrora`, gizli | Varsayım | Şirket kuruluşu altında |
 | K12 | 2026-11-28 | API ayrı Fastify servisi, Drizzle, Better Auth | Varsayım | Üç istemci tek API ister |
 | K13 | 2026-11-28 | GitHub Actions yok; testler sunucuda | Onaylı (önceki projelerden süregelen talimat) | |
+| K14 | 2026-11-28 | Üretim **`doku`** (K3'ün üretim kısmının yerini alır) | Onaylı (`doku` veya `doku2` serbest) | `doku` seçildi: 297 GB boş, 31 GB RAM. `doku2` diski %96 dolu ve emekliye ayrılıyor |
+| K15 | 2026-11-28 | Geliştirme, `doku` üzerinde çalışan ajanla sürer | Onaylı | Laptopta iş yürütülmez |
 
 ## Açık kararlar
+
+- Yedeğin ikinci konumu: üretim `doku`'ya geçtiği için yedek aynı makinede kalamaz (`dl380`/PBS çevrimdışıydı)
 
 - `accrora.com` / `accrora.app` satın alınması (ücretli; kurucu yapar)
 - Apple Developer hesabı ve macOS derleme yolu (M7)
