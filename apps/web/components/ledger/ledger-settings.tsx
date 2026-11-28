@@ -1,0 +1,70 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import type { LedgerSettings } from '@accrora/api-client';
+import { t, type Locale } from '@accrora/i18n';
+import { api } from '../../lib/api.ts';
+import { LedgerNav, errorText } from './common.tsx';
+
+export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: string }) {
+  const [settings, setSettings] = useState<LedgerSettings | null>(null);
+  const [lockDate, setLockDate] = useState('');
+  const [reason, setReason] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+
+  const load = useCallback(async () => {
+    try {
+      const s = await api.ledgerSettings(id);
+      setSettings(s);
+      setLockDate(s.lockedThrough ?? '');
+    } catch (e) {
+      setError(errorText(locale, e));
+    }
+  }, [id, locale]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function run(fn: () => Promise<LedgerSettings>) {
+    setError(null);
+    setSaved(false);
+    try {
+      const s = await fn();
+      setSettings(s);
+      setLockDate(s.lockedThrough ?? '');
+      setReason('');
+      setSaved(true);
+    } catch (e) {
+      setError(errorText(locale, e));
+    }
+  }
+
+  if (!settings) return error ? <p className="error" role="alert">{error}</p> : <p>{t(locale, 'common.loading')}</p>;
+  const reopening = settings.lockedThrough !== null && (lockDate === '' || lockDate < settings.lockedThrough);
+  return (
+    <div className="stack wide">
+      <LedgerNav locale={locale} id={id} />
+      <h1>{t(locale, 'ledger.settings.title')}</h1>
+      <p className="muted">{t(locale, 'ledger.settings.baseCurrency', { currency: settings.baseCurrency })}</p>
+      <label className="check card">
+        <input type="checkbox" checked={settings.requireApproval}
+          onChange={(e) => void run(() => api.setRequireApproval(id, e.target.checked))} />
+        {t(locale, 'ledger.settings.requireApproval')}
+      </label>
+      <div className="card stack">
+        <label>
+          {t(locale, 'ledger.settings.lockDate')}
+          <input type="date" value={lockDate} onChange={(e) => setLockDate(e.target.value)} />
+        </label>
+        {!settings.lockedThrough && <p className="muted">{t(locale, 'ledger.settings.notLocked')}</p>}
+        {reopening && (
+          <label>{t(locale, 'ledger.settings.reopenReason')}<input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} required /></label>
+        )}
+        <button className="button primary" type="button"
+          onClick={() => void run(() => api.setLockDate(id, lockDate || null, reopening ? reason : undefined))}>
+          {t(locale, 'ledger.settings.save')}
+        </button>
+      </div>
+      {saved && <p role="status">✓</p>}
+      {error && <p className="error" role="alert">{error}</p>}
+    </div>
+  );
+}

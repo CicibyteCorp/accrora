@@ -67,3 +67,11 @@ code { font-size: 0.85em; }
   .topbar { flex-direction: column; align-items: flex-start; }
   table { font-size: 0.9rem; }
 }
+.wide { max-width: none; }
+.subnav { display: flex; gap: var(--space); flex-wrap: wrap; padding-bottom: 8px; border-bottom: 1px solid var(--border); }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+.check { display: flex; gap: 8px; align-items: center; }
+.num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+td:has(> .num), th:last-child { text-align: right; }
+.inline { display: inline-flex; gap: 8px; align-items: end; flex-wrap: wrap; }
+tfoot th { border-top: 2px solid var(--border); }

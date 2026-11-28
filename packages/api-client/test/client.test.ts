@@ -58,3 +58,15 @@ test('the contract accepts only currencies the accounting core supports', async 
   for (const c of supportedCurrencies) assert.ok(CreateOrganizationBody.safeParse({ ...base, baseCurrency: c }).success, c);
   for (const c of ['XXX', 'usd', 'US']) assert.equal(CreateOrganizationBody.safeParse({ ...base, baseCurrency: c }).success, false, c);
 });
+
+test('ledger amounts are sent and validated as strings, never numbers', async () => {
+  const { JournalLineInput } = await import('../src/contract.ts');
+  assert.ok(JournalLineInput.safeParse({ accountId: orgId, amount: '-12.50' }).success);
+  assert.equal(JournalLineInput.safeParse({ accountId: orgId, amount: -12.5 }).success, false);
+  assert.equal(JournalLineInput.safeParse({ accountId: orgId, amount: '1e3' }).success, false);
+  const seen: Seen[] = [];
+  const client = createClient({ baseUrl: '', fetch: fakeFetch(200, { baseCurrency: 'USD', requireApproval: false, lockedThrough: '2026-01-31' }, seen) });
+  await client.setLockDate(orgId, '2026-01-31');
+  assert.equal(seen[0]?.init.method, 'PUT');
+  assert.deepEqual(JSON.parse(String(seen[0]?.init.body)), { lockedThrough: '2026-01-31' });
+});

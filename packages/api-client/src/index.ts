@@ -1,5 +1,15 @@
 import { z } from 'zod';
 import {
+  Account,
+  AccountLedger,
+  ChartTemplate,
+  JournalEntry,
+  JournalEntrySummary,
+  LedgerSettings,
+  type CreateAccountBody,
+  type CreateJournalEntryBody,
+  type UpdateAccountBody,
+  type UpdateJournalEntryBody,
   AcceptInvitationResponse,
   AuditEntry,
   ErrorBody,
@@ -85,6 +95,37 @@ export function createClient(options: ClientOptions) {
       call(ok, 'DELETE', `${org(id)}/invitations/${encodeURIComponent(invitationId)}`),
     acceptInvitation: (token: string) => call(AcceptInvitationResponse, 'POST', '/v1/invitations/accept', { token }),
     listAudit: (id: string) => call(z.array(AuditEntry), 'GET', `${org(id)}/audit`),
+
+    // Defter (M2). Tutarlar her yönde metindir.
+    listChartTemplates: () => call(z.array(ChartTemplate), 'GET', '/v1/chart-templates'),
+    applyTemplate: (id: string, templateKey: string) =>
+      call(z.array(Account), 'POST', `${org(id)}/accounts/apply-template`, { templateKey, confirm: true }),
+    listAccounts: (id: string) => call(z.array(Account), 'GET', `${org(id)}/accounts`),
+    createAccount: (id: string, body: CreateAccountBody) => call(Account, 'POST', `${org(id)}/accounts`, body),
+    updateAccount: (id: string, accountId: string, body: UpdateAccountBody) =>
+      call(Account, 'PATCH', `${org(id)}/accounts/${encodeURIComponent(accountId)}`, body),
+    archiveAccount: (id: string, accountId: string, archived: boolean) =>
+      call(Account, 'POST', `${org(id)}/accounts/${encodeURIComponent(accountId)}/${archived ? 'archive' : 'unarchive'}`),
+    deleteAccount: (id: string, accountId: string) => call(ok, 'DELETE', `${org(id)}/accounts/${encodeURIComponent(accountId)}`),
+    accountLedger: (id: string, accountId: string) =>
+      call(AccountLedger, 'GET', `${org(id)}/accounts/${encodeURIComponent(accountId)}/ledger`),
+    ledgerSettings: (id: string) => call(LedgerSettings, 'GET', `${org(id)}/ledger/settings`),
+    setRequireApproval: (id: string, requireApproval: boolean) =>
+      call(LedgerSettings, 'PATCH', `${org(id)}/ledger/settings`, { requireApproval }),
+    setLockDate: (id: string, lockedThrough: string | null, reason?: string) =>
+      call(LedgerSettings, 'PUT', `${org(id)}/ledger/lock-date`, { lockedThrough, ...(reason ? { reason } : {}) }),
+    listJournalEntries: (id: string) => call(z.array(JournalEntrySummary), 'GET', `${org(id)}/journal-entries`),
+    getJournalEntry: (id: string, entryId: string) =>
+      call(JournalEntry, 'GET', `${org(id)}/journal-entries/${encodeURIComponent(entryId)}`),
+    createJournalEntry: (id: string, body: CreateJournalEntryBody) => call(JournalEntry, 'POST', `${org(id)}/journal-entries`, body),
+    updateJournalEntry: (id: string, entryId: string, body: UpdateJournalEntryBody) =>
+      call(JournalEntry, 'PATCH', `${org(id)}/journal-entries/${encodeURIComponent(entryId)}`, body),
+    deleteJournalEntry: (id: string, entryId: string) =>
+      call(ok, 'DELETE', `${org(id)}/journal-entries/${encodeURIComponent(entryId)}`),
+    entryAction: (id: string, entryId: string, action: 'submit' | 'approve' | 'reject' | 'post') =>
+      call(JournalEntry, 'POST', `${org(id)}/journal-entries/${encodeURIComponent(entryId)}/${action}`),
+    reverseJournalEntry: (id: string, entryId: string, date: string) =>
+      call(JournalEntry, 'POST', `${org(id)}/journal-entries/${encodeURIComponent(entryId)}/reverse`, { date }),
   };
 }
 

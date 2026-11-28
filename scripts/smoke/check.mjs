@@ -12,6 +12,12 @@ out.push(['signin unverified', (await fetch(base + '/api/auth/sign-in/email', { 
 out.push(['me anon', (await fetch(base + '/api/v1/me')).status]);
 const evil = await fetch(base + '/api/auth/sign-in/email', { method: 'POST', headers: { ...h, origin: 'https://evil.example' }, body: JSON.stringify({ email: 'smoke@x.test', password: 'x' }) });
 out.push(['foreign origin', evil.status]);
+const fakeOrg = '00000000-0000-4000-8000-000000000000';
+for (const page of ['accounts', 'journal', 'journal/new', 'ledger-settings']) {
+  const r = await fetch(`${base}/en/organizations/${fakeOrg}/${page}`);
+  out.push([`page ${page}`, r.status]);
+}
+out.push(['ledger api anon', (await fetch(base + `/api/v1/organizations/${fakeOrg}/journal-entries`)).status]);
 for (const o of out) console.log(...o);
 // Beklenen değerler: biri tutmazsa duman testi başarısız olur.
 const expected = {
@@ -22,6 +28,11 @@ const expected = {
   'signin unverified': 403,
   'me anon': 401,
   'foreign origin': 403,
+  'page accounts': 200,
+  'page journal': 200,
+  'page journal/new': 200,
+  'page ledger-settings': 200,
+  'ledger api anon': 401,
 };
 let failed = 0;
 for (const [name, value] of out) {

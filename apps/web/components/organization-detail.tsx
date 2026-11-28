@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { ApiError, type AuditEntry, type Invitation, type Member, type Organization } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
+import { LedgerNav } from './ledger/common.tsx';
 
 const invitable = ['admin', 'accountant', 'member', 'viewer'] as const;
 
@@ -63,6 +64,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
 
   return (
     <div className="stack" style={{ maxWidth: 'none' }}>
+      <LedgerNav locale={locale} id={id} />
       <h1>{org.displayName}</h1>
       <p className="muted">{org.legalName ?? ''} {org.baseCurrency} · {org.timezone}</p>
       {message && <p role="status">{message}</p>}
