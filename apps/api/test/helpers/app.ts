@@ -9,6 +9,23 @@ import type { TestDatabase } from './db.ts';
 
 export const PUBLIC_WEB_URL = 'http://web.accrora.test';
 
+/** EICAR deneme dizesi (zararsız; antivirüs testleri için standart). Depoda parçalı tutulur. */
+export const EICAR = ['X5O!P%@AP[4\\PZX54(P^)7CC)7}$', 'EICAR-STANDARD-ANTIVIRUS-TEST-FILE!$H+H*'].join('');
+
+/** Test tarayıcısı: EICAR dizesini içeren her dosyayı zararlı sayar; `down = true` iken tarayıcıya ulaşılamaz. */
+export class MemoryScanner {
+  down = false;
+  scanned = 0;
+  async scan(data: Buffer): Promise<{ clean: true } | { clean: false; signature: string }> {
+    this.scanned++;
+    if (this.down) {
+      const { ScannerUnavailableError } = await import('../../src/malware.ts');
+      throw new ScannerUnavailableError('ECONNREFUSED');
+    }
+    return data.includes(EICAR) ? { clean: false, signature: 'Eicar-Test-Signature' } : { clean: true };
+  }
+}
+
 /** Bellek içi kutu; `fail = true` iken gönderim, SMTP bağlantı hatası gibi başarısız olur. */
 export class SwitchableMailer extends MemoryMailer {
   fail = false;
@@ -23,6 +40,9 @@ export interface TestApp {
   mailer: SwitchableMailer;
   /** Fiş deposu: her test uygulaması kendi geçici dizinini kullanır. */
   attachmentsDir: string;
+  /** Zararlı bulunan yüklemelerin karantina dizini. */
+  quarantineDir: string;
+  scanner: MemoryScanner;
   /** captureLogs ile: uygulamanın yazdığı her günlük satırı. */
   logs: string[];
   /** Arka planda gönderilen e-postaların bitmesini bekler. */
@@ -35,6 +55,13 @@ export interface TestAppOptions {
   mailer?: Mailer;
   mailLimits?: Partial<MailLimits>;
   captureLogs?: boolean;
+  /** Fastify trustProxy (yalnız IP/CIDR listesi). */
+  trustProxy?: string[];
+  /** Kimlik uç noktalarının IP/hesap sınırları (src/rate-limit.ts). */
+  authLimits?: Record<string, number>;
+  /** Bellek içi test tarayıcısı yerine (ör. sahte clamd'ye bağlı ClamdScanner). */
+  scanner?: { scan(data: Buffer): Promise<{ clean: true } | { clean: false; signature: string }> };
+  publicWebUrl?: string;
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -42,22 +69,29 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
   const secret = process.env.BETTER_AUTH_SECRET;
   if (!secret) throw new Error('BETTER_AUTH_SECRET tanımlı değil');
   const attachmentsDir = await mkdtemp(join(tmpdir(), 'accrora-attachments-'));
+  const quarantineDir = await mkdtemp(join(tmpdir(), 'accrora-quarantine-'));
+  const scanner = new MemoryScanner();
   const logs: string[] = [];
   const app = await buildApp({
     attachmentsDir,
+    quarantineDir,
+    scanner: options.scanner ?? scanner,
     databaseUrl: db.appUrl,
     mailer: options.mailer ?? mailer,
-    publicWebUrl: PUBLIC_WEB_URL,
+    publicWebUrl: options.publicWebUrl ?? PUBLIC_WEB_URL,
     authSecret: secret,
+    ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}),
+    ...(options.authLimits ? { authLimits: options.authLimits } : {}),
     ...(options.mailLimits ? { mailLimits: options.mailLimits } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {
-    app, mailer, attachmentsDir, logs,
+    app, mailer, attachmentsDir, quarantineDir, scanner, logs,
     mailIdle: () => mailServiceOf(app).idle(),
     close: async () => {
       await app.close();
       await rm(attachmentsDir, { recursive: true, force: true });
+      await rm(quarantineDir, { recursive: true, force: true });
     },
   };
 }
