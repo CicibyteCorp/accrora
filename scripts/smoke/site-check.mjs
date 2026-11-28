@@ -1,0 +1,127 @@
+// Tanıtım sitesi duman testi (DECISIONS K78–K82). İki web süreci:
+//   - üretim dışı (PUBLIC_WEB_URL=http://127.0.0.1:8060): her sayfa noindex, robots.txt her şeyi yasaklar
+//   - üretim kipi (PUBLIC_WEB_URL=https://accrora.cicibyte.com, 127.0.0.1:8064): tanıtım sayfaları dizinlenir
+// Her sayfa TR ve EN'de 200, doğru lang/hreflang, her <script> nonce'lu, dış kaynak yok, yasaklı ifade yok,
+// alt bilgideki yasal bağlantılar 200, özellikler sayfası koddan doğrulanan listeyle aynı.
+const dev = 'http://127.0.0.1:8060';
+const prodLocal = 'http://127.0.0.1:8064';
+const PROD = 'https://accrora.cicibyte.com';
+const locales = ['tr', 'en'];
+const slugs = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies'];
+const FEATURES = [
+  'ledger', 'chart-of-accounts', 'journal-approval', 'period-lock', 'contacts', 'income-expense-receipts',
+  'sales-invoices', 'credit-notes', 'supplier-bills', 'payments', 'pdf-invoices', 'aging', 'reports',
+  'csv-export', 'teams', 'two-factor', 'languages',
+];
+const FORBIDDEN = [
+  /\bprice/i, /\bpricing/i, /fiyat/i, /ücret/i, /\bfree\b/i, /ücretsiz/i, /\bcertif/i, /sertifika/i,
+  /e-?fatura/i, /e-?invoice/i, /e-?arşiv/i, /e-?defter/i, /\bcomplian/i, /uyumlu/i, /beyanname/i,
+  /tax filing/i, /bank (feed|connection|sync)/i, /banka (bağlantı|entegrasyon)/i, /testimonial/i,
+];
+
+let failed = 0;
+let checks = 0;
+function check(name, ok, detail = '') {
+  checks++;
+  if (!ok) { failed++; console.error(`SITE FAIL ${name}${detail ? `: ${detail}` : ''}`); }
+}
+const path = (l, s) => `/${l}${s ? `/${s}` : ''}`;
+const attrs = (tag) => Object.fromEntries([...tag.matchAll(/([a-zA-Z-]+)="([^"]*)"/g)].map((m) => [m[1].toLowerCase(), m[2].replace(/&amp;/g, '&')]));
+const tags = (html, name) => [...html.matchAll(new RegExp(`<${name}\\b[^>]*>`, 'gi'))].map((m) => attrs(m[0]));
+const text = (html) => html.replace(/<script[\s\S]*?<\/script>/g, ' ').replace(/<style[\s\S]*?<\/style>/g, ' ').replace(/<[^>]+>/g, ' ').replace(/&[a-z#0-9]+;/gi, ' ');
+
+async function waitFor(base) {
+  for (let i = 0; i < 60; i++) { try { if ((await fetch(base + '/tr')).status < 500) return; } catch {} await new Promise((r) => setTimeout(r, 1000)); }
+}
+
+async function pageChecks(base, origin, prod) {
+  for (const l of locales) {
+    for (const s of slugs) {
+      const p = path(l, s);
+      const r = await fetch(base + p, { redirect: 'manual' });
+      const html = await r.text();
+      check(`${origin} ${p} status`, r.status === 200, String(r.status));
+      check(`${p} lang`, html.includes(`<html lang="${l}"`));
+      for (const [lang, target] of [['tr', path('tr', s)], ['en', path('en', s)], ['x-default', path('tr', s)]]) {
+        check(`${p} hreflang ${lang}`, tags(html, 'link').some((t) => t.rel === 'alternate' && t.hreflang === lang && t.href === origin + target), lang);
+      }
+      check(`${p} canonical`, tags(html, 'link').some((t) => t.rel === 'canonical' && t.href === origin + p));
+      check(`${p} title`, /<title>[^<]{3,}<\/title>/.test(html));
+      check(`${p} description`, tags(html, 'meta').some((t) => t.name === 'description' && (t.content ?? '').length >= 20));
+      const csp = r.headers.get('content-security-policy') ?? '';
+      const nonce = /'nonce-([A-Za-z0-9+/=]+)'/.exec(csp)?.[1];
+      const scripts = [...html.matchAll(/<script\b[^>]*>/g)].map((m) => m[0]);
+      check(`${p} script nonce`, Boolean(nonce) && scripts.length > 0 && scripts.every((t) => t.includes(`nonce="${nonce}"`)));
+      check(`${p} csp self only`, !/https?:\/\//.test(csp.replace(/upgrade-insecure-requests/, '')), csp);
+      // Dış köken yok: src/href yalnız göreli, kendi kökü, mailto: veya tel:.
+      const urls = [...html.matchAll(/\b(?:src|href|action|srcSet|imageSrcSet)="([^"]+)"/gi)].map((m) => m[1]);
+      const external = urls.filter((u) => /^(https?:)?\/\//i.test(u) && !u.startsWith(origin + '/') && u !== origin);
+      check(`${p} no external origins`, external.length === 0, external.join(' '));
+      const visible = text(html);
+      for (const w of FORBIDDEN) check(`${p} forbidden ${w}`, !w.test(visible));
+      // Cloudflare e-posta gizleme vb. dönüşümler sayfaya nonce'suz betik eklemesin (K82).
+      check(`${p} cache-control no-transform`, /\bno-transform\b/.test(r.headers.get('cache-control') ?? ''), String(r.headers.get('cache-control')));
+      check(`${p} mailto intact`, s !== 'contact' || html.includes('href="mailto:info@cicibyte.com"'));
+      const tag = r.headers.get('x-robots-tag');
+      const meta = tags(html, 'meta').find((t) => t.name === 'robots')?.content ?? null;
+      if (prod) {
+        check(`${p} prod no x-robots-tag`, tag === null, String(tag));
+        check(`${p} prod no robots meta`, meta === null || !/noindex/.test(meta), String(meta));
+      } else {
+        check(`${p} non-prod x-robots-tag`, tag === 'noindex, nofollow', String(tag));
+        check(`${p} non-prod robots meta`, meta !== null && /noindex/.test(meta), String(meta));
+      }
+      if (s === 'features') {
+        const ids = [...html.matchAll(/data-feature="([a-z-]+)"/g)].map((m) => m[1]);
+        check(`${p} feature list`, JSON.stringify(ids) === JSON.stringify(FEATURES), ids.join(','));
+      }
+      if (s === '') {
+        check(`${p} sign-up link`, html.includes(`href="/${l}/sign-up"`));
+        // Alt bilgideki her bağlantı (yasal bağlantılar dahil) çözülür.
+        const footer = /<footer[\s\S]*?<\/footer>/.exec(html)?.[0] ?? '';
+        const links = [...footer.matchAll(/href="(\/[^"]*)"/g)].map((m) => m[1]);
+        for (const legal of ['privacy', 'terms', 'cookies']) check(`${p} footer ${legal}`, links.includes(`/${l}/${legal}`));
+        for (const link of links) check(`${p} footer link ${link}`, (await fetch(base + link)).status === 200, link);
+        check(`${p} footer mailto`, footer.includes('href="mailto:info@cicibyte.com"'));
+      }
+    }
+  }
+}
+
+await waitFor(dev);
+await waitFor(prodLocal);
+await pageChecks(dev, dev, false);
+await pageChecks(prodLocal, PROD, true);
+
+// Uygulama sayfaları üretimde de dizinlenmez; kayıt ekranı koşullara ve gizliliğe bağlanır.
+for (const p of ['/en/sign-in', '/tr/sign-up', '/en/organizations']) {
+  const r = await fetch(prodLocal + p);
+  check(`prod ${p} noindex`, r.status === 200 && r.headers.get('x-robots-tag') === 'noindex', `${r.status} ${r.headers.get('x-robots-tag')}`);
+}
+for (const l of locales) {
+  const html = await (await fetch(`${dev}/${l}/sign-up`)).text();
+  check(`${l} sign-up legal links`, html.includes(`href="/${l}/terms"`) && html.includes(`href="/${l}/privacy"`));
+}
+// Uygulama ekranları ve API de dönüştürülmez (K82).
+for (const p of ['/tr/sign-in', '/en/sign-up', '/tr/organizations', '/en/account/security', '/tr/forgot-password', '/api/v1/health', '/api/v1/me']) {
+  const r = await fetch(dev + p);
+  check(`${p} cache-control no-transform`, /\bno-transform\b/.test(r.headers.get('cache-control') ?? ''), `${r.status} ${r.headers.get('cache-control')}`);
+}
+check('unknown locale 404', (await fetch(dev + '/de/features')).status === 404);
+
+const devRobots = await (await fetch(dev + '/robots.txt')).text();
+check('non-prod robots disallow all', /User-Agent: \*\s+Disallow: \/\s*$/i.test(devRobots.trim()), devRobots);
+check('non-prod robots no sitemap', !/Sitemap:/i.test(devRobots));
+const prodRobots = await (await fetch(prodLocal + '/robots.txt')).text();
+for (const l of locales) for (const s of slugs) check(`prod robots allow ${path(l, s)}`, prodRobots.includes(`Allow: ${s ? path(l, s) : `/${l}$`}`));
+check('prod robots disallow rest', /Disallow: \/\s/.test(prodRobots + '\n'));
+check('prod robots sitemap', prodRobots.includes(`Sitemap: ${PROD}/sitemap.xml`));
+const sitemap = await fetch(prodLocal + '/sitemap.xml');
+const xml = await sitemap.text();
+check('sitemap 200 xml', sitemap.status === 200 && /xml/.test(sitemap.headers.get('content-type') ?? ''));
+check('sitemap urls', (xml.match(/<url>/g) ?? []).length === slugs.length * locales.length, String((xml.match(/<url>/g) ?? []).length));
+check('sitemap https only', !xml.includes('http://127.0.0.1') && xml.includes(`<loc>${PROD}/en/features</loc>`));
+check('sitemap hreflang', xml.includes(`hreflang="tr" href="${PROD}/tr/features"`) && xml.includes(`hreflang="x-default"`));
+
+console.log(failed ? `site smoke: ${failed} of ${checks} checks failed` : `site smoke: all ${checks} checks passed`);
+process.exit(failed ? 1 : 0);
