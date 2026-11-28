@@ -208,22 +208,24 @@ describe('trying to bypass document rules', () => {
     assert.equal(forged.json().error.code, 'document_mismatch');
   });
 
-  test('editing a document entry through the journal API makes it unpostable', async () => {
+  test('a document entry cannot be edited or deleted through the journal API (0016, A25)', async () => {
     const doc = LedgerDocument.parse((await accountant.post(`${base()}/documents`, expense({ reference: 'SIDE-1' }))).json());
-    const side = await accountant.patch(`${base()}/journal-entries/${doc.journalEntryId}`, {
-      lines: [{ accountId: acc.software, amount: '999.00' }, { accountId: acc.bank, amount: '-999.00' }],
-    });
-    assert.equal(side.statusCode, 200);
-    const r = await accountant.post(`${base()}/documents/${doc.id}/post`);
-    assert.equal(r.statusCode, 409);
-    assert.equal(r.json().error.code, 'document_mismatch');
-    const viaJournal = await accountant.post(`${base()}/journal-entries/${doc.journalEntryId}/post`);
-    assert.equal(viaJournal.json().error.code, 'document_mismatch');
-    const date = await accountant.patch(`${base()}/journal-entries/${doc.journalEntryId}`, {
-      date: '2026-11-25', lines: [{ accountId: acc.software, amount: '120.00' }, { accountId: acc.bank, amount: '-120.00' }],
-    });
-    assert.equal(date.statusCode, 200);
-    assert.equal((await accountant.post(`${base()}/documents/${doc.id}/post`)).json().error.code, 'document_mismatch');
+    for (const body of [
+      { lines: [{ accountId: acc.software, amount: '999.00' }, { accountId: acc.bank, amount: '-999.00' }] },
+      { date: '2026-11-25' },
+    ]) {
+      const side = await accountant.patch(`${base()}/journal-entries/${doc.journalEntryId}`, body);
+      assert.equal(side.statusCode, 409);
+      assert.equal(side.json().error.code, 'linked_entry_not_editable');
+    }
+    assert.equal((await accountant.delete(`${base()}/journal-entries/${doc.journalEntryId}`)).statusCode, 409);
+    // Belge kendi yolundan düzenlenir ve kesinleşir; kayıt belgeyi izler.
+    assert.equal((await accountant.patch(`${base()}/documents/${doc.id}`, { amount: '120.00', date: '2026-11-25' })).statusCode, 200);
+    const posted = await accountant.post(`${base()}/documents/${doc.id}/post`);
+    assert.equal(posted.statusCode, 200, posted.body);
+    const entry = (await accountant.get(`${base()}/journal-entries/${doc.journalEntryId}`)).json();
+    assert.equal(entry.date, '2026-11-25');
+    assert.deepEqual(entry.lines.map((l: { amount: string }) => l.amount), ['120.00', '-120.00']);
   });
 
   test('a document cannot switch to an unfit contact, and voiding respects the period lock', async (t2) => {

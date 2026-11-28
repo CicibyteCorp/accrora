@@ -25,7 +25,7 @@ import type { Auth } from '../auth.ts';
 import { amount as csvAmount, csvDocument, text as csvText } from '../csv.ts';
 import { withContext, type Db, type Tx } from '../db/client.ts';
 import {
-  account, attachment, contact, documentVoid, invoice, invoiceLine, invoiceProfile, journalEntry, journalLine, organization, payment,
+  account, attachment, contact, documentVoid, invoice, invoiceLine, invoiceProfile, journalEntry, organization, payment,
 } from '../db/schema.ts';
 import { contentDisposition, detectFileType, MAX_ATTACHMENT_BYTES, safeDisplayName } from '../files.ts';
 import { HttpError, notFound, parse } from '../http.ts';
@@ -279,15 +279,6 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     return a.id;
   }
 
-  /** Faturanın yevmiye satırları: satış → kontrol borç (toplam), satırlar alacak; dekont ve tedarikçi faturası tersi. */
-  function entryLines(kind: string, control: string, total: bigint, lines: ParsedLine[], currency: string) {
-    const sign = kind === 'sales' ? 1n : -1n;
-    return [
-      { accountId: control, amount: money(sign * total, currency), description: null },
-      ...lines.map((l) => ({ accountId: l.accountId, amount: money(-sign * l.amountMinor, currency), description: l.description ? l.description.slice(0, 500) : null })),
-    ];
-  }
-
   function entryDescription(kind: string, contactName: string, reference?: string | null) {
     const label = kind === 'sales' ? 'Sales invoice' : kind === 'credit_note' ? 'Credit note' : 'Supplier bill';
     return `${label} · ${contactName}${reference ? ` · ${reference}` : ''}`.slice(0, 500);
@@ -373,8 +364,8 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         supplierReference, terms: body.terms ?? null, notes: body.notes, controlAccountId: control, currency, totalMinor: total,
         journalEntryId: entryId, idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? hash : null,
       });
+      // Kaydın satırları faturadan veritabanı tetikleyicisince üretilir (0016, A25).
       await insertInvoiceLines(tx, ctx.tenantId, invoiceId, lines);
-      await ledger.insertLines(tx, ctx.tenantId, entryId, currency, entryLines(body.kind, control, total, lines, currency));
       await doAudit(tx, request, ctx, 'invoice.created', 'invoice', invoiceId, { kind: body.kind, lines: lines.length });
       return { status: 201, view: await invoiceView(tx, ctx.tenantId, invoiceId) };
     }), invoiceView));
@@ -394,7 +385,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       const dueDate = r.kind === 'credit_note' ? null : body.dueDate ?? r.dueDate;
       if (dueDate !== null && dueDate < issueDate) throw new HttpError(400, 'invalid_request', 'dueDate: the due date cannot be before the issue date');
       const contactId = body.contactId ?? r.contactId;
-      const c = await assertContact(tx, ctx.tenantId, contactId);
+      await assertContact(tx, ctx.tenantId, contactId);
       const control = body.controlAccountId ?? r.controlAccountId;
       let lines: ParsedLine[];
       let total = r.totalMinor;
@@ -411,14 +402,11 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         ...(body.terms !== undefined ? { terms: body.terms } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
       }).where(and(eq(invoice.tenantId, ctx.tenantId), eq(invoice.id, r.id)));
-      await tx.update(journalEntry).set({ entryDate: issueDate, description: entryDescription(r.kind, c.name, supplierReference) })
-        .where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, r.journalEntryId)));
+      // Kaydın başlığı ve satırları faturadan veritabanı tetikleyicisince yeniden üretilir (0016, A25).
       if (body.lines) {
         await tx.delete(invoiceLine).where(and(eq(invoiceLine.tenantId, ctx.tenantId), eq(invoiceLine.invoiceId, r.id)));
         await insertInvoiceLines(tx, ctx.tenantId, r.id, lines);
       }
-      await tx.delete(journalLine).where(and(eq(journalLine.tenantId, ctx.tenantId), eq(journalLine.entryId, r.journalEntryId)));
-      await ledger.insertLines(tx, ctx.tenantId, r.journalEntryId, r.currency, entryLines(r.kind, control, total, lines, r.currency));
       await doAudit(tx, request, ctx, 'invoice.updated', 'invoice', r.id, { fields: Object.keys(body) });
       return invoiceView(tx, ctx.tenantId, r.id);
     }));
@@ -443,6 +431,18 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
   async function voidLinked(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, target: { invoiceId?: string; paymentId?: string },
     entryId: string, body: z.output<typeof VoidBody>) {
     const hash = ledger.requestHash({ void: target, date: body.date, reason: body.reason ?? '' });
+    // Reddedilmiş (taslağa dönmüş) iptal belge yolundan yeniden gönderilir; genel yevmiyeden düzenlenemez (A25).
+    const [existing] = await tx.select({ entryId: documentVoid.reversalEntryId, status: journalEntry.status }).from(documentVoid)
+      .innerJoin(journalEntry, and(eq(journalEntry.tenantId, documentVoid.tenantId), eq(journalEntry.id, documentVoid.reversalEntryId)))
+      .where(and(eq(documentVoid.tenantId, ctx.tenantId),
+        target.invoiceId ? eq(documentVoid.invoiceId, target.invoiceId) : eq(documentVoid.paymentId, target.paymentId!)));
+    if (existing) {
+      if (existing.status !== 'draft') throw new HttpError(409, 'already_voided', 'this document has already been voided');
+      const settings = await tx.execute<{ require_approval: boolean }>(sql`select require_approval from ledger_settings where tenant_id = ${ctx.tenantId}`);
+      const to = settings.rows[0]?.require_approval ? 'pending_approval' : 'posted';
+      await ledger.setEntryStatus(tx, request, ctx, existing.entryId, to, to === 'posted' ? 'journal.posted' : 'journal.submitted', true);
+      return hash;
+    }
     await ledger.reverseInTx(tx, request, ctx, entryId, body.date, body.idempotencyKey, hash, {
       linked: true,
       beforeStatus: async (reversalId) => {
@@ -520,7 +520,6 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         journalEntryId: entryId, idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? hash : null,
       });
       await insertInvoiceLines(tx, ctx.tenantId, id, lines);
-      await ledger.insertLines(tx, ctx.tenantId, entryId, original.currency, entryLines('credit_note', original.controlAccountId, total, lines, original.currency));
       await doAudit(tx, request, ctx, 'credit_note.created', 'invoice', id, { originalInvoiceId: original.id });
       return { status: 201, view: await invoiceView(tx, ctx.tenantId, id) };
     }), invoiceView));
@@ -563,11 +562,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         cashAccountId: body.cashAccountId, reference: body.reference ?? null, description: body.description, journalEntryId: entryId,
         idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? hash : null,
       });
-      const [debit, credit] = kind === 'receipt' ? [body.cashAccountId, inv.controlAccountId] : [inv.controlAccountId, body.cashAccountId];
-      await ledger.insertLines(tx, ctx.tenantId, entryId, inv.currency, [
-        { accountId: debit, amount: money(amountMinor, inv.currency), description: null },
-        { accountId: credit, amount: money(-amountMinor, inv.currency), description: null },
-      ]);
+      // Satırlar ödemeden veritabanı tetikleyicisince üretilir (0016, A25).
       await doAudit(tx, request, ctx, 'payment.recorded', 'payment', id, { invoiceId: inv.id, kind });
       // Onay zorunluysa onaya gider (dört göz); değilse hemen kesinleşir.
       const settings = await tx.execute<{ require_approval: boolean }>(sql`select require_approval from ledger_settings where tenant_id = ${ctx.tenantId}`);
@@ -642,20 +637,28 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       const profile = await profileOf(tx, ctx.tenantId);
       const [buyer] = await tx.select().from(contact).where(and(eq(contact.tenantId, ctx.tenantId), eq(contact.id, r.contactId)));
       const locale = org?.locale === 'tr' ? 'tr' as const : 'en' as const;
+      // 0016 öncesi kesilmiş satırda kesim anı bilgisi yoktur (hiçbir ortamda böyle satır yoktu); o zaman güncel bilgi.
+      const frozen = r.sellerName !== null;
       const taxMinor = view.lines.filter((l) => l.isTax).reduce((s, l) => s + parseMoney(l.amount, r.currency).minor, 0n);
       return {
         filename: `${view.number}.pdf`,
         pdf: {
           locale, kind: r.kind as 'sales' | 'credit_note', number: view.number!, issueDate: r.issueDate, dueDate: r.dueDate,
           originalNumber: view.originalInvoice?.number ?? null, currency: r.currency,
+          // Kesim anında faturaya sabitlenen satıcı/alıcı bilgileri (A24); sonradan yapılan değişiklikler basılmaz.
           seller: {
-            name: pdfText(profile.legalName || org?.legalName || org?.displayName, 300),
-            lines: [pdfText(profile.address, 500, true), pdfText(profile.taxId, 50), pdfText(profile.email, 320), pdfText(profile.phone, 50)].filter(Boolean),
+            name: pdfText(frozen ? r.sellerName : profile.legalName || org?.legalName || org?.displayName, 300),
+            lines: (frozen
+              ? [pdfText(r.sellerAddress, 500, true), pdfText(r.sellerTaxId, 50), pdfText(r.sellerEmail, 320), pdfText(r.sellerPhone, 50)]
+              : [pdfText(profile.address, 500, true), pdfText(profile.taxId, 50), pdfText(profile.email, 320), pdfText(profile.phone, 50)]).filter(Boolean),
           },
-          buyer: { name: pdfText(buyer?.name, 200), lines: [pdfText(buyer?.taxId, 50), pdfText(buyer?.email, 320)].filter(Boolean) },
+          buyer: frozen
+            ? { name: pdfText(r.buyerName, 200), lines: [pdfText(r.buyerTaxId, 50), pdfText(r.buyerEmail, 320)].filter(Boolean) }
+            : { name: pdfText(buyer?.name, 200), lines: [pdfText(buyer?.taxId, 50), pdfText(buyer?.email, 320)].filter(Boolean) },
+          stamp: view.status === 'voided' ? 'void' as const : view.status === 'void_pending' ? 'void_pending' as const : null,
           terms: r.terms ? pdfText(r.terms, 200) : null,
           notes: pdfText(r.notes, 2000, true),
-          footer: pdfText(profile.footer, 500),
+          footer: pdfText(frozen ? r.sellerFooter : profile.footer, 500),
           lines: view.lines.map((l) => ({ description: pdfText(l.description, 500), quantity: l.quantity, unitPrice: l.unitPrice, amount: l.amount, isTax: l.isTax })),
           subtotal: fmt(r.totalMinor - taxMinor, r.currency), tax: fmt(taxMinor, r.currency), total: view.total,
         },

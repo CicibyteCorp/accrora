@@ -201,6 +201,9 @@ const domainErrors: Record<string, [number, string]> = {
   linked_entry_reverse_forbidden: [409, 'this entry belongs to an invoice or payment; void it there'],
   attachment_invoice_kind: [409, 'only supplier bills hold attachments'],
   ledger_is_append_only: [409, 'this record cannot be changed or deleted'],
+  linked_entry_not_editable: [409, 'this entry belongs to a document; change the document instead'],
+  invoice_snapshot_at_issue: [400, 'seller and buyer details are recorded only when the invoice is issued'],
+  void_before_applications: [400, 'a void cannot be dated before the payments and credit notes it undoes'],
 };
 
 /** Benzersizlik ihlalleri: kısıt adına göre anlamlı kod. */

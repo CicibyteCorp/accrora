@@ -90,9 +90,10 @@ describe('A16 invoice numbers', () => {
     assert.equal(second.number, first.number + 1);
     // Taslak sayaç tüketmez; başarısız kesinleştirme (geri alınan işlem) de tüketmez.
     await assert.rejects(asApp(db.app, A, async (c) => {
-      const bad = await insertInvoice(c, orgA, { ...sales(), entryLines: [[acc.ar!, 999], [acc.sales!, -999]] });
+      const bad = await insertInvoice(c, orgA, sales());
+      await c.query(`update invoice set total_minor = 999 where id = $1`, [bad.id]);
       await post(c, bad.entry);
-    }), fails('invoice_mismatch'));
+    }), (e: { message?: string }) => ['invoice_mismatch', 'entry_unbalanced'].includes(e.message ?? ''));
     const third = await issued();
     assert.equal(third.number, second.number + 1, 'a rolled back issue leaves no gap');
     // Dekontların ayrı serisi vardır ve 1'den başlar.
@@ -194,7 +195,7 @@ describe('A18 single accounting path', () => {
       const p = await insertPayment(c, orgA, { invoice: inv.id, amount: 100, cash: acc.bank!, control: acc.ar!, post: false });
       await c.query(`update journal_line set account_id = $2 where entry_id = $1 and amount_minor < 0`, [p.entry, acc.sales]);
       await post(c, p.entry);
-    }), fails('invoice_mismatch'));
+    }), fails('linked_entry_not_editable'));
     // Kasa hesabı yerine gelir hesabı: tahsilat satırı zaten reddedilir.
     await assert.rejects(asApp(db.app, A, (c) => insertPayment(c, orgA, { invoice: inv.id, amount: 100, cash: acc.sales!, control: acc.ar! })), fails('payment_account_type'));
   });
@@ -213,26 +214,42 @@ describe('A18 single accounting path', () => {
   });
 
   test('A18 lines must mirror the invoice: total, accounts, amounts and date', async () => {
+    // Uygulama bağlı kaydın satırını ve başlığını doğrudan yazamaz (A25).
     for (const entryLines of [
       [[acc.ar!, 1000], [acc.returns!, -1000]],
-      [[acc.ar!, 1001], [acc.sales!, -1001]],
-      [[acc.ar!, 500], [acc.sales!, -500], [acc.ar!, 500], [acc.sales!, -500]],
+      [[acc.ar!, 500], [acc.sales!, -500]],
     ] as [string, number][][]) {
-      await assert.rejects(asApp(db.app, A, async (c) => {
-        const x = await insertInvoice(c, orgA, { ...sales(), entryLines });
-        await post(c, x.entry);
-      }), fails('invoice_mismatch'));
+      await assert.rejects(asApp(db.app, A, (c) => insertInvoice(c, orgA, { ...sales(), entryLines })), fails('linked_entry_not_editable'));
     }
     await assert.rejects(asApp(db.app, A, async (c) => {
       const x = await insertInvoice(c, orgA, sales());
       await c.query(`update journal_entry set entry_date = '2026-11-02' where id = $1`, [x.entry]);
-      await post(c, x.entry);
-    }), fails('invoice_mismatch'));
+    }), fails('linked_entry_not_editable'));
     await assert.rejects(asApp(db.app, A, async (c) => {
       const x = await insertInvoice(c, orgA, sales());
       await c.query(`update invoice set total_minor = 5 where id = $1`, [x.id]);
       await post(c, x.entry);
-    }), fails('invoice_mismatch'));
+    }), (e: { message?: string }) => ['invoice_mismatch', 'entry_unbalanced'].includes(e.message ?? ''));
+    // İkinci savunma: koruma tablo sahibince kapatılıp satırlar değiştirilse de kayıt faturayla uyuşmadan kesinleşmez.
+    const x = await asApp(db.app, A, (c) => insertInvoice(c, orgA, sales()));
+    for (const tamper of [
+      `update journal_line set account_id = '${acc.returns}' where entry_id = $1 and amount_minor < 0`,
+      `update journal_line set amount_minor = amount_minor * 2 where entry_id = $1`,
+      `update journal_entry set entry_date = '2026-11-02' where id = $1`,
+    ]) {
+      const c = await db.owner.connect();
+      try {
+        await c.query('begin');
+        await c.query('alter table journal_line disable trigger journal_line_linked_guard');
+        await c.query('alter table journal_entry disable trigger journal_entry_invoicing_link');
+        await c.query(tamper, [x.entry]);
+        await c.query(`update journal_entry set status = 'posted' where id = $1`, [x.entry]);
+        await assert.rejects(c.query('commit'), fails('invoice_mismatch'), tamper);
+      } finally {
+        await c.query('rollback').catch(() => {});
+        c.release();
+      }
+    }
   });
 
   test('A18 the payable side mirrors: bill Dr expense / Cr payable, payment Dr payable / Cr bank', async () => {

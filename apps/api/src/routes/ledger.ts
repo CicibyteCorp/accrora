@@ -412,6 +412,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
       const body = parse(UpdateJournalEntryBody, request.body);
       const current = await loadEntry(tx, ctx.tenantId, entryId);
       if (current.entry.status === 'posted') throw new HttpError(409, 'posted_entry_immutable', 'a posted entry cannot be changed; reverse it instead');
+      if (await linkedEntry(tx, ctx.tenantId, entryId)) throw new HttpError(409, 'linked_entry_not_editable', 'this entry belongs to a document; change the document instead');
       if (current.entry.status !== 'draft') throw new HttpError(409, 'entry_not_editable', 'only drafts can be edited');
       const changes: Partial<typeof journalEntry.$inferInsert> = {};
       if (body.date !== undefined) changes.entryDate = body.date;
@@ -431,6 +432,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
   app.delete(`${base}/journal-entries/:entryId`, async (request) =>
     inTenant(request, 'ledger.write', async (tx, ctx) => {
       const entryId = idParam(request, 'entryId');
+      if (await linkedEntry(tx, ctx.tenantId, entryId)) throw new HttpError(409, 'linked_entry_not_editable', 'this entry belongs to a document; change the document instead');
       const deleted = await tx.delete(journalEntry).where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, entryId))).returning({ id: journalEntry.id });
       if (!deleted.length) throw notFound();
       await auditEntry(tx, request, ctx, 'journal.draft_deleted', entryId);
@@ -464,6 +466,17 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
    * Ters kayıt (tek yol): satırlar packages/core reverseEntry ile üretilir; kaynak bağlantısı korunur (A8, A13).
    * Aynı idempotency anahtarı ve özet → mevcut ters kayıt (replayed); farklı özet → 409.
    */
+  /** Kayıt bir belgeye (fatura, ödeme, iptal satırı, M3 belgesi) bağlı mı? Bağlıysa yalnız belge yolundan değişir (A25). */
+  async function linkedEntry(tx: Tx, tenantId: string, entryId: string): Promise<boolean> {
+    // Uygulama rolü RLS altında okur (yalnız kendi kiracısı); veritabanı aynı kuralı tetikleyiciyle de zorlar.
+    const r = await tx.execute<{ linked: boolean }>(sql`select
+      exists (select 1 from invoice where tenant_id = ${tenantId} and journal_entry_id = ${entryId})
+      or exists (select 1 from payment where tenant_id = ${tenantId} and journal_entry_id = ${entryId})
+      or exists (select 1 from document_void where tenant_id = ${tenantId} and reversal_entry_id = ${entryId})
+      or exists (select 1 from ledger_document where tenant_id = ${tenantId} and journal_entry_id = ${entryId}) as linked`);
+    return r.rows[0]?.linked === true;
+  }
+
   /** Kayıt bir faturaya, dekonta veya tahsilat/ödemeye bağlı mı (M4)? */
   async function invoicingLink(tx: Tx, tenantId: string, entryId: string): Promise<boolean> {
     const [i] = await tx.select({ id: invoice.id }).from(invoice).where(and(eq(invoice.tenantId, tenantId), eq(invoice.journalEntryId, entryId)));

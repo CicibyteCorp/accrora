@@ -16,7 +16,7 @@ import {
 } from '@accrora/api-client/contract';
 import { audit } from '../audit.ts';
 import { withContext, type Db, type Tx } from '../db/client.ts';
-import { account, attachment, contact, journalEntry, journalLine, ledgerDocument } from '../db/schema.ts';
+import { account, attachment, contact, journalEntry, ledgerDocument } from '../db/schema.ts';
 import { contentDisposition, detectFileType, MAX_ATTACHMENT_BYTES, safeDisplayName } from '../files.ts';
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
@@ -183,15 +183,6 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
     };
   }
 
-  /** Belgenin yevmiye satırları: gider → kategori borç, ödeme alacak; gelir → ödeme borç, kategori alacak. */
-  function linesFor(kind: string, amountMinor: bigint, currency: string, category: string, payment: string) {
-    const [debit, credit] = kind === 'expense' ? [category, payment] : [payment, category];
-    return [
-      { accountId: debit, amount: money(amountMinor, currency), description: null },
-      { accountId: credit, amount: money(-amountMinor, currency), description: null },
-    ];
-  }
-
   async function assertAccounts(tx: Tx, tenantId: string, ids: string[]) {
     const found = await tx.select({ id: account.id }).from(account).where(and(eq(account.tenantId, tenantId), inArray(account.id, ids)));
     if (new Set(found.map((f) => f.id)).size !== new Set(ids).size) throw new HttpError(400, 'invalid_account', 'unknown account');
@@ -261,7 +252,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
           categoryAccountId: body.categoryAccountId, paymentAccountId: body.paymentAccountId, journalEntryId: entryId,
           idempotencyKey: key ?? null, requestHash: key ? hash : null,
         });
-        await ledger.insertLines(tx, ctx.tenantId, entryId, currency, linesFor(body.kind, amountMinor, currency, body.categoryAccountId, body.paymentAccountId));
+        // Kaydın satırları belgeden veritabanı tetikleyicisince üretilir (0016, A25).
         await doAudit(tx, request, ctx, `document.created`, 'document', docId, { kind: body.kind });
         if (body.post) await ledger.setEntryStatus(tx, request, ctx, entryId, 'posted', 'journal.posted', true);
         return { status: 201, view: await documentView(tx, ctx.tenantId, docId) };
@@ -295,11 +286,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
         ...(body.reference !== undefined ? { reference: body.reference } : {}),
         ...(body.contactId !== undefined ? { contactId: body.contactId } : {}),
       }).where(and(eq(ledgerDocument.tenantId, ctx.tenantId), eq(ledgerDocument.id, documentId)));
-      // Kayıt da aynı işlemde: başlık ve satırlar belgeden yeniden üretilir (katkıda bulunan olarak izlenir).
-      await tx.update(journalEntry).set({ entryDate: date, description })
-        .where(and(eq(journalEntry.tenantId, ctx.tenantId), eq(journalEntry.id, d.journalEntryId)));
-      await tx.delete(journalLine).where(and(eq(journalLine.tenantId, ctx.tenantId), eq(journalLine.entryId, d.journalEntryId)));
-      await ledger.insertLines(tx, ctx.tenantId, d.journalEntryId, d.currency, linesFor(d.kind, amountMinor, d.currency, category, payment));
+      // Kaydın başlığı ve satırları belgeden veritabanı tetikleyicisince yeniden üretilir (0016, A25).
       await doAudit(tx, request, ctx, 'document.updated', 'document', documentId, { fields: Object.keys(body) });
       return documentView(tx, ctx.tenantId, documentId);
     }));

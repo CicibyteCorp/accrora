@@ -29,10 +29,13 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A21 | Fatura durumu ve vadesinin geçmesi hesaplanır, saklanmaz; ödeme iptali faturanın açık bakiyesini ve durumunu geri getirir; hiçbir belge kaydı silinmez | — | M4 |
 | A22 | Alacak/borç yaşlandırma yalnız defterden üretilir; kontrol hesaplarının defter bakiyesiyle fark her zaman ayrı satırda gösterilir, gizlenmez | — | M4 (rapor) |
 | A23 | Vergi otomatik hesaplanmaz; yalnız kullanıcının seçtiği hesaba elle girilen ayrı satırdır (kasa/banka, alacak, borç, kredi kartı, özkaynak olamaz); uyumluluk iddiası yoktur | — | M4 |
+| A24 | Kesilmiş satış faturası ve dekontun satıcı ve alıcı bilgileri kesim anında belgeye sabitlenir; sonradan profil veya kişi değişse de belge (PDF) değişmez | — | M4 (0016) |
+| A25 | Belgeye (fatura, ödeme, iptal, M3 belgesi) bağlı kaydın başlığı ve satırları yalnız belgeden üretilir; genel yevmiyeden düzenlenemez ve silinemez | — | M4 (0016) |
+| A26 | Fatura iptali, faturaya uygulanmış kayıtların ve onların iptallerinin en son tarihinden önce olamaz | — | M4 (0016) |
 
 A14 bir varsayımdır ve muhasebe incelemesinde doğrulanmalıdır.
 
-M4 kuralları `apps/api/drizzle/0015_invoicing_rules.sql` ile zorlanır. Testler (adları kural numarasıyla başlar):
+M4 kuralları `apps/api/drizzle/0015_invoicing_rules.sql` ve `0016_review_fixes_m4.sql` ile zorlanır. Testler (adları kural numarasıyla başlar):
 
 | Kural | Test |
 |---|---|
@@ -44,6 +47,10 @@ M4 kuralları `apps/api/drizzle/0015_invoicing_rules.sql` ile zorlanır. Testler
 | A21 | `invoicing-db.test.ts` "A21 …", `invoicing-api.test.ts` "overdue is computed", "voiding a payment restores the state" |
 | A22 | `invoicing-api.test.ts` "A22 …" (elle hesaplanmış kovalar, defterle fark satırı, CSV) |
 | A23 | `invoicing-db.test.ts` "A23 …", `invoicing-api.test.ts` kabul testi (vergi satırı) |
+| A24 | `invoicing-review.test.ts` "1) …" (PDF metni çıkarılarak; tablo sahibine karşı donma) |
+| A25 | `invoicing-review.test.ts` "3) …" ve "4) …", `invoicing-db.test.ts` "A18 lines must mirror …", `bookkeeping-api.test.ts` "a document entry cannot be edited or deleted through the journal API", `bookkeeping-db.test.ts` |
+| A26 | `invoicing-review.test.ts` "5) …" (satış ve tedarikçi; API ve doğrudan veritabanı yolu; yaşlandırma hiçbir tarihte negatif değil) |
+| K66 (damga) | `invoicing-review.test.ts` "2) …" (İPTAL EDİLDİ / VOID PENDING / VOID, PDF metni çıkarılarak) |
 
 Normal bakiye: varlık ve gider borç; borç, özkaynak ve gelir alacak. Ters (contra) hesapta tersidir; veritabanında
 `account.normal_balance` türden ve `is_contra`dan hesaplanan sütundur.

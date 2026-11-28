@@ -52,6 +52,8 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Durum değiştiren yeni `/v1` rotalarında köken ve içerik türü denetimi (yeni ek yükleme rotası dahil); yüzde kodlu yollar | Uygulandı (M4, K45/K52 kendiliğinden kapsar) | `origin.test.ts` (`registeredRoutes`, gerçek fatura/ödeme kimlikleri, fatura tabloları anlık görüntüde) |
 | Sıkı istek şemaları: bilinmeyen alan (`number`, `status`, `journalEntryId`…) 400; NUL ve denetim karakterleri 400; uç değerler (64 bit taşan tutar, tarih aralığı dışı, 201 satır) 5xx değil 400 | Uygulandı (M4, K64) | `invoicing-api.test.ts` "boundary inputs never produce a 5xx" |
 | PDF: tarayıcı yok, uzak kaynak/bağlantı/eylem yok, gömülü OFL yazı tipi, kullanıcı metni temizlenir ve sınırlanır, eşzamanlılık sınırı (2 + 8 kuyruk), indirmede üyelik ve güvenli başlıklar | Uygulandı (M4, K62) | `invoice-pdf.test.ts`, `invoicing-api.test.ts` "PDF" |
+| Kesilmiş belgenin sonradan değişmiş bilgilerle yeniden basılması (aynı numarayla farklı alıcı/satıcı) | Kesim anı bilgileri faturada sabit, tablo sahibine karşı da değişmez (K67); iptal edilmiş/bekleyen belge damgalı (K66) | `invoicing-review.test.ts` |
+| Bağlı kaydın genel yevmiyeden düzenlenmesi veya silinmesi (belgeyle kaydın ayrışması, takılı kalan iptal) | API ve veritabanında reddedilir (K68) | `invoicing-review.test.ts`, `bookkeeping-api.test.ts`, `bookkeeping-db.test.ts`, `invoicing-db.test.ts` |
 | Tedarikçi faturası ekleri: M3 ek altyapısı ve sınırları; yetki ve tür gövdeden önce | Uygulandı (M4, K63) | `invoicing-api.test.ts` "supplier bills", `invoicing-db.test.ts` "attachments on bills" |
 
 Açık riskler:

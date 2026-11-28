@@ -37,6 +37,8 @@ export interface PdfInvoice {
   subtotal: string;
   tax: string;
   total: string;
+  /** İptal edilmiş veya iptali onay bekleyen belge damgalı basılır (K66). */
+  stamp?: 'void' | 'void_pending' | null;
 }
 
 const LABELS = {
@@ -44,11 +46,13 @@ const LABELS = {
     sales: 'FATURA', credit_note: 'ALACAK DEKONTU', number: 'Numara', issueDate: 'Düzenleme tarihi', dueDate: 'Vade tarihi',
     original: 'İlgili fatura', billTo: 'Alıcı', description: 'Açıklama', quantity: 'Miktar', unitPrice: 'Birim fiyat', amount: 'Tutar',
     taxLine: 'vergi', subtotal: 'Ara toplam', tax: 'Vergi', total: 'Toplam', terms: 'Koşullar', notes: 'Notlar', page: 'Sayfa',
+    void: 'İPTAL EDİLDİ', void_pending: 'İPTAL BEKLİYOR',
   },
   en: {
     sales: 'INVOICE', credit_note: 'CREDIT NOTE', number: 'Number', issueDate: 'Issue date', dueDate: 'Due date',
     original: 'Related invoice', billTo: 'Bill to', description: 'Description', quantity: 'Qty', unitPrice: 'Unit price', amount: 'Amount',
     taxLine: 'tax', subtotal: 'Subtotal', tax: 'Tax', total: 'Total', terms: 'Terms', notes: 'Notes', page: 'Page',
+    void: 'VOID', void_pending: 'VOID PENDING',
   },
 } as const;
 
@@ -226,10 +230,23 @@ function render(data: PdfInvoice, compress: boolean): Promise<RenderedPdf> {
     y += put(v, left, y, width, { maxLines: lines }) + 8;
   }
 
-  // ---- sayfa altı: kullanıcının alt bilgisi ve sayfa numarası
+  // ---- sayfa altı: kullanıcının alt bilgisi ve sayfa numarası; iptal damgası her sayfada
   const range = doc.bufferedPageRange();
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
+    if (data.stamp) {
+      const label = L[data.stamp];
+      doc.save();
+      doc.rotate(-30, { origin: [doc.page.width / 2, doc.page.height / 2] });
+      doc.fillColor('#c00000').fillOpacity(0.35).font('bold').fontSize(56);
+      const savedBottom = doc.page.margins.bottom;
+      doc.page.margins.bottom = 0;
+      doc.text(label, 0, doc.page.height / 2 - 40, { width: doc.page.width, align: 'center', lineBreak: false });
+      doc.page.margins.bottom = savedBottom;
+      text.push(label);
+      doc.restore();
+      doc.fillColor('black').fillOpacity(1);
+    }
     const footY = doc.page.height - doc.page.margins.bottom + 15;
     // Alt kenar boşluğuna yazarken otomatik sayfa eklenmesin.
     const savedBottom = doc.page.margins.bottom;

@@ -44,11 +44,13 @@ async function insertDocument(c: pg.PoolClient, tenantId: string, o: {
     `insert into ledger_document (id, tenant_id, kind, doc_date, contact_id, amount_minor, currency, category_account_id, payment_account_id, journal_entry_id)
      values ($8, $1, $2, '2026-11-20', $3, $4, 'USD', $5, $6, $7)`,
     [tenantId, kind, o.contact === undefined ? null : o.contact, amount, category, payment, entry, doc]);
-  const lines = o.lines ?? (kind === 'expense' ? [[category, amount], [payment, -amount]] : [[payment, amount], [category, -amount]]);
-  let n = 1;
-  for (const [accountId, minor] of lines) {
-    await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, $3, $4, $5, 'USD')`,
-      [tenantId, entry, n++, accountId, minor]);
+  // Satırları veritabanı belgeden üretir (0016, A25); o.lines verilirse doğrudan yazmayı dener (reddedilmeli).
+  if (o.lines) {
+    let n = 10;
+    for (const [accountId, minor] of o.lines) {
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, $3, $4, $5, 'USD')`,
+        [tenantId, entry, n++, accountId, minor]);
+    }
   }
   return { doc, entry };
 }
@@ -88,16 +90,25 @@ describe('documents follow the ledger', () => {
   });
 
   test('an entry whose lines differ from its document cannot be posted', async () => {
-    await assert.rejects(asApp(db.app, A, async (c) => {
-      const { entry } = await insertDocument(c, orgA, { lines: [[acc.software!, 999], [acc.bank!, -999]] });
-      await c.query(`update journal_entry set status = 'posted' where id = $1`, [entry]);
-    }), fails('document_mismatch'));
-    // Satırlar sonradan (taslakta) değiştirilse de aynı.
+    // M4 (0016, A25): belgeye bağlı kaydın satırları doğrudan yazılamaz; satırları belge üretir.
+    await assert.rejects(asApp(db.app, A, (c) => insertDocument(c, orgA, { lines: [[acc.software!, 999], [acc.bank!, -999]] })), fails('linked_entry_not_editable'));
     await assert.rejects(asApp(db.app, A, async (c) => {
       const { entry } = await insertDocument(c, orgA);
       await c.query(`update journal_line set account_id = $2 where entry_id = $1 and amount_minor > 0`, [entry, acc.receivable]);
+    }), fails('linked_entry_not_editable'));
+    // İkinci savunma: koruma tablo sahibince kapatılsa da uyuşmayan kayıt kesinleşmez.
+    const { entry } = await asApp(db.app, A, (c) => insertDocument(c, orgA));
+    const c = await db.owner.connect();
+    try {
+      await c.query('begin');
+      await c.query('alter table journal_line disable trigger journal_line_linked_guard');
+      await c.query(`update journal_line set account_id = $2 where entry_id = $1 and amount_minor > 0`, [entry, acc.receivable]);
       await c.query(`update journal_entry set status = 'posted' where id = $1`, [entry]);
-    }), fails('document_mismatch'));
+      await assert.rejects(c.query('commit'), fails('document_mismatch'));
+    } finally {
+      await c.query('rollback').catch(() => {});
+      c.release();
+    }
   });
 
   test('a document is frozen once its entry leaves draft; its entry link never changes', async () => {
@@ -189,16 +200,26 @@ describe('review fixes (M3 verification)', () => {
     await assert.rejects(asApp(db.app, A, (c) => c.query(`update journal_entry set source_type = null, source_id = null where id = $1`, [entry])), fails('document_link_immutable'));
     await assert.rejects(asApp(db.app, A, (c) => c.query(`update journal_entry set source_id = 'x' where id = $1`, [entry])), fails('document_link_immutable'));
     // Bağlantı tablo sahibince sökülse bile denetim belge bağından yapılır.
+    // (0016 sonrası bağlı kayıt koruması da kapatılır; bu test yalnız işlem sonu denetimini sınar.)
     await db.owner.query('alter table journal_entry disable trigger journal_entry_before_update');
+    await db.owner.query('alter table journal_entry disable trigger journal_entry_invoicing_link');
     try {
       await db.owner.query(`update journal_entry set source_type = null, source_id = null where id = $1`, [entry]);
     } finally {
       await db.owner.query('alter table journal_entry enable trigger journal_entry_before_update');
+      await db.owner.query('alter table journal_entry enable trigger journal_entry_invoicing_link');
     }
-    await assert.rejects(asApp(db.app, A, async (c) => {
+    const c = await db.owner.connect();
+    try {
+      await c.query('begin');
+      await c.query('alter table journal_line disable trigger journal_line_linked_guard');
       await c.query(`update journal_line set account_id = $2 where entry_id = $1 and amount_minor > 0`, [entry, acc.receivable]);
       await c.query(`update journal_entry set status = 'posted' where id = $1`, [entry]);
-    }), fails('document_mismatch'));
+      await assert.rejects(c.query('commit'), fails('document_mismatch'));
+    } finally {
+      await c.query('rollback').catch(() => {});
+      c.release();
+    }
   });
 
   test('the reversal of a document (void) cannot itself be reversed', async () => {

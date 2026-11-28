@@ -30,13 +30,14 @@ export async function insertInvoice(c: pg.PoolClient, tenantId: string, o: {
        values ($1, $2, $3, $4, $5, $6, $7, $8)`,
       [tenantId, id, n++, account, q, BigInt(u).toString(), (BigInt(q) * BigInt(u)).toString(), tax ?? false]);
   }
-  const sign = kind === 'sales' ? 1n : -1n;
-  const lines: [string, bigint][] = o.entryLines?.map(([a, m]) => [a, BigInt(m)])
-    ?? [[o.control, sign * total], ...o.lines.map(([a, q, u]) => [a, -sign * BigInt(q) * BigInt(u)] as [string, bigint])];
-  n = 1;
-  for (const [account, minor] of lines) {
-    await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, $3, $4, $5, 'USD')`,
-      [tenantId, entry, n++, account, minor.toString()]);
+  // Kaydın satırlarını veritabanı faturadan üretir (0016, A25). entryLines verilirse doğrudan yazmayı dener
+  // (bağlı kayıt koruması bunu reddetmelidir).
+  if (o.entryLines) {
+    let n = 100;
+    for (const [account, minor] of o.entryLines) {
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, $3, $4, $5, 'USD')`,
+        [tenantId, entry, n++, account, BigInt(minor).toString()]);
+    }
   }
   return { id, entry, total };
 }
@@ -58,9 +59,7 @@ export async function insertPayment(c: pg.PoolClient, tenantId: string, o: {
   await c.query(
     `insert into payment (id, tenant_id, kind, invoice_id, pay_date, amount_minor, currency, cash_account_id, journal_entry_id)
      values ($1, $2, $3, $4, $5, $6, 'USD', $7, $8)`, [id, tenantId, kind, o.invoice, date, BigInt(o.amount).toString(), o.cash, entry]);
-  const [debit, credit] = kind === 'receipt' ? [o.cash, o.control] : [o.control, o.cash];
-  await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, 1, $3, $4, 'USD'), ($1, $2, 2, $5, $6, 'USD')`,
-    [tenantId, entry, debit, BigInt(o.amount).toString(), credit, (-BigInt(o.amount)).toString()]);
+  // Satırları veritabanı ödemeden üretir (0016, A25).
   if (o.post !== false) await post(c, entry);
   return { id, entry };
 }

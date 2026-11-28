@@ -188,14 +188,12 @@ describe('status, credit notes, voids', () => {
       assert.equal(r.statusCode, 409, r.body);
       assert.equal(r.json().error.code, 'linked_entry_reverse_forbidden');
     }
-    // Taslağın kaydını genel yevmiyeden düzenleyip faturadan kesmek: uyuşmazlık, kesilmez.
+    // Taslağın kaydı genel yevmiyeden düzenlenemez (A25); fatura kesilebilir kalır.
     const draft = await create(salesBody());
     const patched = await owner.patch(`${base()}/journal-entries/${draft.journalEntryId}`, { lines: [{ accountId: acc['1200'], amount: '1.00' }, { accountId: acc['4000'], amount: '-1.00' }] });
-    assert.equal(patched.statusCode, 200, patched.body);
-    const post = await owner.post(`${base()}/invoices/${draft.id}/post`);
-    assert.equal(post.statusCode, 409);
-    assert.equal(post.json().error.code, 'invoice_mismatch');
-    assert.equal((await get(draft.id)).number, null);
+    assert.equal(patched.statusCode, 409, patched.body);
+    assert.equal(patched.json().error.code, 'linked_entry_not_editable');
+    assert.match((await issue(draft.id)).number!, /^INV-/);
     // Genel yevmiyede sahte kaynaklı kayıt kesinleşmez.
     const fake = await owner.post(`${base()}/journal-entries`, { date: '2026-11-25', post: true, source: { type: 'customer_receipt', id: p.id },
       lines: [{ accountId: acc['1010'], amount: '5.00' }, { accountId: acc['1200'], amount: '-5.00' }] });
