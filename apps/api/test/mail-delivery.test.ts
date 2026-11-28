@@ -37,6 +37,7 @@ describe('default limits', () => {
   test('are conservative', () => {
     const l = defaultMailLimits;
     assert.ok(l.recipientPerHour <= 5 && l.recipientPerDay <= 10, 'recipient');
+    assert.ok(l.invitationRecipientPerHour <= 5 && l.invitationRecipientPerDay <= 10, 'invitation recipient');
     assert.ok(l.senderPerHour <= 20 && l.senderPerDay <= 50, 'sender');
     assert.ok(l.organizationPerHour <= 20 && l.organizationPerDay <= 50, 'organization');
     assert.ok(l.globalPerHour <= 200 && l.globalPerDay <= 1000, 'global');
@@ -71,15 +72,35 @@ describe('per-recipient limit', () => {
   test('invitation spam to one person across organizations stops at the recipient limit', async () => {
     const spammer = await signUp(t, 'spammer@limits.test');
     const codes: number[] = [];
-    for (let i = 0; i < defaultMailLimits.recipientPerHour + 2; i++) {
+    for (let i = 0; i < defaultMailLimits.invitationRecipientPerHour + 2; i++) {
       const org = await createOrganization(spammer, `Spam ${i}`);
       codes.push((await invite(spammer, org, 'target@limits.test')).statusCode);
     }
-    assert.deepEqual(codes.slice(0, defaultMailLimits.recipientPerHour), Array(defaultMailLimits.recipientPerHour).fill(201));
-    assert.ok(codes.slice(defaultMailLimits.recipientPerHour).every((c) => c === 429), codes.join(','));
-    assert.equal((await mailsTo(t, 'target@limits.test')).length, defaultMailLimits.recipientPerHour);
+    assert.deepEqual(codes.slice(0, defaultMailLimits.invitationRecipientPerHour), Array(defaultMailLimits.invitationRecipientPerHour).fill(201));
+    assert.ok(codes.slice(defaultMailLimits.invitationRecipientPerHour).every((c) => c === 429), codes.join(','));
+    assert.equal((await mailsTo(t, 'target@limits.test')).length, defaultMailLimits.invitationRecipientPerHour);
     const pending = await db.owner.query(`select count(*)::int as n from invitation where email = 'target@limits.test'`);
-    assert.equal(pending.rows[0].n, defaultMailLimits.recipientPerHour, 'a refused invitation is not created');
+    assert.equal(pending.rows[0].n, defaultMailLimits.invitationRecipientPerHour, 'a refused invitation is not created');
+  });
+
+  test('invitations from other organizations do not use up the person\'s own reset and verification quota', async () => {
+    const victim = 'quota-victim@limits.test';
+    await signUp(t, victim); // 1 doğrulama (kimlik kovası)
+    const attacker = await signUp(t, 'quota-attacker@limits.test');
+    const codes: number[] = [];
+    for (let i = 0; i < defaultMailLimits.invitationRecipientPerHour + 2; i++) {
+      const org = await createOrganization(attacker, `Quota ${i}`);
+      const r = await invite(attacker, org, victim);
+      codes.push(r.statusCode);
+      if (r.statusCode === 201) codes.push((await resend(attacker, org, r.json().id)).statusCode);
+    }
+    assert.ok(codes.includes(429), 'the invitation bucket filled up');
+    const invitations = (await mailsTo(t, victim)).filter((m) => m.text.includes('invitations/accept')).length;
+    assert.equal(invitations, defaultMailLimits.invitationRecipientPerHour, 'invitations to one person are capped across organizations');
+    // Kişinin kendi sıfırlama e-postası hâlâ gider.
+    const r = await new Session(t, nextIp()).post('/auth/request-password-reset', { email: victim, redirectTo: '/en/reset-password' });
+    assert.equal(r.statusCode, 200);
+    assert.equal((await mailsTo(t, victim)).filter((m) => m.text.includes('reset-password#token=')).length, 1);
   });
 });
 
@@ -112,6 +133,27 @@ describe('per-sender and per-organization limits', () => {
       assert.equal((await invite(a, org, 'shared-4@limits.test')).statusCode, 429);
     } finally {
       await small.close();
+    }
+  });
+
+  test('anonymous sign-ups cannot use up the password reset capacity (each kind has its own pool)', async () => {
+    const pool = await createTestApp(db, { mailLimits: { globalPerHour: 6 } });
+    try {
+      const owner = await signUp(pool, 'pool-user@limits.test');
+      const org = await createOrganization(owner, 'Pool Co');
+      for (let i = 0; i < 8; i++) {
+        await new Session(pool, nextIp()).post('/auth/sign-up/email', { email: `pool-anon-${i}@limits.test`, password: PASSWORD, name: 'A' });
+      }
+      for (let i = 0; i < 7; i++) await invite(owner, org, `pool-invitee-${i}@limits.test`);
+      await pool.mailIdle();
+      const verificationSent = pool.mailer.sent.filter((m) => m.text.includes('verify-email')).length;
+      assert.ok(verificationSent <= 6, `verification pool ${verificationSent}`);
+      const r = await new Session(pool, nextIp()).post('/auth/request-password-reset', { email: 'pool-user@limits.test', redirectTo: '/en/reset-password' });
+      assert.equal(r.statusCode, 200);
+      assert.equal((await mailsTo(pool, 'pool-user@limits.test')).filter((m) => m.text.includes('reset-password#token=')).length, 1,
+        'the reset mail still goes out');
+    } finally {
+      await pool.close();
     }
   });
 

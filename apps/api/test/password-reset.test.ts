@@ -187,6 +187,34 @@ describe('using the reset token', () => {
     assert.ok(audit.rows[0].n >= 1);
   });
 
+  test('a successful reset invalidates every other pending reset link of the user', async () => {
+    await signUp(t, 'pending@reset.test');
+    const first = await resetTokenFor('pending@reset.test');
+    const second = await resetTokenFor('pending@reset.test');
+    assert.equal((await resetPassword(second)).statusCode, 200);
+    const replay = await resetPassword(first, 'attacker chosen password 1');
+    assert.equal(replay.statusCode, 400, replay.body);
+    assert.equal((await signIn('pending@reset.test', NEW_PASSWORD)).r.statusCode, 200);
+  });
+
+  test('changing the password while signed in invalidates pending reset links', async () => {
+    const s = await signUp(t, 'change@reset.test');
+    const token = await resetTokenFor('change@reset.test');
+    const change = await s.post('/auth/change-password', { currentPassword: PASSWORD, newPassword: NEW_PASSWORD });
+    assert.equal(change.statusCode, 200, change.body);
+    assert.equal((await resetPassword(token, 'attacker chosen password 2')).statusCode, 400);
+    assert.equal((await signIn('change@reset.test', NEW_PASSWORD)).r.statusCode, 200);
+  });
+
+  test('two different reset tokens used in parallel: at most one succeeds, no 5xx', async () => {
+    await signUp(t, 'parallel@reset.test');
+    const a = await resetTokenFor('parallel@reset.test');
+    const b = await resetTokenFor('parallel@reset.test');
+    const [ra, rb] = await Promise.all([resetPassword(a, 'parallel password AAAA1'), resetPassword(b, 'parallel password BBBB2')]);
+    assert.ok(ra.statusCode < 500 && rb.statusCode < 500);
+    assert.deepEqual([ra.statusCode, rb.statusCode].sort(), [200, 400], `${ra.body} / ${rb.body}`);
+  });
+
   test('the same token used twice at the same time: exactly one wins, no 5xx', async () => {
     await signUp(t, 'race@reset.test');
     const token = await resetTokenFor('race@reset.test');
