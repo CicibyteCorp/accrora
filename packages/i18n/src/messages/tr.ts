@@ -385,4 +385,6 @@ export const tr = {
   'ledger.error.credit_note_original': "Dekont yalnız aynı müşterinin satış faturasına bağlanır.",
   'ledger.error.busy': "Şu an çok sayıda belge hazırlanıyor; biraz sonra tekrar deneyin.",
   'ledger.error.contact_archived': "Arşivlenmiş kişi kullanılamaz.",
+  "ledger.error.void_resubmit_changes_not_allowed": "Reddedilen iptal yalnız ilk tarihi ve gerekçesiyle yeniden gönderilebilir.",
+  "inv.voidResubmit": "İptali yeniden gönder",
 } as const;

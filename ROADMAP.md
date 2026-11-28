@@ -130,7 +130,7 @@ Dal: `m4-invoicing` (2026-11-29 `main`'e birleştirildi: kurucunun gece yetkisiy
 - [ ] Ondalık miktar (saat, kg) — açık yuvarlama kuralı gerekir (K64)
 - [ ] Taslak faturayı silme/atma yolu yok (geçmiş korunur; silme kurucu onayı ister, K55)
 - [ ] PDF çizimi süreç içinde; çok kullanıcıda ayrı işçiye taşınmalı (SECURITY açık risk)
-- [ ] Reddedilen iptal yeniden gönderilirken yeni tarih ve gerekçe yok sayılıyor (eski ters kayıt aynen yeniden onaya gider); ya uygulanmalı ya açıkça reddedilmeli (bağımsız doğrulama, düşük)
+- [x] Reddedilen iptal yeniden gönderilirken yeni tarih ve gerekçe yok sayılıyordu: artık 409 `void_resubmit_changes_not_allowed`, arayüzde yeniden gönderme düğmesi ve çevrili hata (dal `web-launch`, K72; önce başarısız test `cfb4397`, 3/12)
 
 - [x] İnceleme düzeltmeleri (2026-11-29, migrasyon `0016`; önce başarısız testler ayrı commit `06f8fdc`, 9/9 başarısız): kesim anı satıcı/alıcı bilgileri faturada sabit (A24, K67); iptal / iptal bekliyor PDF damgası (K66); bağlı kayıt yalnız belgeden üretilir, genel yevmiyeden düzenleme ve silme 409, reddedilen iptal yeniden gönderilir (A25, K68; M3 belgeleri de); iptal tarihi uygulanan kayıtlardan önce olamaz (A26, K69). PDF'e yasal not eklenmez (K65)
 

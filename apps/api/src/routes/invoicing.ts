@@ -432,12 +432,17 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     entryId: string, body: z.output<typeof VoidBody>) {
     const hash = ledger.requestHash({ void: target, date: body.date, reason: body.reason ?? '' });
     // Reddedilmiş (taslağa dönmüş) iptal belge yolundan yeniden gönderilir; genel yevmiyeden düzenlenemez (A25).
-    const [existing] = await tx.select({ entryId: documentVoid.reversalEntryId, status: journalEntry.status }).from(documentVoid)
+    const [existing] = await tx.select({ entryId: documentVoid.reversalEntryId, status: journalEntry.status, date: journalEntry.entryDate, reason: documentVoid.reason }).from(documentVoid)
       .innerJoin(journalEntry, and(eq(journalEntry.tenantId, documentVoid.tenantId), eq(journalEntry.id, documentVoid.reversalEntryId)))
       .where(and(eq(documentVoid.tenantId, ctx.tenantId),
         target.invoiceId ? eq(documentVoid.invoiceId, target.invoiceId) : eq(documentVoid.paymentId, target.paymentId!)));
     if (existing) {
       if (existing.status !== 'draft') throw new HttpError(409, 'already_voided', 'this document has already been voided');
+      // Yeniden gönderme yalnız aynı tarih ve gerekçeyle (K72): iptal satırı yalnız eklenir, kayıt başlığı belgeden
+      // üretilir; farklı değerler sessizce yok sayılmaz, açıkça reddedilir.
+      if (String(existing.date) !== body.date || existing.reason !== (body.reason ?? '')) {
+        throw new HttpError(409, 'void_resubmit_changes_not_allowed', 'a rejected void is resubmitted with its original date and reason');
+      }
       const settings = await tx.execute<{ require_approval: boolean }>(sql`select require_approval from ledger_settings where tenant_id = ${ctx.tenantId}`);
       const to = settings.rows[0]?.require_approval ? 'pending_approval' : 'posted';
       await ledger.setEntryStatus(tx, request, ctx, existing.entryId, to, to === 'posted' ? 'journal.posted' : 'journal.submitted', true);

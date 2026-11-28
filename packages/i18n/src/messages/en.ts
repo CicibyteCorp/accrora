@@ -385,4 +385,6 @@ export const en = {
   'ledger.error.credit_note_original': "A credit note needs a sales invoice of the same customer.",
   'ledger.error.busy': "Too many documents are being prepared; try again shortly.",
   'ledger.error.contact_archived': "An archived contact cannot be used.",
+  "ledger.error.void_resubmit_changes_not_allowed": "A rejected void can only be resubmitted with its original date and reason.",
+  "inv.voidResubmit": "Resubmit void",
 } as const satisfies Messages;

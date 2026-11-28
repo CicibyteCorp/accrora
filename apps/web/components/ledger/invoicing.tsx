@@ -339,6 +339,13 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
             <button className="button" type="button" onClick={() => void act(() => api.voidInvoice(id, inv.id, voidDate))} data-testid="inv-void">{t(locale, 'inv.void')}</button>
           </span>
         )}
+        {writer && inv.status === 'void_pending' && (
+          // Reddedilen iptal yalnız ilk tarihiyle yeniden gönderilir (K72); farklı tarih API'de 409 ile reddedilir ve burada gösterilir.
+          <span className="inline">
+            <label>{t(locale, 'inv.voidDate')}<input type="date" value={voidDate} onChange={(e) => setVoidDate(e.target.value)} /></label>
+            <button className="button" type="button" onClick={() => void act(() => api.voidInvoice(id, inv.id, voidDate))} data-testid="inv-void-resubmit">{t(locale, 'inv.voidResubmit')}</button>
+          </span>
+        )}
       </div>
 
       {inv.kind !== 'credit_note' && posted && (
