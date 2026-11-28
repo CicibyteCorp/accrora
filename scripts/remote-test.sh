@@ -1,35 +1,107 @@
 #!/usr/bin/env bash
 # Kurulum, tip denetimi ve testleri sunucuda, sınırlı bir konteynerde çalıştırır.
-# Kullanım: bash scripts/remote-test.sh   (REMOTE_HOST ve REMOTE_DIR ile değiştirilebilir)
+#
+# Kullanım:
+#   bash scripts/remote-test.sh                      laptoptan: ssh ile doku'ya kopyalar, orada çalıştırır
+#   bash scripts/remote-test.sh                      doku'da: ssh olmadan yerelde çalıştırır (kendiliğinden)
+#   REMOTE_HOST=local bash scripts/remote-test.sh    yerel kipi zorla
+#
+# Değişkenler:
+#   REMOTE_HOST  varsayılan doku
+#   REMOTE_DIR   varsayılan accrora/ci ($HOME'a göre); yalnız accrora/ci veya altı kabul edilir
+#   ACCRORA_NET  (yerel kip) test konteynerinin bağlanacağı docker ağı; adı accrora ile başlamalı
+#   ACCRORA_DB_URL, ACCRORA_DB_ADMIN_URL  (yerel kip) testlere DATABASE_URL / DATABASE_ADMIN_URL olarak verilir
+#
+# DİKKAT: hedef dizin her koşuda `rm -rf` ile silinir. Bu yüzden hedef yalnız
+# $HOME/accrora/ci veya onun alt dizini olabilir; depo (~/accrora/repo) ve başka her yer reddedilir.
 set -euo pipefail
 
 host="${REMOTE_HOST:-doku}"
 dir="${REMOTE_DIR:-accrora/ci}"
+net="${ACCRORA_NET:-}"
+
+# --- Hedef dizin koruması (iki kipte de geçerli) ---
 case "$dir" in
-  accrora/*) ;;
-  *) echo "REMOTE_DIR 'accrora/' ile başlamalı: $dir" >&2; exit 1 ;;
+  accrora/ci|accrora/ci/*) ;;
+  *) echo "REMOTE_DIR 'accrora/ci' veya altı olmalı: $dir" >&2; exit 1 ;;
 esac
+case "$dir" in
+  *..*|*//*|*/.|*/./*|*/) echo "REMOTE_DIR içinde '..', '.', '//' veya sonda '/' olamaz: $dir" >&2; exit 1 ;;
+esac
+if [ -n "$net" ]; then
+  case "$net" in accrora*) ;; *) echo "ACCRORA_NET 'accrora' ile başlamalı: $net" >&2; exit 1 ;; esac
+fi
 
 cd "$(dirname "$0")/.."
+src="$(pwd -P)"
 
-# Her koşu temiz bir kopyayla başlar; yalnız git'in bildiği ve yok saymadığı dosyalar gider.
+# Konteyner içinde çalışan betik (stdin'den okunur).
+test_script='set -e
+export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+mkdir -p /tmp/bin && corepack enable --install-directory /tmp/bin && export PATH=/tmp/bin:$PATH
+if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
+if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
+pnpm typecheck
+pnpm test'
+
+if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
+  # ---------------- Yerel kip (doku üzerinde, ssh yok) ----------------
+  ci_root="$HOME/accrora/ci"
+  target="$HOME/$dir"
+  mkdir -p -- "$ci_root"
+  ci_root_real="$(cd "$ci_root" && pwd -P)"
+  if [ -L "$target" ]; then echo "Hedef sembolik bağ, reddedildi: $target" >&2; exit 1; fi
+  parent_real="$(mkdir -p -- "$(dirname "$target")" && cd "$(dirname "$target")" && pwd -P)"
+  target_real="$parent_real/$(basename "$target")"
+  # Hedefin gerçek yolu ci kökü veya onun altı olmalı.
+  case "$target_real/" in
+    "$ci_root_real"/*) ;;
+    *) echo "Hedef $ci_root_real dışında, reddedildi: $target_real" >&2; exit 1 ;;
+  esac
+  # Depo (~/accrora/repo) ve çalıştırılan depo hiçbir koşulda hedef olamaz; biri ötekini içeremez.
+  for forbidden in "$HOME/accrora/repo" "$src"; do
+    [ -e "$forbidden" ] && forbidden="$(cd "$forbidden" && pwd -P)"
+    case "$target_real/" in "$forbidden"/*) echo "Hedef depo içinde, reddedildi: $target_real" >&2; exit 1 ;; esac
+    case "$forbidden/" in "$target_real"/*) echo "Depo hedefin içinde, reddedildi: $target_real" >&2; exit 1 ;; esac
+  done
+
+  rm -rf -- "$target_real"
+  mkdir -p -- "$target_real"
+  git ls-files -z --cached --others --exclude-standard |
+    tar --null -cf - -T - | tar -xf - -C "$target_real"
+
+  # Bağımlılık önbelleği (adı accrora ile başlayan birim); ilk kullanımda sahipliği ver.
+  docker run --rm --name accrora-store-init -v accrora-pnpm-store:/pnpm-store \
+    node:24-bookworm-slim chown "$(id -u):$(id -g)" /pnpm-store
+
+  args=(--rm -i --name accrora-test --cpus 4 --memory 4g
+    --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=true
+    -v accrora-pnpm-store:/pnpm-store -v "$target_real":/work -w /work)
+  if [ -n "$net" ]; then args+=(--network "$net"); fi
+  if [ -n "${ACCRORA_DB_URL:-}" ]; then args+=(-e "DATABASE_URL=$ACCRORA_DB_URL"); fi
+  if [ -n "${ACCRORA_DB_ADMIN_URL:-}" ]; then args+=(-e "DATABASE_ADMIN_URL=$ACCRORA_DB_ADMIN_URL"); fi
+
+  # doku başka işler de taşıyor: CPU ve bellek sınırlıdır.
+  printf '%s\n' "$test_script" | docker run "${args[@]}" node:24-bookworm-slim bash -s
+
+  if [ ! -f pnpm-lock.yaml ] || ! cmp -s "$target_real/pnpm-lock.yaml" pnpm-lock.yaml; then
+    cp -- "$target_real/pnpm-lock.yaml" pnpm-lock.yaml
+    echo "pnpm-lock.yaml güncellendi; depoya ekle."
+  fi
+  exit 0
+fi
+
+# ---------------- ssh kipi (laptop) ----------------
 git ls-files -z --cached --others --exclude-standard |
   tar --null -czf - -T - |
   ssh "$host" "rm -rf -- '$dir' && mkdir -p -- '$dir' && tar -xzf - -C '$dir'"
 
 # doku başka işler de taşıyor: CPU ve bellek sınırlıdır.
-ssh "$host" "cd '$dir' && docker run --rm \
+printf '%s\n' "$test_script" | ssh "$host" "cd '$dir' && docker run --rm -i \
   --name accrora-test --cpus 4 --memory 4g \
   --user \"\$(id -u):\$(id -g)\" -e HOME=/tmp -e CI=true \
-  -v \"\$PWD\":/work -w /work node:24-bookworm-slim \
-  bash -c 'set -e
-    export COREPACK_ENABLE_DOWNLOAD_PROMPT=0
-    mkdir -p /tmp/bin && corepack enable --install-directory /tmp/bin && export PATH=/tmp/bin:\$PATH
-    if [ -f pnpm-lock.yaml ]; then pnpm install --frozen-lockfile; else pnpm install; fi
-    pnpm typecheck
-    pnpm test'"
+  -v \"\$PWD\":/work -w /work node:24-bookworm-slim bash -s"
 
-# İlk koşuda oluşan kilit dosyasını geri al.
 if [ ! -f pnpm-lock.yaml ]; then
   scp -q "$host:$dir/pnpm-lock.yaml" pnpm-lock.yaml
   echo "pnpm-lock.yaml alındı; depoya ekle."
