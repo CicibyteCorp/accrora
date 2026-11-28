@@ -31,9 +31,9 @@ Dal: `m1-platform` — kurucu onayıyla 2026-11-28'de `main`'e birleştirildi (b
 - [x] Web kabuğu TR/EN: kayıt, giriş (2FA adımı), organizasyonlar, ekip/davet, davet kabulü, denetim kaydı; temel tasarım değişkenleri (açık/koyu)
 - [x] Hazırlık ortamı (yalnız Tailscale, `infra/staging/up.sh`, `100.83.19.28:8062`) — 2026-11-28 kuruldu, denendi ve durduruldu; sürekli açık değil
 - [x] Tarayıcı uçtan uca testi (Playwright) — M3'te eklendi (gider + fiş akışı; davet akışının tarayıcı testi yok)
-- [ ] Ayrıcalıklı kullanıcılar için MFA zorunluluğu, MFA açma/kapama arayüzü, oturum listesi arayüzü
-- [ ] **Üretim engeli — vekil arkasında tek hız sınırı kovası:** API, Next.js vekiline güvenmediği için tüm istemcileri tek adresten görür; bir saldırgan herkesin girişini kısıtlayabilir. Çözüm: `/api` Accrora tüneli düzeyinde API'ye yönlendirilir, yalnız `cf-connecting-ip` güvenilir (SECURITY.md açık riskler)
-  - Bağlı risk (K50): e-posta türü havuzları (doğrulama, sıfırlama, davet; her biri 60/saat, 300/gün) bugün yalnız bu tek IP kovasıyla korunur. Anonim kayıtlar doğrulama havuzunu, bilinen adreslere sıfırlama istekleri sıfırlama havuzunu doldurabilir. Bu madde kapanınca IP başına kayıt/sıfırlama sınırı gerçek istemciye uygulanır ve havuz tüketimi daralır; kapanmadan üretime çıkılmaz
+- [x] MFA açma/kapama arayüzü (QR, yedek kodlar), oturum listesi ve iptali, parola değiştirme — TR/EN, Playwright (dal `web-launch`, K75)
+- [ ] Ayrıcalıklı kullanıcılar için MFA zorunluluğu
+- [x] **Üretim engeli kapandı — vekil arkasında tek hız sınırı kovası** (dal `web-launch`, K70, K71): API yalnız kenar vekiline (`TRUST_PROXY`, yalnız IP/CIDR) güvenir; CF-Connecting-IP yalnız kenar vekilinde ve yalnız tünel ağından; IP ve hesap başına kalıcı sınırlar (0017). K50 kalıntı riski de kapandı: tek adres her e-posta türü havuzunun en çok üçte birini besleyebilir (testli)
 - [x] Parola sıfırlama (dal `m1-email-reset`): aynı yanıt ve en az 300 ms, 30 dk tek kullanımlık belirteç (bağlantı parçasında), tüm oturumları kapatır, 2FA atlanamaz, kardeş alt alan reddedilir, yönlendirme yalnız `PUBLIC_WEB_URL`; web TR/EN ekranları — K51, K52
 - [x] E-posta içerikleri TR/EN (doğrulama, davet, sıfırlama): düz metin + kaçışlı HTML, kullanıcı metninde başlık enjeksiyonu/sahte bağlantı/HTML yok — K53
 - [x] Gönderim sınırları (alıcı, gönderen, organizasyon, genel; eşzamanlılıkta kilitli) ve gönderim hatasında tutarlılık: doğrulamayı ve daveti yeniden gönderme (migrasyon `0011`, `0012`) — K50, K54
@@ -88,8 +88,9 @@ Dal: `m3-bookkeeping` — **web parçası** kurucu onayıyla 2026-11-28'de `main
 - [x] M2'den: yevmiye taslak düzenleme ekranı, alt tür çevirileri (TR/EN)
 - [x] Playwright uçtan uca (masaüstü 1280 px + mobil Pixel 7): kayıt → organizasyon → gider + fiş → defter → rapor → dışa aktarma
 - [x] Bağımsız doğrulama düzeltmeleri (2026-11-28, migrasyon `0010`): /v1 köken ve içerik türü denetimi (K45, M1'den beri açıktı); belge iptalinin tersi yasak (K46); yeni belge yalnız kendi taslak kaydına, bağlantı alanları değişmez (K47); CSV satır başı formülleri; yükleme yetkisi gövdeden önce, belge başına 20 ek / 50 MiB (K48); test posta kutusu açık bayrakla (K49)
-- [ ] `__Host-` oturum çerezi öneki (üretim, M8) ve mobil/masaüstü için çerezsiz belirteç yolu (M7) — K45
-- [ ] Zararlı yazılım taraması (yerel ClamAV konteyneri, karantina) — gerçek müşteri verisinden önce (K41)
+- [x] `__Host-` oturum çerezi öneki (https kökte; dal `web-launch`, K73)
+- [ ] Mobil/masaüstü için çerezsiz belirteç yolu (M7) — K45
+- [x] Zararlı yazılım taraması: yerel `accrora-clamav`, INSTREAM, karantina, ulaşılamazsa yükleme reddi (dal `web-launch`, K41, K74)
 - [ ] PDF rapor çıktısı, karşılaştırmalı dönemler, gider kırılımı, nakit özeti (PROJECT.md §6'nın kalanı)
 - [x] `/v1` köken ve oturum kancaları eşleşen rotaya (`request.routeOptions.url`) bakıyor; yüzde kodlu yollar (`/%76%31/...`) iki kancayla da kapsanıyor (dal `m1-email-reset`, `origin.test.ts`, K52)
 - [ ] Masaüstü kabuğu (Tauri) — Windows ve Linux (bu parçada yok)
@@ -142,6 +143,33 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner): 33 zorlamanı
 
 Önceki koşu (2026-11-29): core 43, i18n 6, api-client 8, web 5, api 368 — hepsi geçti; `next build` başarılı; duman testi geçti (`4b3c8ac`); Playwright 6/6 (gider akışı, fatura akışı, parola sıfırlama; masaüstü ve mobil), API/web günlüklerinde belirteç yok. Hazırlık veritabanı (`accrora_staging`) 0013'ten 0015'e yükseltildi (14 → 16 migrasyon, mevcut satırlar değişmedi, yeni tablolarda RLS açık); hazırlık konteyneri durdurulmuş kalıyor.
 
+## Yayın hazırlığı — üretim engelleri (dal `web-launch`)
+
+Dal: `web-launch` (2026-11-29, `main` = `f328f3a` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve birleştirir). Migrasyon `0017_rate_limits` (yeni tablo ve fonksiyon `app` şemasında; 0000–0016 değişmedi). Kararlar K70–K77, K41 güncellendi.
+
+- [x] Vekil arkasında istemci adresi ve IP/hesap başına sınırlar, K50 kalıntı riski (K70, K71) — önce başarısız `2b726eb` (10/17)
+- [x] Üretimde `__Host-` çerezleri; API ve web güvenlik başlıkları, nonce'lu sıkı CSP, HSTS yalnız https (K73) — önce başarısız `31d23f3` (10/11)
+- [x] ClamAV taraması, karantina, kapalı kalma (K41, K74) — önce başarısız `135504d` (8/8)
+- [x] 2FA aç/kapat (QR, yedek kodlar), oturum listesi/iptal, parola değiştirme ekranları TR/EN + API (K75) — önce başarısız `c15eeaa` (8/9), Playwright `494f072` (7/12)
+- [x] Kayıt, doğrulama yeniden gönderme, parola sıfırlama ve davet ekranlarında TR/EN spam klasörü notu — önce başarısız `45006e7` (2/2)
+- [x] Reddedilen iptalin farklı tarih/gerekçeyle yeniden gönderilmesi 409 (K72) — önce başarısız `cfb4397` (3/12)
+- [x] Üretim yığını `infra/prod` doku'da ayakta (K76): `accrora-prod-pg`, `accrora-prod-migrate` (çıkış 0), `accrora-prod-api`, `accrora-prod-web`, `accrora-prod-edge`, `accrora-clamav`; imaj `accrora-prod-app:895261e24737`; kenar vekili `127.0.0.1:8070` ve `accrora-prod-tunnel` ağında `accrora-prod-edge:8080` (`10.231.12.2`)
+- [x] Şifreli günlük yedek (`accrora-backup.timer`, 03:40) ve geri yükleme tatbikatı (K77)
+- [ ] Cloudflare Tunnel'ın `accrora-prod-tunnel` ağına bağlanması ve DNS (`accrora.cicibyte.com` → tünel): koordinatör / kurucu onayı. Bağlanınca cloudflared'in adresi `10.231.12.8/29` içinde olmalı (dinamik adres zaten oradan verilir); ingress hedefi `http://accrora-prod-edge:8080`
+- [ ] Gerçek bir deneme e-postası (kurucu onayı; bu dalda e-posta gönderilmedi)
+- [ ] Yedeğin ikinci makineye kopyası, saklama süresi; ayrıcalıklı kullanıcıya 2FA zorunluluğu
+
+Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/launch`):
+`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/launch bash scripts/remote-test.sh` → core 43, i18n 6, api-client 8, web 11, api 422 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti (yeni: sayfa CSP nonce'u her `<script>`'te, API CSP); Playwright 12/12 (masaüstü + mobil: gider, fatura, parola sıfırlama, CSP, spam notu, 2FA/oturumlar/parola); API/web günlüklerinde belirteç yok. Uçtan uca koşu artık sahte clamd üzerinden gerçek INSTREAM protokolüyle ve proje başına ayrı istemci adresiyle (`TRUST_PROXY=127.0.0.1`, `X-Forwarded-For`) yürür.
+
+Üretim denemeleri (kenar vekili üzerinden, 2026-11-29): `/api/v1/health` 200 (CSP `default-src 'none'`, `frame-ancestors 'none'`, HSTS, DENY, nosniff, no-referrer), `/en/sign-in` 200 (nonce'lu CSP, her `<script>` nonce'lu, HSTS, upgrade-insecure-requests), `/healthz` 200. İstemci adresi API günlüğünde: 127.0.0.1:8070'ten sahte `X-Forwarded-For`/`CF-Connecting-IP` → `10.231.10.1` (yok sayıldı); ana makineden `10.231.12.2:8080`'e sahte CF → `10.231.12.1` (yok sayıldı); tünel ağındaki deneme konteynerinden (`10.231.12.9`) CF `198.51.100.78` → `198.51.100.78` (sahte XFF atıldı); ön ağdan doğrudan API'ye sahte XFF → bağlantı adresi. Gerçek clamd: ham EICAR → `Eicar-Test-Signature`, temiz PDF → temiz; PDF başlığından sonra gömülü EICAR'ı ClamAV EICAR imzası tanımadı (imza dosya başı ister; yükleme zaten yalnız PDF/PNG/JPEG/WebP başlığıyla kabul edilir). freshclam ağdan güncelledi (daily 28191 → 28195). Bellek: clamav ≈ 950 MiB / 1536, api ≈ 115 MiB, web ≈ 54 MiB, pg ≈ 28 MiB, edge ≈ 3 MiB.
+
+Yedek ve tatbikat (2026-11-29): `~/accrora/prod/backup.sh` gerçek alıcı anahtarıyla iki yedek aldı (`~/accrora/backups/prod/20261128T233646Z`, `…233706Z`, ikincisi systemd birimiyle), şifreli paket ECDH alıcı anahtarına; açık anahtar dosyası yokken çıkış 2, yedek yok. Tatbikat (`ACCRORA_DRILL_SYNTHETIC=5 bash infra/prod/restore-drill.sh`, atılacak anahtar): üretim 27 tablo / 24 satır geri yüklenen ile eşit, canlıyla eşit; 5 sentetik dosya SHA-256 eşit; üretimde ek kaydı 0 (karşılaştırılacak ek yok). Hazırlık veritabanıyla ikinci tatbikat: 26 tablo / 28 satır eşit. Geçici konteyner ve `~/accrora/ci/restore-drill` silindi.
+
+Hazırlık veritabanı (`accrora_staging`) 0017'ye yükseltildi: 17 → 18 migrasyon, mevcut satırlar değişmedi (yalnız yeni, boş `app.rate_limit_bucket`); hazırlık konteyneri durdurulmuş kalıyor. `infra/staging/up.sh` artık karantina dizini verir ve `accrora-clamav` varsa onu `accrora-net`'e bağlar (yoksa yüklemeler 503).
+
+Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner, sonra silindi): 37 zorlamanın 36'sı ilk koşuda yakalandı; M14 (pencere bitince sayacın sıfırlanması) yakalanmadı → kısa pencereli test eklendi, yeniden koşuda yakalandı. M16 (https çerezinde `Secure` kapatma) yakalanamaz: better-call `__Host-` adlı çereze `Secure`'u kendisi zorlar (eşdeğer mutant). Mutasyonsuz kontrol koşusu geçti.
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma
@@ -153,7 +181,8 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner): 33 zorlamanı
 - [ ] Stripe **test modu**: ödeme sayfası, müşteri portalı, imzalı ve idempotent webhook
 - [ ] Veri dışa aktarma, silme talebi
 - [ ] Platform yönetim paneli, izleme, hata takibi
-- [ ] Yedekleme ve **geri yükleme testi**
+- [x] Şifreli günlük yedek (alıcının açık anahtarı, gpg) ve **geri yükleme tatbikatı** (dal `web-launch`, K77)
+- [ ] Yedeğin ikinci makineye kopyalanması ve saklama süresi (kurucu kararı)
 
 ## M7 — İstemcilerin tamamlanması
 

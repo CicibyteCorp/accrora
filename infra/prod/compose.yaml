@@ -1,0 +1,198 @@
+# Accrora üretim yığını (doku). Başlatma: bash infra/prod/up.sh (doğrudan `docker compose up` değil:
+# betik imajı, sırları, dizinleri ve ağ adreslerini hazırlar). Dış port yok: yalnız kenar vekili
+# 127.0.0.1:${ACCRORA_EDGE_PORT} ve accrora-prod-tunnel ağında dinler; cloudflared bu ağa bağlanır (DECISIONS K76).
+#
+# Ağlar:
+#   accrora-prod-back    (internal, internete çıkışsız): pg, migrate, api, accrora-clamav
+#   accrora-prod-front   web, api, edge (api'nin SMTP çıkışı bu ağdan)
+#   accrora-prod-tunnel  edge + cloudflared (koordinatör bağlar; dinamik adresler 10.231.12.8/29)
+#   accrora-prod-updates yalnız accrora-clamav'ın imza güncellemesi (freshclam) için çıkış
+name: accrora-prod
+
+x-logging: &logging
+  driver: json-file
+  options: { max-size: "10m", max-file: "5" }
+
+x-app: &app
+  image: accrora-prod-app:${ACCRORA_IMAGE_TAG:?ACCRORA_IMAGE_TAG}
+  user: "${ACCRORA_UID:?ACCRORA_UID}:${ACCRORA_GID:?ACCRORA_GID}"
+  logging: *logging
+  security_opt: ["no-new-privileges:true"]
+  cap_drop: [ALL]
+  read_only: true
+  tmpfs: ["/tmp:size=64m"]
+  environment: &app-env
+    HOME: /tmp
+    NODE_ENV: production
+    NEXT_TELEMETRY_DISABLED: "1"
+
+services:
+  pg:
+    image: postgres:18.7-alpine
+    container_name: accrora-prod-pg
+    restart: unless-stopped
+    env_file: [{ path: "${ACCRORA_SECRETS}/prod-db.env", required: true }]
+    volumes: ["accrora-prod-pg-data:/var/lib/postgresql"]
+    networks: [back]
+    cpus: 1.0
+    mem_limit: 1g
+    pids_limit: 200
+    shm_size: 128m
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "postgres", "-q"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  # Migrasyon adımı: API başlamadan önce bir kez çalışır (roller, veritabanı, migrasyonlar; hiçbir şey silmez).
+  migrate:
+    <<: *app
+    container_name: accrora-prod-migrate
+    restart: "no"
+    working_dir: /work/apps/api
+    command: ["node", "src/db/setup.ts"]
+    env_file: [{ path: "${ACCRORA_SECRETS}/prod-db.env", required: true }]
+    environment:
+      <<: *app-env
+      ACCRORA_DB_NAME: accrora_prod
+    networks: [back]
+    cpus: 1.0
+    mem_limit: 512m
+    depends_on:
+      pg: { condition: service_healthy }
+
+  clamav:
+    image: clamav/clamav:1.5
+    container_name: accrora-clamav
+    restart: unless-stopped
+    volumes: ["accrora-clamav-db:/var/lib/clamav"]
+    # Görüntünün /init betiği CLAMD_CONF_* değerlerini clamd.conf'a yazar. Eşzamanlı yeniden yükleme kapalı:
+    # bellek 1536m içinde kalsın (imza güncellemesi sırasında taramalar kısa süre bekler; API 30 sn sonra 503).
+    environment:
+      CLAMD_CONF_StreamMaxLength: 12M
+      CLAMD_CONF_ConcurrentDatabaseReload: "no"
+      CLAMD_CONF_MaxThreads: "4"
+      CLAMD_CONF_MaxQueue: "16"
+      FRESHCLAM_CHECKS: "2"
+    networks: [back, updates]
+    cpus: 1.0
+    mem_limit: 1536m
+    pids_limit: 200
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "clamdcheck.sh"]
+      interval: 60s
+      timeout: 30s
+      retries: 3
+      start_period: 15m
+
+  api:
+    <<: *app
+    container_name: accrora-prod-api
+    restart: unless-stopped
+    working_dir: /work/apps/api
+    command: ["node", "src/server.ts"]
+    # smtp.env yalnız bu konteynere verilir (K24, K76); içeriği betiklerce okunmaz.
+    env_file:
+      - { path: "${ACCRORA_SECRETS}/prod.env", required: true }
+      - { path: "${ACCRORA_SECRETS}/smtp.env", required: true }
+    environment:
+      <<: *app-env
+      HOST: 0.0.0.0
+      PORT: "8061"
+      PUBLIC_WEB_URL: https://accrora.cicibyte.com
+      TRUST_PROXY: 10.231.10.2
+      CLAMD_HOST: accrora-clamav
+      CLAMD_PORT: "3310"
+      ACCRORA_ATTACHMENTS_DIR: /data/attachments
+      ACCRORA_QUARANTINE_DIR: /data/quarantine
+    volumes:
+      - "${ACCRORA_DATA}/attachments:/data/attachments"
+      - "${ACCRORA_DATA}/quarantine:/data/quarantine"
+    networks:
+      back: {}
+      front: { ipv4_address: 10.231.10.3 }
+    cpus: 1.0
+    mem_limit: 768m
+    pids_limit: 200
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      clamav: { condition: service_started }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8061/v1/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  web:
+    <<: *app
+    container_name: accrora-prod-web
+    restart: unless-stopped
+    working_dir: /work/apps/web
+    command: ["node_modules/.bin/next", "start", "-p", "8060", "-H", "0.0.0.0"]
+    environment:
+      <<: *app-env
+      PUBLIC_WEB_URL: https://accrora.cicibyte.com
+    networks:
+      front: { ipv4_address: 10.231.10.4 }
+    cpus: 1.0
+    mem_limit: 512m
+    pids_limit: 200
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8060/en/sign-in').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Kenar vekili: /api → API (önek atılır), geri kalan → web. CF-Connecting-IP yalnız tünel ağından gelen
+  # istekte istemci adresi sayılır ve X-Forwarded-For'a yazılır (nginx.conf).
+  edge:
+    image: nginx:1.29-alpine
+    container_name: accrora-prod-edge
+    restart: unless-stopped
+    volumes: ["./nginx.conf:/etc/nginx/nginx.conf:ro"]
+    read_only: true
+    tmpfs: ["/tmp:size=32m", "/var/cache/nginx:size=32m", "/var/run:size=1m"]
+    ports: ["127.0.0.1:${ACCRORA_EDGE_PORT:-8070}:8080"]
+    networks:
+      front: { ipv4_address: 10.231.10.2 }
+      tunnel: { ipv4_address: 10.231.12.2 }
+    cpus: 0.5
+    mem_limit: 128m
+    pids_limit: 100
+    logging: *logging
+    security_opt: ["no-new-privileges:true"]
+    depends_on:
+      api: { condition: service_healthy }
+      web: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/healthz"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+networks:
+  back:
+    name: accrora-prod-back
+    internal: true
+    ipam: { config: [{ subnet: 10.231.11.0/24 }] }
+  front:
+    name: accrora-prod-front
+    ipam: { config: [{ subnet: 10.231.10.0/24, ip_range: 10.231.10.128/25, gateway: 10.231.10.1 }] }
+  tunnel:
+    name: accrora-prod-tunnel
+    # Ağ geçidi açıkça .1: dinamik aralık (.8/29) yalnız sonradan bağlanan konteynerlere (cloudflared) kalır;
+    # ana makineden gelen trafik (.1) CF-Connecting-IP için güvenilir sayılmaz (nginx.conf).
+    ipam: { config: [{ subnet: 10.231.12.0/28, ip_range: 10.231.12.8/29, gateway: 10.231.12.1 }] }
+  updates:
+    name: accrora-prod-updates
+    ipam: { config: [{ subnet: 10.231.13.0/28 }] }
+
+volumes:
+  accrora-prod-pg-data: { name: accrora-prod-pg-data }
+  accrora-clamav-db: { name: accrora-clamav-db }

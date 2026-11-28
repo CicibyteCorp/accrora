@@ -25,10 +25,13 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Davet belirteci yalnız e-postada; veritabanında SHA-256 özeti; tek kullanımlık, 7 gün, e-posta eşleşmeli | Uygulandı | `rls.test.ts` "invitations" |
 | E-posta doğrulaması olmadan giriş yok; parola en az 12 karakter (Better Auth scrypt) | Uygulandı | `auth.test.ts` |
 | Oturum iptali (diğer oturumlar, çıkış), çerez önbelleği kapalı | Uygulandı | `auth.test.ts` "sessions" |
-| Çerez HttpOnly, SameSite=Lax; https kökte Secure | Uygulandı | `auth.test.ts` |
+| Çerez HttpOnly, SameSite=Lax; https kökte `__Host-` önekli, Secure, Path=/, alan adı yok (K73) | Uygulandı (`__Host-`: `web-launch`) | `auth.test.ts`, `production-headers.test.ts` |
 | Köken (CSRF) denetimi: yabancı Origin reddedilir | Uygulandı (kimlik rotaları M1, çerezsiz kimlik istekleri dahil `m1-email-reset`/K52; **/v1 durum değiştiren tüm rotalar M3 doğrulamasından sonra**, K45; yüzde kodlu `/v1` yolları `routeOptions.url` ile) | `auth.test.ts`, `origin.test.ts`, `password-reset.test.ts`, duman testi |
-| Hız sınırı: giriş/kayıt 5/dk, 2FA 5/dk (Better Auth, veritabanında); /v1 300/dk | Uygulandı | `auth.test.ts`; sahte `X-Forwarded-For` sınırı aşamaz |
-| MFA (TOTP + yedek kod) | Hazır, isteğe bağlı | `auth.test.ts` "multi-factor"; ayrıcalıklı kullanıcıya zorunlu tutma henüz yok |
+| Hız sınırı: giriş/kayıt 5/dk, 2FA 5/dk (Better Auth, veritabanında); /v1 300/dk; IP ve hesap başına saatlik/günlük kalıcı sınırlar, hesap başına başarısız giriş (K71, 0017) | Uygulandı | `auth.test.ts`, `auth-limits.test.ts`; sahte `X-Forwarded-For`/`CF-Connecting-IP` sınırı aşamaz (`client-ip.test.ts`) |
+| Vekil arkasında gerçek istemci adresi: API yalnız kenar vekiline güvenir, CF-Connecting-IP yalnız kenar vekilinde ve yalnız tünel ağından (K70) | Uygulandı (`web-launch`) | `client-ip.test.ts`; üretimde 127.0.0.1, ana makine, ön ağ ve tünel ağından denendi (ROADMAP) |
+| Güvenlik başlıkları: API sıkı CSP (`default-src 'none'`, `frame-ancestors 'none'`), DENY, nosniff, no-referrer; web nonce'lu CSP (`strict-dynamic`, satır içi betik/eval yok), HSTS yalnız https (K73) | Uygulandı (`web-launch`) | `production-headers.test.ts`, `apps/web/test/csp.test.ts`, Playwright `security.spec.ts`, duman testi |
+| Oturum listesi belirteç göstermez; ham belirteçli Better Auth oturum uçları kapalı; oturum kimliğiyle iptal yalnız kendi oturumunda (K75) | Uygulandı (`web-launch`) | `sessions.test.ts`, Playwright |
+| MFA (TOTP + yedek kod) | Hazır, isteğe bağlı; açma/kapama arayüzü (K75) | `auth.test.ts` "multi-factor", `sessions.test.ts`, Playwright; ayrıcalıklı kullanıcıya zorunlu tutma henüz yok |
 | Denetim kaydı: yalnız eklenir (uygulama ve sahip için) | Uygulandı | `rls.test.ts` "audit log" |
 | Günlükte çerez/yetki başlığı maskeli; e-posta içeriği, alıcı, bağlantı, belirteç ve SMTP parolası günlüğe ve hata yanıtına yazılmaz | Uygulandı (alıcı/parola/belirteç denetimi `m1-email-reset`) | `app.ts` redact, `mail-service.ts`, `mail-delivery.test.ts` "logs and responses never carry secrets", `smtp.test.ts` |
 | SMTP: STARTTLS zorunlu (465'te doğrudan TLS), sertifika ve ana makine doğrulaması, TLS ≥ 1.2, zaman aşımları; kısmi ayarla ve production'da ayarsız sunucu başlamaz (K24) | Uygulandı, hiçbir servise bağlı değil | `smtp.test.ts` (yerel sahte sunucu, test CA'sı yalnız testte) |
@@ -44,7 +47,8 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Görevler ayrılığı: onaylayıcı yazar olamaz | Uygulandı (M2) | `ledger-db.test.ts`, `ledger-api.test.ts` |
 | Fiş yükleme: içerikten tür, boyut sınırı, sunucu adı, yol karakterleri temizlenir, özel depo 700/600 (K40) | Uygulandı (M3) | `bookkeeping-api.test.ts` "receipt attachments", `files.test.ts` |
 | Fiş indirme: her istekte üyelik + RLS, bütünlük (SHA-256 ve tür), `attachment`, `nosniff`, sandbox CSP, `no-store` | Uygulandı (M3) | `bookkeeping-api.test.ts`; kiracılar arası `tenant-isolation.test.ts` |
-| Zararlı yazılım taraması | **Yok** (strateji K41; gerçek veriden önce yerel ClamAV) | — |
+| Zararlı yazılım taraması: her yükleme depoya yazılmadan önce yerel clamd (INSTREAM, iç ağ); zararlı → karantina + 422; tarayıcı yoksa yükleme reddi (K41, K74) | Uygulandı (`web-launch`) | `malware.test.ts` (sahte clamd, EICAR), Playwright (sahte clamd üzerinden yükleme); üretim clamd'si ham EICAR'ı tanıdı |
+| Şifreli yedek: yalnız alıcının açık anahtarına, gizli anahtar makinede yok; geri yükleme tatbikatı (K77) | Uygulandı (`web-launch`) | `infra/prod/restore-drill.sh` |
 | CSV formül enjeksiyonu | Uygulandı (M3, K43) | `reports.test.ts` "CSV export" |
 | Fatura/ödeme tablolarında RLS (`invoice`, `invoice_line`, `payment`, `document_void`, `invoice_profile`); satır yalnız aynı kiracının hesabına/faturasına (bileşik FK); görüntüleyici yazamaz; fatura bilgilerini yalnız sahip/yönetici değiştirir | Uygulandı (M4) | `invoicing-db.test.ts` "A18 RLS", `tenant-isolation.test.ts` (her yeni uç nokta gerçek fatura ve ödeme kimliğiyle üye olmayana 404), `invoicing-api.test.ts` "a viewer reads but cannot write", `rls.test.ts` (kiracı sütunlu her tabloda RLS) |
 | Kesilmiş faturanın sonradan değiştirilmesi, numara oynama: tablo sahibine karşı da donma; numara sütunu uygulamaya kapalı, yalnız kesinleştirme tetikleyicisi yazar | Uygulandı (M4, K58) | `invoicing-db.test.ts` A16, A17 |
@@ -57,11 +61,13 @@ Gereksinimlerin tamamı PROJECT.md §9'dadır. Bu belge uygulama durumunu izler.
 | Tedarikçi faturası ekleri: M3 ek altyapısı ve sınırları; yetki ve tür gövdeden önce | Uygulandı (M4, K63) | `invoicing-api.test.ts` "supplier bills", `invoicing-db.test.ts` "attachments on bills" |
 
 Açık riskler:
-- **Üretim engeli — istemci IP'si vekil arkasında**: Next.js dış yeniden yazımı `X-Forwarded-For`'u istemciden olduğu gibi iletir; bu yüzden API vekile güvenmez (`TRUST_PROXY` yok) ve tüm istekler tek adresten görünür, hız sınırı ortak kovadır. Üretimde `/api` tünel/ters vekil düzeyinde API'ye yönlendirilmeli ve yalnız tünelin koyduğu başlık (`cf-connecting-ip`) güvenilmeli (M1 sonrası iş).
+- ~~Üretim engeli — istemci IP'si vekil arkasında~~: kapandı (K70, K71). Kalan: cloudflared tünel ağına başka bir aralıktan bağlanırsa tüm istekler kenar vekili ağ geçidinden görünür (tek kova, güvenli taraf); hesap başına giriş kilidi bir saldırganın bir hesabı 15 dk kilitlemesine izin verir.
 - Gerçek e-posta gönderimi bağlı değil: SMTP bağdaştırıcısı hazır, hazırlık/üretime bağlanması ve deneme e-postası kurucu onayı bekliyor (K24). Bağlanınca BillionMail'in sertifikası sistem köklerince doğrulanabilmeli (özel CA desteği yok).
 - E-posta gönderimi süreç içi arka planda: süreç gönderim sırasında durursa e-posta kaybolur (kullanıcı yeniden ister). `mail_delivery` satırları silinmez; saklama süresi kurucu kararı (K50).
 - Sınırlar tutucu: bir alıcı saatte en çok 3 e-posta alır (doğrulama + yeniden gönderme + sıfırlama dahil); meşru kullanıcı sınıra takılırsa bir saat bekler.
-- Hız sınırı vekil arkasında hâlâ tek kovadır (üretim engeli, yukarıda): Better Auth IP sınırları (sıfırlama 3/dk) üretimde tüm kullanıcıları birlikte kısıtlayabilir.
+- ClamAV imza güncellemesi sırasında (eşzamanlı yeniden yükleme bellek için kapalı) yüklemeler bekler veya 503 alır; clamd düşerse yükleme durur. EICAR deneme dizesi dosyanın başında değilse (ör. PDF içine gömülü) ClamAV'ın EICAR imzası onu tanımaz — bu ClamAV'ın EICAR kuralıdır; gerçek imzalar dosya içeriğinin tamamında aranır.
+- Yedekler şimdilik yalnız doku'da (`~/accrora/backups/prod`); ikinci makineye kopya ve saklama süresi kurucu kararı. Silinmedikleri için disk büyür.
+- Üretim yığını başka bir ürünle (Doku) aynı makinede; ayrı ağlar ve kaynak sınırları var, ayrı sunucu kararı M8'de.
 - M4: SECURITY DEFINER tetikleyicileri satırı RLS'ten önce okur; başka kiracının fatura kimliğini bilen biri yazma denemesinde RLS hatası yerine kural hatası (`invoice_immutable`) görebilir (varlık sızıntısı yalnız kimlik biliniyorsa, yazma yine reddedilir; API bu yola hiç ulaşmaz — üyelik denetimi 404 döner).
 - M4: PDF çizimi süreç içinde ve senkron yürür; sınır 2 eşzamanlı çizim + 8 kuyruk ve 200 satırdır. Çok sayıda kullanıcıda ayrı bir işçiye taşınmalı.
 - Kimlik tabloları (`auth_*`) RLS dışında; uygulama rolü tüm kullanıcı satırlarını okuyabilir (Better Auth gereği). Kiracı verisi değildir.
@@ -73,4 +79,5 @@ Açık riskler:
 - Accrora kendi anahtarlarını kullanır; başka projenin canlı ödeme anahtarı kopyalanmaz.
 - Üretim sırları sunucudaki `.env` dosyasında, yalnız sahibinin okuyabileceği izinle durur.
 - Geliştirme/test/hazırlık sırları `~/accrora/secrets/` (dizin 700, dosyalar 600): `pg.env` (süper kullanıcı), `test.env` (rol parolaları, test oturum anahtarı), `staging.env` (yalnız uygulama rolü bağlantısı). Test konteynerine `--env-file` ile verilir; komut satırında görünmez.
-- `smtp.env` (gerçek posta kutusu parolası): hiçbir test, CI koşusu veya servise verilmez, içeriği okunmaz/yazdırılmaz; testler yerel sahte SMTP sunucusu kullanır. Bağlanması kurucu onayı ister.
+- `smtp.env` (gerçek posta kutusu parolası): hiçbir test veya CI koşusuna verilmez, içeriği okunmaz/yazdırılmaz; testler yerel sahte SMTP sunucusu kullanır. 2026-11-29'da (kurucunun gece planı onayıyla) **yalnız `accrora-prod-api` konteynerine** `env_file` ile verildi (K76); deneme e-postası gönderilmedi.
+- Üretim: `prod-db.env` (süper kullanıcı ve rol parolaları; yalnız `accrora-prod-pg` ve `accrora-prod-migrate`) ve `prod.env` (uygulama rolü bağlantısı + oturum anahtarı; yalnız API), 600, `infra/prod/init-secrets.sh` ile `openssl rand`'dan doğrudan dosyaya. `backup-recipient.asc` yalnız açık anahtardır.

@@ -1,0 +1,7 @@
+.git
+apps/e2e
+apps/*/test
+packages/*/test
+apps/api/.drift-*
+apps/api/.upgrade-*
+apps/web/.next/cache

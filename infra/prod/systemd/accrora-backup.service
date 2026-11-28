@@ -1,0 +1,11 @@
+[Unit]
+Description=Accrora production backup (encrypted to the recipient public key)
+After=docker.service
+
+[Service]
+Type=oneshot
+ExecStart=/bin/bash %h/accrora/prod/backup.sh
+Nice=10
+IOSchedulingClass=idle
+CPUQuota=50%
+MemoryMax=512M
