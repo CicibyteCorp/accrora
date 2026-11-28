@@ -4,13 +4,13 @@ import { useRouter } from 'next/navigation';
 import type { Account, LedgerSettings } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { difference, signedAmount } from '../../lib/amount.ts';
+import { difference, signedAmount, splitAmount } from '../../lib/amount.ts';
 import { LedgerNav, errorText } from './common.tsx';
 
 interface Row { accountId: string; debit: string; credit: string }
 const emptyRow = (): Row => ({ accountId: '', debit: '', credit: '' });
 
-export function JournalForm({ locale, id }: { locale: Locale; id: string }) {
+export function JournalForm({ locale, id, entryId }: { locale: Locale; id: string; entryId?: string }) {
   const router = useRouter();
   const [accounts, setAccounts] = useState<Account[]>([]);
   const [settings, setSettings] = useState<LedgerSettings | null>(null);
@@ -20,11 +20,20 @@ export function JournalForm({ locale, id }: { locale: Locale; id: string }) {
   const [rows, setRows] = useState<Row[]>([emptyRow(), emptyRow()]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [loaded, setLoaded] = useState(!entryId);
 
   useEffect(() => {
     api.listAccounts(id).then((list) => setAccounts(list.filter((a) => a.status === 'active' && a.subtype !== 'current_earnings')), () => {});
     api.ledgerSettings(id).then(setSettings, () => {});
-  }, [id]);
+    if (entryId) {
+      api.getJournalEntry(id, entryId).then((e) => {
+        setDate(e.date);
+        setDescription(e.description);
+        setRows(e.lines.map((l) => ({ accountId: l.accountId, ...splitAmount(l.amount) })));
+        setLoaded(e.status === 'draft');
+      }, (e: unknown) => setError(errorText(locale, e)));
+    }
+  }, [id, entryId, locale]);
 
   const amounts = rows.map((r) => signedAmount(r.debit, r.credit));
   const currency = settings?.baseCurrency ?? 'USD';
@@ -43,6 +52,13 @@ export function JournalForm({ locale, id }: { locale: Locale; id: string }) {
     }
     setBusy(true);
     try {
+      const lines = rows.map((r, i) => ({ accountId: r.accountId, amount: amounts[i]! }));
+      if (entryId) {
+        await api.updateJournalEntry(id, entryId, { date, description, lines });
+        if (post && !settings?.requireApproval) await api.entryAction(id, entryId, 'post');
+        router.push(`/${locale}/organizations/${id}/journal/${entryId}`);
+        return;
+      }
       const entry = await api.createJournalEntry(id, {
         date, description, entryType, post: post && !settings?.requireApproval,
         lines: rows.map((r, i) => ({ accountId: r.accountId, amount: amounts[i]! })),
@@ -58,17 +74,18 @@ export function JournalForm({ locale, id }: { locale: Locale; id: string }) {
   return (
     <div className="stack wide">
       <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, 'ledger.journal.new')}</h1>
+      <h1>{t(locale, entryId ? 'ledger.entry.edit' : 'ledger.journal.new')}</h1>
+      {entryId && !loaded && <p className="muted">{error ?? t(locale, 'common.loading')}</p>}
       <div className="card stack">
         <label>{t(locale, 'ledger.journal.date')}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
         <label>{t(locale, 'ledger.journal.description')}<input value={description} maxLength={500} onChange={(e) => setDescription(e.target.value)} /></label>
-        <label>
+        {!entryId && <label>
           {t(locale, 'ledger.entry.kind')}
           <select value={entryType} onChange={(e) => setEntryType(e.target.value as 'standard' | 'opening')}>
             <option value="standard">{t(locale, 'ledger.entry.standard')}</option>
             <option value="opening">{t(locale, 'ledger.entry.opening')}</option>
           </select>
-        </label>
+        </label>}
         <div className="scroll">
           <table>
             <thead>
@@ -105,9 +122,9 @@ export function JournalForm({ locale, id }: { locale: Locale; id: string }) {
         </p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
-          <button className="button" type="button" disabled={busy} onClick={() => void save(false)}>{t(locale, 'ledger.entry.saveDraft')}</button>
+          <button className="button" type="button" disabled={busy || !loaded} onClick={() => void save(false)}>{t(locale, entryId ? 'ledger.entry.saveChanges' : 'ledger.entry.saveDraft')}</button>
           {!settings?.requireApproval && (
-            <button className="button primary" type="button" disabled={busy} onClick={() => void save(true)}>{t(locale, 'ledger.entry.post')}</button>
+            <button className="button primary" type="button" disabled={busy || !loaded} onClick={() => void save(true)}>{t(locale, 'ledger.entry.post')}</button>
           )}
         </div>
       </div>

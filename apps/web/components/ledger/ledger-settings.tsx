@@ -49,6 +49,14 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
           onChange={(e) => void run(() => api.setRequireApproval(id, e.target.checked))} />
         {t(locale, 'ledger.settings.requireApproval')}
       </label>
+      <label className="card stack">
+        {t(locale, 'ledger.settings.fiscalYearStartMonth')}
+        <select value={settings.fiscalYearStartMonth} onChange={(e) => void run(() => api.setFiscalYearStartMonth(id, Number(e.target.value)))}>
+          {[...Array(12)].map((_, i) => (
+            <option key={i + 1} value={i + 1}>{new Intl.DateTimeFormat(locale, { month: 'long' }).format(new Date(2000, i, 1))}</option>
+          ))}
+        </select>
+      </label>
       <div className="card stack">
         <label>
           {t(locale, 'ledger.settings.lockDate')}

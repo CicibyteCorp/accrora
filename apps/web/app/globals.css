@@ -75,3 +75,4 @@ code { font-size: 0.85em; }
 td:has(> .num), th:last-child { text-align: right; }
 .inline { display: inline-flex; gap: 8px; align-items: end; flex-wrap: wrap; }
 tfoot th { border-top: 2px solid var(--border); }
+.warning { border-color: var(--danger); }

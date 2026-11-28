@@ -1,5 +1,17 @@
 import { z } from 'zod';
 import {
+  AttachmentInfo,
+  BalanceSheet,
+  Contact,
+  DocumentSummary,
+  GeneralLedger,
+  IncomeStatement,
+  LedgerDocument,
+  TrialBalance,
+  type CreateContactBody,
+  type CreateDocumentBody,
+  type UpdateContactBody,
+  type UpdateDocumentBody,
   Account,
   AccountLedger,
   ChartTemplate,
@@ -126,6 +138,46 @@ export function createClient(options: ClientOptions) {
       call(JournalEntry, 'POST', `${org(id)}/journal-entries/${encodeURIComponent(entryId)}/${action}`),
     reverseJournalEntry: (id: string, entryId: string, date: string) =>
       call(JournalEntry, 'POST', `${org(id)}/journal-entries/${encodeURIComponent(entryId)}/reverse`, { date }),
+    setFiscalYearStartMonth: (id: string, fiscalYearStartMonth: number) =>
+      call(LedgerSettings, 'PATCH', `${org(id)}/ledger/settings`, { fiscalYearStartMonth }),
+
+    // Günlük defter tutma (M3)
+    listContacts: (id: string) => call(z.array(Contact), 'GET', `${org(id)}/contacts`),
+    createContact: (id: string, body: CreateContactBody) => call(Contact, 'POST', `${org(id)}/contacts`, body),
+    updateContact: (id: string, contactId: string, body: UpdateContactBody) =>
+      call(Contact, 'PATCH', `${org(id)}/contacts/${encodeURIComponent(contactId)}`, body),
+    archiveContact: (id: string, contactId: string, archived: boolean) =>
+      call(Contact, 'POST', `${org(id)}/contacts/${encodeURIComponent(contactId)}/${archived ? 'archive' : 'unarchive'}`),
+    listDocuments: (id: string) => call(z.array(DocumentSummary), 'GET', `${org(id)}/documents`),
+    getDocument: (id: string, documentId: string) => call(LedgerDocument, 'GET', `${org(id)}/documents/${encodeURIComponent(documentId)}`),
+    createDocument: (id: string, body: CreateDocumentBody) => call(LedgerDocument, 'POST', `${org(id)}/documents`, body),
+    updateDocument: (id: string, documentId: string, body: UpdateDocumentBody) =>
+      call(LedgerDocument, 'PATCH', `${org(id)}/documents/${encodeURIComponent(documentId)}`, body),
+    documentAction: (id: string, documentId: string, action: 'submit' | 'approve' | 'reject' | 'post') =>
+      call(LedgerDocument, 'POST', `${org(id)}/documents/${encodeURIComponent(documentId)}/${action}`),
+    voidDocument: (id: string, documentId: string, date: string) =>
+      call(LedgerDocument, 'POST', `${org(id)}/documents/${encodeURIComponent(documentId)}/void`, { date }),
+    /** Fiş yükler: gövde ham dosya; tür sunucuda içerikten belirlenir. */
+    uploadAttachment: async (id: string, documentId: string, file: Blob, name: string) => {
+      const response = await doFetch(`${options.baseUrl}${org(id)}/documents/${encodeURIComponent(documentId)}/attachments`, {
+        method: 'POST', credentials: 'include', body: file,
+        headers: { ...options.headers, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+      });
+      const json: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const parsed = ErrorBody.safeParse(json);
+        throw new ApiError(response.status, parsed.success ? parsed.data.error.code : 'http_error', parsed.success ? parsed.data.error.message : `HTTP ${response.status}`);
+      }
+      return AttachmentInfo.parse(json);
+    },
+    attachmentUrl: (id: string, attachmentId: string) => `${options.baseUrl}${org(id)}/attachments/${encodeURIComponent(attachmentId)}`,
+    trialBalance: (id: string, asOf: string) => call(TrialBalance, 'GET', `${org(id)}/reports/trial-balance?asOf=${asOf}`),
+    incomeStatement: (id: string, from: string, to: string) =>
+      call(IncomeStatement, 'GET', `${org(id)}/reports/income-statement?from=${from}&to=${to}`),
+    balanceSheet: (id: string, asOf: string) => call(BalanceSheet, 'GET', `${org(id)}/reports/balance-sheet?asOf=${asOf}`),
+    generalLedger: (id: string, from: string, to: string) =>
+      call(GeneralLedger, 'GET', `${org(id)}/reports/general-ledger?from=${from}&to=${to}`),
+    reportCsvUrl: (id: string, report: string, query: string) => `${options.baseUrl}${org(id)}/reports/${report}?${query}&format=csv`,
   };
 }
 

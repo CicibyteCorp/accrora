@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { accountSubtypes, accountTypes, type AccountType } from '@accrora/core';
 import type { Account, ChartTemplate } from '@accrora/api-client';
-import { t, type Locale } from '@accrora/i18n';
+import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { LedgerNav, errorText } from './common.tsx';
 
@@ -97,7 +97,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
             <thead>
               <tr>
                 <th>{t(locale, 'ledger.account.code')}</th><th>{t(locale, 'ledger.account.name')}</th>
-                <th>{t(locale, 'ledger.account.type')}</th><th>{t(locale, 'ledger.account.normalBalance')}</th>
+                <th>{t(locale, 'ledger.account.type')}</th><th>{t(locale, 'ledger.account.subtype')}</th><th>{t(locale, 'ledger.account.normalBalance')}</th>
                 <th>{t(locale, 'ledger.account.status')}</th><th></th>
               </tr>
             </thead>
@@ -107,6 +107,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
                   <td>{a.code}</td>
                   <td><Link href={`/${locale}/organizations/${id}/accounts/${a.id}`}>{a.name}</Link></td>
                   <td>{t(locale, `ledger.type.${a.type}`)}</td>
+                  <td>{t(locale, `subtype.${a.subtype}` as MessageKey)}</td>
                   <td>{t(locale, `ledger.normal.${a.normalBalance}`)}</td>
                   <td>{t(locale, a.status === 'archived' ? 'ledger.account.archived' : 'ledger.account.active')}</td>
                   <td>
@@ -134,7 +135,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
         <label>
           {t(locale, 'ledger.account.subtype')}
           <select name="subtype">
-            {accountSubtypes[type].map((x) => <option key={x} value={x}>{x}</option>)}
+            {accountSubtypes[type].map((x) => <option key={x} value={x}>{t(locale, `subtype.${x}` as MessageKey)}</option>)}
           </select>
         </label>
         <button className="button primary" type="submit">{t(locale, 'ledger.account.create')}</button>

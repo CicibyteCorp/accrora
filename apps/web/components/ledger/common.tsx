@@ -18,8 +18,11 @@ export function LedgerNav({ locale, id }: { locale: Locale; id: string }) {
   return (
     <nav className="subnav" aria-label={t(locale, 'ledger.nav.journal')}>
       <Link href={base}>{t(locale, 'org.members.title')}</Link>
+      <Link href={`${base}/documents`}>{t(locale, 'ledger.nav.documents')}</Link>
+      <Link href={`${base}/contacts`}>{t(locale, 'ledger.nav.contacts')}</Link>
       <Link href={`${base}/accounts`}>{t(locale, 'ledger.nav.accounts')}</Link>
       <Link href={`${base}/journal`}>{t(locale, 'ledger.nav.journal')}</Link>
+      <Link href={`${base}/reports`}>{t(locale, 'ledger.nav.reports')}</Link>
       <Link href={`${base}/ledger-settings`}>{t(locale, 'ledger.nav.settings')}</Link>
     </nav>
   );
@@ -27,4 +30,10 @@ export function LedgerNav({ locale, id }: { locale: Locale; id: string }) {
 
 export function Amount({ value }: { value: string }) {
   return <span className="num">{value}</span>;
+}
+
+/** Bugünün tarihi (YYYY-MM-DD), yerel saat. */
+export function today(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }

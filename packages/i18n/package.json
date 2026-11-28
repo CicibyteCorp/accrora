@@ -12,6 +12,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "devDependencies": {
+    "@accrora/core": "workspace:*",
     "@types/node": "24.19.4",
     "typescript": "6.0.3"
   }

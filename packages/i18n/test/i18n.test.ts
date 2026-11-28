@@ -42,3 +42,12 @@ test('negotiates the locale from Accept-Language', () => {
   assert.equal(negotiateLocale('fr, de'), 'tr');
   assert.equal(negotiateLocale('en;q=0, tr;q=0.1'), 'tr');
 });
+
+test('every account subtype of the core has a label in every locale', async () => {
+  const { accountSubtypes } = await import('@accrora/core');
+  for (const subtype of Object.values(accountSubtypes).flat()) {
+    for (const locale of locales) {
+      assert.ok(`subtype.${subtype}` in catalogs[locale], `${locale}: subtype.${subtype}`);
+    }
+  }
+});

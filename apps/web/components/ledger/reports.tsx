@@ -1,0 +1,137 @@
+'use client';
+import { useCallback, useEffect, useState } from 'react';
+import type { BalanceSheet, GeneralLedger, IncomeStatement, TrialBalance } from '@accrora/api-client';
+import { t, type Locale } from '@accrora/i18n';
+import { api } from '../../lib/api.ts';
+import { splitAmount } from '../../lib/amount.ts';
+import { Amount, LedgerNav, errorText, today } from './common.tsx';
+
+type Tab = 'trial-balance' | 'income-statement' | 'balance-sheet' | 'general-ledger';
+const tabs: [Tab, 'report.trialBalance' | 'report.incomeStatement' | 'report.balanceSheet' | 'report.generalLedger'][] = [
+  ['income-statement', 'report.incomeStatement'], ['balance-sheet', 'report.balanceSheet'],
+  ['trial-balance', 'report.trialBalance'], ['general-ledger', 'report.generalLedger'],
+];
+
+function Rows({ locale, rows }: { locale: Locale; rows: { code: string | null; name: string; amount: string; archived: boolean; computed?: string | null }[] }) {
+  return (
+    <>
+      {rows.map((r, i) => (
+        <tr key={`${r.code}-${i}`}>
+          <td>{r.code ?? ''}</td>
+          <td>{r.computed === 'retained_earnings' ? t(locale, 'report.retained') : r.computed === 'current_earnings' ? t(locale, 'report.current') : r.name}
+            {r.archived && <span className="muted"> ({t(locale, 'report.archived')})</span>}</td>
+          <td><Amount value={r.amount} /></td>
+        </tr>
+      ))}
+    </>
+  );
+}
+
+export function ReportsScreen({ locale, id }: { locale: Locale; id: string }) {
+  const [tab, setTab] = useState<Tab>('income-statement');
+  const [asOf, setAsOf] = useState(today);
+  const [from, setFrom] = useState(() => `${today().slice(0, 4)}-01-01`);
+  const [to, setTo] = useState(today);
+  const [data, setData] = useState<TrialBalance | IncomeStatement | BalanceSheet | GeneralLedger | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const ranged = tab === 'income-statement' || tab === 'general-ledger';
+  const query = ranged ? `from=${from}&to=${to}` : `asOf=${asOf}`;
+
+  const load = useCallback(async () => {
+    setError(null);
+    setData(null);
+    try {
+      if (tab === 'trial-balance') setData(await api.trialBalance(id, asOf));
+      if (tab === 'balance-sheet') setData(await api.balanceSheet(id, asOf));
+      if (tab === 'income-statement') setData(await api.incomeStatement(id, from, to));
+      if (tab === 'general-ledger') setData(await api.generalLedger(id, from, to));
+    } catch (e) { setError(errorText(locale, e)); }
+  }, [tab, id, asOf, from, to, locale]);
+  useEffect(() => { void load(); }, [load]);
+
+  return (
+    <div className="stack wide">
+      <LedgerNav locale={locale} id={id} />
+      <h1>{t(locale, 'report.title')}</h1>
+      <div className="subnav" role="tablist">
+        {tabs.map(([key, label]) => (
+          <button key={key} role="tab" aria-selected={tab === key} className={tab === key ? 'button primary' : 'button'} type="button"
+            onClick={() => setTab(key)} data-testid={`tab-${key}`}>{t(locale, label)}</button>
+        ))}
+      </div>
+      <div className="inline">
+        {ranged ? (
+          <>
+            <label>{t(locale, 'report.from')}<input type="date" value={from} onChange={(e) => setFrom(e.target.value)} data-testid="report-from" /></label>
+            <label>{t(locale, 'report.to')}<input type="date" value={to} onChange={(e) => setTo(e.target.value)} data-testid="report-to" /></label>
+          </>
+        ) : (
+          <label>{t(locale, 'report.asOf')}<input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} data-testid="report-asof" /></label>
+        )}
+        <a className="button" href={api.reportCsvUrl(id, tab, query)} download data-testid="report-csv">{t(locale, 'report.csv')}</a>
+      </div>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="scroll card" data-testid="report-body">
+        {data && tab === 'income-statement' && 'netIncome' in data && (
+          <table>
+            <tbody>
+              <tr><th colSpan={3}>{t(locale, 'report.income')}</th></tr>
+              <Rows locale={locale} rows={data.income} />
+              <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalIncome} /></th></tr>
+              <tr><th colSpan={3}>{t(locale, 'report.expenses')}</th></tr>
+              <Rows locale={locale} rows={data.expenses} />
+              <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalExpenses} /></th></tr>
+            </tbody>
+            <tfoot><tr><th colSpan={2}>{t(locale, 'report.netIncome')}</th><th data-testid="net-income"><Amount value={data.netIncome} /></th></tr></tfoot>
+          </table>
+        )}
+        {data && tab === 'balance-sheet' && 'totalAssets' in data && (
+          <>
+            {!data.balanced && <p className="error" role="alert" data-testid="unbalanced">{t(locale, 'report.unbalanced', { amount: data.difference })}</p>}
+            <p className="muted">{t(locale, 'report.fiscalYearStart', { date: data.fiscalYearStart })}</p>
+            <table>
+              <tbody>
+                <tr><th colSpan={3}>{t(locale, 'report.assets')}</th></tr>
+                <Rows locale={locale} rows={data.assets} />
+                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th data-testid="total-assets"><Amount value={data.totalAssets} /></th></tr>
+                <tr><th colSpan={3}>{t(locale, 'report.liabilities')}</th></tr>
+                <Rows locale={locale} rows={data.liabilities} />
+                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalLiabilities} /></th></tr>
+                <tr><th colSpan={3}>{t(locale, 'report.equity')}</th></tr>
+                <Rows locale={locale} rows={data.equity} />
+                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalEquity} /></th></tr>
+              </tbody>
+            </table>
+          </>
+        )}
+        {data && tab === 'trial-balance' && 'totalDebit' in data && (
+          <>
+            {!data.balanced && <p className="error" role="alert">{t(locale, 'report.trialUnbalanced')}</p>}
+            <table>
+              <thead><tr><th>{t(locale, 'ledger.account.code')}</th><th>{t(locale, 'ledger.account.name')}</th><th>{t(locale, 'ledger.entry.debit')}</th><th>{t(locale, 'ledger.entry.credit')}</th></tr></thead>
+              <tbody>
+                {data.rows.map((r) => (
+                  <tr key={r.accountId}><td>{r.code}</td><td>{r.name}{r.archived && <span className="muted"> ({t(locale, 'report.archived')})</span>}</td><td><Amount value={r.debit} /></td><td><Amount value={r.credit} /></td></tr>
+                ))}
+              </tbody>
+              <tfoot><tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalDebit} /></th><th><Amount value={data.totalCredit} /></th></tr></tfoot>
+            </table>
+          </>
+        )}
+        {data && tab === 'general-ledger' && 'accounts' in data && data.accounts.map((a) => (
+          <table key={a.accountId}>
+            <thead><tr><th colSpan={5}>{a.code} {a.name}{a.archived && <span className="muted"> ({t(locale, 'report.archived')})</span>}</th></tr></thead>
+            <tbody>
+              <tr><td colSpan={4}>{t(locale, 'report.opening')}</td><td><Amount value={a.opening} /></td></tr>
+              {a.lines.map((l, i) => {
+                const { debit, credit } = splitAmount(l.amount);
+                return <tr key={i}><td>{l.date}</td><td>{l.description}</td><td><Amount value={debit} /></td><td><Amount value={credit} /></td><td><Amount value={l.balance} /></td></tr>;
+              })}
+              <tr><th colSpan={4}>{t(locale, 'report.closing')}</th><th><Amount value={a.closing} /></th></tr>
+            </tbody>
+          </table>
+        ))}
+      </div>
+    </div>
+  );
+}

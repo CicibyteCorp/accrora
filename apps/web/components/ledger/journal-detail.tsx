@@ -74,6 +74,7 @@ export function JournalDetail({ locale, id, entryId }: { locale: Locale; id: str
       <div className="actions">
         {writer && entry.status === 'draft' && (
           <>
+            <Link className="button" href={link(`${entryId}/edit`)} data-testid="entry-edit">{t(locale, 'ledger.entry.edit')}</Link>
             <button className="button primary" type="button" onClick={() => void act(() => api.entryAction(id, entryId, 'post'))}>{t(locale, 'ledger.entry.post')}</button>
             <button className="button" type="button" onClick={() => void act(() => api.entryAction(id, entryId, 'submit'))}>{t(locale, 'ledger.entry.submit')}</button>
             <button className="button" type="button" onClick={() => void act(() => api.deleteJournalEntry(id, entryId), () => router.push(`/${locale}/organizations/${id}/journal`))}>{t(locale, 'ledger.entry.delete')}</button>

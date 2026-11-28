@@ -1,0 +1,92 @@
+'use client';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import type { LedgerDocument, Organization } from '@accrora/api-client';
+import { t, type Locale } from '@accrora/i18n';
+import { api } from '../../lib/api.ts';
+import { Amount, LedgerNav, errorText, today } from './common.tsx';
+import { statusLabel } from './documents.tsx';
+
+export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id: string; documentId: string }) {
+  const [doc, setDoc] = useState<LedgerDocument | null>(null);
+  const [org, setOrg] = useState<Organization | null>(null);
+  const [voidDate, setVoidDate] = useState(today);
+  const [error, setError] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const load = useCallback(async () => {
+    try {
+      setDoc(await api.getDocument(id, documentId));
+      setOrg(await api.getOrganization(id));
+    } catch (e) { setError(errorText(locale, e)); }
+  }, [id, documentId, locale]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function act(fn: () => Promise<unknown>) {
+    setError(null);
+    try { await fn(); await load(); } catch (e) { setError(errorText(locale, e)); }
+  }
+
+  if (!doc) return error ? <p className="error" role="alert">{error}</p> : <p>{t(locale, 'common.loading')}</p>;
+  const writer = org && ['owner', 'admin', 'accountant'].includes(org.role);
+  const approver = org && ['owner', 'admin'].includes(org.role);
+  const base = `/${locale}/organizations/${id}`;
+  return (
+    <div className="stack wide">
+      <LedgerNav locale={locale} id={id} />
+      <h1>{t(locale, `doc.kind.${doc.kind}`)} · <Amount value={doc.amount} /> {doc.currency}</h1>
+      <p className="muted" data-testid="doc-status">{statusLabel(locale, doc.status)} · {doc.date}{doc.contact ? ` · ${doc.contact.name}` : ''}{doc.reference ? ` · ${doc.reference}` : ''}</p>
+      {doc.description && <p>{doc.description}</p>}
+      {doc.possibleDuplicates.length > 0 && (
+        <div className="card warning" role="status" data-testid="doc-duplicates">
+          <p>{t(locale, 'doc.duplicates')}</p>
+          <ul>{doc.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/documents/${d.id}`}>{d.date} · {d.amount} · {d.reference ?? d.description}</Link> ({statusLabel(locale, d.status)})</li>)}</ul>
+        </div>
+      )}
+      <p><Link href={`${base}/journal/${doc.journalEntryId}`} data-testid="doc-journal">{t(locale, 'doc.journal')}</Link></p>
+      {error && <p className="error" role="alert">{error}</p>}
+      <div className="actions">
+        {writer && doc.status === 'draft' && (
+          <>
+            <Link className="button" href={`${base}/documents/${doc.id}/edit`}>{t(locale, 'doc.edit')}</Link>
+            <button className="button primary" type="button" onClick={() => void act(() => api.documentAction(id, doc.id, 'post'))} data-testid="doc-post">{t(locale, 'ledger.entry.post')}</button>
+            <button className="button" type="button" onClick={() => void act(() => api.documentAction(id, doc.id, 'submit'))}>{t(locale, 'ledger.entry.submit')}</button>
+          </>
+        )}
+        {approver && doc.status === 'pending_approval' && (
+          <>
+            <button className="button primary" type="button" onClick={() => void act(() => api.documentAction(id, doc.id, 'approve'))}>{t(locale, 'ledger.entry.approve')}</button>
+            <button className="button" type="button" onClick={() => void act(() => api.documentAction(id, doc.id, 'reject'))}>{t(locale, 'ledger.entry.reject')}</button>
+          </>
+        )}
+        {writer && doc.status === 'approved' && (
+          <button className="button primary" type="button" onClick={() => void act(() => api.documentAction(id, doc.id, 'post'))}>{t(locale, 'ledger.entry.post')}</button>
+        )}
+        {writer && doc.status === 'posted' && (
+          <span className="inline">
+            <label>{t(locale, 'doc.voidDate')}<input type="date" value={voidDate} onChange={(e) => setVoidDate(e.target.value)} /></label>
+            <button className="button" type="button" onClick={() => void act(() => api.voidDocument(id, doc.id, voidDate))}>{t(locale, 'doc.void')}</button>
+          </span>
+        )}
+      </div>
+      <section className="card stack">
+        <h2>{t(locale, 'doc.attachments')}</h2>
+        {doc.attachments.length === 0 ? <p className="muted">{t(locale, 'doc.attachments.empty')}</p> : (
+          <ul data-testid="doc-attachments">
+            {doc.attachments.map((a) => (
+              <li key={a.id}><a href={api.attachmentUrl(id, a.id)} download>{a.name}</a> <span className="muted">({Math.ceil(a.size / 1024)} KB)</span></li>
+            ))}
+          </ul>
+        )}
+        {writer && (
+          <span className="inline">
+            <label>{t(locale, 'doc.attachments.add')}<input ref={fileRef} type="file" accept="application/pdf,image/png,image/jpeg,image/webp" data-testid="doc-file" /></label>
+            <button className="button" type="button" data-testid="doc-upload" onClick={() => {
+              const file = fileRef.current?.files?.[0];
+              if (file) void act(async () => { await api.uploadAttachment(id, doc.id, file, file.name); if (fileRef.current) fileRef.current.value = ''; });
+            }}>{t(locale, 'doc.attachments.upload')}</button>
+          </span>
+        )}
+      </section>
+    </div>
+  );
+}
