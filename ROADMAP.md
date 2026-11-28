@@ -101,9 +101,11 @@ Son test koşusu (2026-11-28, doğrulama düzeltmelerinden sonra): core 43, i18n
 
 ### Dal `m1-email-reset` (2026-11-28, `main`'e birleştirilmedi; kurucu onayı bekliyor)
 
-SMTP bağdaştırıcısı, parola sıfırlama, e-posta içerikleri, gönderim sınırları, yeniden gönderme yolları, `/v1` kancalarında `routeOptions.url`. Migrasyon `0011_mail_delivery`, `0012_mail_rules` (yeni tablo ve iki fonksiyon; mevcut veri değişmez). Mutasyon denetimi: 27 zorlamanın her biri geri alınınca ilgili test başarısız oldu.
+SMTP bağdaştırıcısı, parola sıfırlama, e-posta içerikleri, gönderim sınırları, yeniden gönderme yolları, `/v1` kancalarında `routeOptions.url`. Migrasyon `0011_mail_delivery`, `0012_mail_rules`, `0013_mail_pools` (yeni tablo ve iki fonksiyon, 0013 `app.reserve_mail`'i yeniden tanımlar; mevcut veri değişmez). Mutasyon denetimi: 27 + 8 zorlamanın her biri geri alınınca ilgili test başarısız oldu.
 
-Son test koşusu (2026-11-28): core 43, i18n 6, api-client 8, web 5, api 295 — hepsi geçti; `next build` başarılı; duman testi geçti; Playwright 4/4 (gider akışı + parola sıfırlama, masaüstü ve mobil). Hazırlık veritabanı (`accrora_staging`) 0012'ye yükseltildi: 11 → 13 migrasyon, mevcut satırlar değişmedi; hazırlık konteyneri durdurulmuş kalıyor.
+Son test koşusu (2026-11-29, inceleme düzeltmelerinden sonra): core 43, i18n 6, api-client 8, web 5, api 302 — hepsi geçti; `next build` başarılı; duman testi geçti; Playwright 4/4 (gider akışı + parola sıfırlama, masaüstü ve mobil), API/web günlüklerinde belirteç yok. Hazırlık veritabanı (`accrora_staging`) 0013'e yükseltildi: 11 → 14 migrasyon, mevcut satırlar değişmedi; hazırlık konteyneri durdurulmuş kalıyor.
+
+İnceleme düzeltmeleri (2026-11-29, migrasyon `0013`): genel sınır tür başına havuz, alıcı sınırı kimlik/davet kovalarına ayrıldı (K50); başarılı sıfırlama ve parola değişimi bekleyen sıfırlama bağlantılarını geçersiz kılar, paralel iki belirteçten en çok biri başarılı (K51); istek günlüğünde belirteç maskesi (K54, `main`'de de vardı). Yeni 8 mutasyonun hepsi yakalandı.
 
 Kurucu onayı bekleyen: gerçek bir deneme e-postası; SMTP'nin hazırlık veya üretime bağlanması (`smtp.env` hiçbir servise verilmedi); `mail_delivery` saklama süresi.
 
