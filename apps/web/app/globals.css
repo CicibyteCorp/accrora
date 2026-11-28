@@ -60,3 +60,10 @@ input, select {
 .muted { color: var(--muted); }
 table { width: 100%; border-collapse: collapse; }
 th, td { text-align: left; padding: 8px; border-bottom: 1px solid var(--border); }
+.linklike { background: none; border: 0; padding: 0; color: var(--accent); font: inherit; cursor: pointer; text-decoration: underline; }
+h2 { font-size: 1.15rem; margin: 0 0 8px; }
+code { font-size: 0.85em; }
+@media (max-width: 600px) {
+  .topbar { flex-direction: column; align-items: flex-start; }
+  table { font-size: 0.9rem; }
+}

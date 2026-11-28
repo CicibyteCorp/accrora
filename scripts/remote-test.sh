@@ -13,6 +13,7 @@
 #   ACCRORA_ENV_FILE  (yerel kip) test konteynerine --env-file ile verilir (veritabanı bağlantıları);
 #                varsayılan ~/accrora/secrets/test.env varsa o. Yalnız ~/accrora/secrets altı kabul edilir.
 #                Değerler komut satırına yazılmaz, böylece `ps` çıktısında görünmez.
+#   ACCRORA_SMOKE=1  derlemeden sonra uçtan uca duman testini (scripts/smoke/run.sh) da çalıştır
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #
 # DİKKAT: hedef dizin her koşuda `rm -rf` ile silinir. Bu yüzden hedef yalnız
@@ -46,7 +47,8 @@ if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/p
 if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
 pnpm typecheck
 pnpm test
-pnpm build'
+pnpm build
+if [ "${ACCRORA_SMOKE:-}" = 1 ]; then bash scripts/smoke/run.sh; fi'
 
 if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   # ---------------- Yerel kip (doku üzerinde, ssh yok) ----------------
@@ -83,6 +85,7 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
     -v accrora-pnpm-store:/pnpm-store -v "$target_real":/work -w /work)
   if [ -n "$net" ]; then args+=(--network "$net"); fi
   if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ]; then args+=(-e ACCRORA_LOCK_UPDATE=1); fi
+  if [ "${ACCRORA_SMOKE:-}" = 1 ]; then args+=(-e ACCRORA_SMOKE=1); fi
   env_file="${ACCRORA_ENV_FILE:-$HOME/accrora/secrets/test.env}"
   if [ -f "$env_file" ]; then
     env_real="$(cd "$(dirname "$env_file")" && pwd -P)/$(basename "$env_file")"

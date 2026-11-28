@@ -1,0 +1,32 @@
+const base = 'http://127.0.0.1:8060';
+const h = { origin: base, 'content-type': 'application/json' };
+for (let i = 0; i < 40; i++) { try { if ((await fetch(base + '/api/v1/health')).ok) break; } catch {} await new Promise(r => setTimeout(r, 1000)); }
+const out = [];
+out.push(['health', await (await fetch(base + '/api/v1/health')).text()]);
+const root = await fetch(base + '/', { redirect: 'manual', headers: { 'accept-language': 'en-US,en' } });
+out.push(['root redirect', root.status, root.headers.get('location')]);
+const tr = await (await fetch(base + '/tr/organizations')).text();
+out.push(['tr page lang', tr.match(/<html lang="[a-z]+"/)?.[0]]);
+out.push(['signup', (await fetch(base + '/api/auth/sign-up/email', { method: 'POST', headers: h, body: JSON.stringify({ email: 'smoke@x.test', password: 'smoke password 123456', name: 'Smoke' }) })).status]);
+out.push(['signin unverified', (await fetch(base + '/api/auth/sign-in/email', { method: 'POST', headers: h, body: JSON.stringify({ email: 'smoke@x.test', password: 'smoke password 123456' }) })).status]);
+out.push(['me anon', (await fetch(base + '/api/v1/me')).status]);
+const evil = await fetch(base + '/api/auth/sign-in/email', { method: 'POST', headers: { ...h, origin: 'https://evil.example' }, body: JSON.stringify({ email: 'smoke@x.test', password: 'x' }) });
+out.push(['foreign origin', evil.status]);
+for (const o of out) console.log(...o);
+// Beklenen değerler: biri tutmazsa duman testi başarısız olur.
+const expected = {
+  health: '{"status":"ok"}',
+  'root redirect': 307,
+  'tr page lang': '<html lang="tr"',
+  signup: 200,
+  'signin unverified': 403,
+  'me anon': 401,
+  'foreign origin': 403,
+};
+let failed = 0;
+for (const [name, value] of out) {
+  if (expected[name] !== value) { console.error(`SMOKE FAIL ${name}: ${value} (expected ${expected[name]})`); failed++; }
+}
+if (!String(out.find((o) => o[0] === 'root redirect')?.[2]).endsWith('/en')) { console.error('SMOKE FAIL redirect target'); failed++; }
+console.log(failed ? `smoke: ${failed} failed` : 'smoke: all checks passed');
+process.exit(failed ? 1 : 0);

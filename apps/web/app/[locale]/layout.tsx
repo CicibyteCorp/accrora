@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import Link from 'next/link';
 import { locales, t } from '@accrora/i18n';
 import { localeFrom } from '../../lib/locale.ts';
+import { SignOutButton } from '../../components/sign-out-button.tsx';
 import '../globals.css';
 
 export function generateStaticParams() {
@@ -32,6 +33,7 @@ export default async function LocaleLayout({
           <nav aria-label={t(locale, 'nav.home')}>
             <Link href={`/${locale}/organizations`}>{t(locale, 'nav.organizations')}</Link>
             <Link href={`/${locale}/sign-in`}>{t(locale, 'nav.signIn')}</Link>
+            <SignOutButton locale={locale} />
             <Link href={`/${other}`} hrefLang={other} aria-label={t(locale, 'nav.language')}>
               {other.toUpperCase()}
             </Link>

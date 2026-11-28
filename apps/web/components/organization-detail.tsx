@@ -1,0 +1,139 @@
+'use client';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useRouter } from 'next/navigation';
+import { ApiError, type AuditEntry, type Invitation, type Member, type Organization } from '@accrora/api-client';
+import { t, type Locale } from '@accrora/i18n';
+import { api } from '../lib/api.ts';
+
+const invitable = ['admin', 'accountant', 'member', 'viewer'] as const;
+
+export function OrganizationDetail({ locale, id }: { locale: Locale; id: string }) {
+  const router = useRouter();
+  const [org, setOrg] = useState<Organization | null>(null);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [invitations, setInvitations] = useState<Invitation[]>([]);
+  const [audit, setAudit] = useState<AuditEntry[]>([]);
+  const [message, setMessage] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const load = useCallback(async () => {
+    try {
+      const o = await api.getOrganization(id);
+      setOrg(o);
+      setMembers(await api.listMembers(id));
+      if (o.role === 'owner' || o.role === 'admin') {
+        setInvitations((await api.listInvitations(id)).filter((i) => i.status === 'pending'));
+        setAudit(await api.listAudit(id));
+      }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 401) router.replace(`/${locale}/sign-in?next=/${locale}/organizations/${id}`);
+      else setError(t(locale, e instanceof ApiError && e.status === 404 ? 'error.notFound' : 'error.generic'));
+    }
+  }, [id, locale, router]);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function onInvite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
+    const email = String(form.get('email'));
+    const role = String(form.get('role')) as (typeof invitable)[number];
+    try {
+      await api.createInvitation(id, { email, role });
+      setMessage(t(locale, 'org.invite.sent', { email }));
+      formElement.reset();
+      await load();
+    } catch {
+      setError(t(locale, 'error.generic'));
+    }
+  }
+
+  async function onRevoke(invitationId: string) {
+    await api.revokeInvitation(id, invitationId).catch(() => setError(t(locale, 'error.generic')));
+    await load();
+  }
+
+  if (error) return <p className="error" role="alert">{error}</p>;
+  if (!org) return <p>{t(locale, 'common.loading')}</p>;
+  const manager = org.role === 'owner' || org.role === 'admin';
+  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
+
+  return (
+    <div className="stack" style={{ maxWidth: 'none' }}>
+      <h1>{org.displayName}</h1>
+      <p className="muted">{org.legalName ?? ''} {org.baseCurrency} · {org.timezone}</p>
+      {message && <p role="status">{message}</p>}
+
+      <section className="card">
+        <h2>{t(locale, 'org.members.title')}</h2>
+        <table>
+          <tbody>
+            {members.map((m) => (
+              <tr key={m.userId}>
+                <td>{m.name}</td>
+                <td>{m.email}</td>
+                <td>{t(locale, `role.${m.role}`)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </section>
+
+      {manager && (
+        <>
+          <form className="stack card" onSubmit={onInvite}>
+            <h2>{t(locale, 'org.invite.title')}</h2>
+            <label>
+              {t(locale, 'org.invite.email')}
+              <input name="email" type="email" required />
+            </label>
+            <label>
+              {t(locale, 'org.invite.role')}
+              <select name="role" defaultValue="member">
+                {invitable.map((r) => <option key={r} value={r}>{t(locale, `role.${r}`)}</option>)}
+              </select>
+            </label>
+            <button className="button primary" type="submit">{t(locale, 'org.invite.submit')}</button>
+          </form>
+
+          <section className="card">
+            <h2>{t(locale, 'org.invitations.title')}</h2>
+            {invitations.length === 0 ? <p className="muted">{t(locale, 'org.invitations.empty')}</p> : (
+              <table>
+                <tbody>
+                  {invitations.map((i) => (
+                    <tr key={i.id}>
+                      <td>{i.email}</td>
+                      <td>{t(locale, `role.${i.role}`)}</td>
+                      <td><button className="button" type="button" onClick={() => void onRevoke(i.id)}>{t(locale, 'org.invitations.revoke')}</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+
+          <section className="card">
+            <h2>{t(locale, 'audit.title')}</h2>
+            {audit.length === 0 ? <p className="muted">{t(locale, 'audit.empty')}</p> : (
+              <table>
+                <thead><tr><th>{t(locale, 'audit.when')}</th><th>{t(locale, 'audit.action')}</th></tr></thead>
+                <tbody>
+                  {audit.map((a) => (
+                    <tr key={a.id}>
+                      <td>{dateFormat.format(new Date(a.createdAt))}</td>
+                      <td><code>{a.action}</code></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
