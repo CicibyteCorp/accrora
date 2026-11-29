@@ -9,6 +9,7 @@ import { createTestApp, lastMailTo, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, t
 import { verificationMail } from '../src/mail-content.ts';
 import type { Mail } from '../src/mail.ts';
 import { defaultAuthLimits } from '../src/rate-limit.ts';
+import * as core from '@accrora/core';
 
 let db: TestDatabase;
 let t: TestApp;
@@ -133,6 +134,8 @@ describe('verification needs the sign-up password (K114)', () => {
     const { mail } = await register('ttl@x.test', PASSWORD);
     const payload = JSON.parse(Buffer.from(verifyToken(mail).split('.')[1]!, 'base64url').toString()) as { exp: number; iat: number };
     assert.ok(payload.exp - payload.iat <= 3600, `ttl ${payload.exp - payload.iat}`);
+    // Sayfada gösterilen süre ile belirtecin ömrü aynı sabitten gelir.
+    assert.equal(payload.exp - payload.iat, (core as Record<string, unknown>).EMAIL_VERIFICATION_TTL_SECONDS);
   });
 
   test('wrong passwords count against the per-account/network sign-in limit (K79)', async () => {
