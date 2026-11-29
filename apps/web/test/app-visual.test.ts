@@ -157,3 +157,19 @@ test('a supplier bill under /invoices marks "Supplier bills" in the side menu (r
   assert.match(side, /appNav\(locale, pathname, section\)/);
   assert.match(await read('app/[locale]/(app)/layout.tsx'), /<NavSectionProvider>/);
 });
+
+// ---------- Türkçe harfler tek yazı tipiyle (K108 eki) ----------
+
+test('the app font stack tries common Latin fonts with Turkish glyphs before system-ui', T, async () => {
+  const css = (await read('app/app.css')).replace(/\/\*[\s\S]*?\*\//g, '');
+  const stacks = [...css.matchAll(/font-family:\s*([^;]+);/g)].map((m) => m[1]!);
+  assert.ok(stacks.length >= 2);
+  for (const stack of stacks) {
+    const fams = stack.split(',').map((f) => f.trim().replace(/"/g, ''));
+    const sys = fams.indexOf('system-ui');
+    const arial = fams.indexOf('Arial');
+    assert.ok(arial >= 0, `${stack}: Arial (metric alias on Linux: Liberation Sans)`);
+    assert.ok(sys === -1 || sys > arial, `${stack}: system-ui after Arial`);
+    assert.equal(fams.at(-1), 'sans-serif');
+  }
+});

@@ -508,6 +508,19 @@ test('table headers are not force-uppercased and align with their columns; repor
   const islem = page.locator('th', { hasText: 'İşlem' });
   await expect(islem).toHaveCount(1);
   expect(await islem.evaluate((el) => [getComputedStyle(el).textTransform, getComputedStyle(el).textAlign])).toEqual(['none', 'left']);
+  // Kök neden: system-ui Türkçe harfleri (İ, ş, ı) içermeyen bir yazı tipine çözülünce bu harfler başka yazı tipinden
+  // çiziliyor, "İş" ile "lem" farklı görünüyordu. Türkçe metinler tek bir platform yazı tipiyle çizilmeli (Chromium CDP).
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('DOM.enable');
+  await cdp.send('CSS.enable');
+  const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
+  for (const selector of ['.za-main thead th:last-child', '.za-side-nav a[href$="/aging"] span', '.za-top .za-account button']) {
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
+    expect(nodeId, selector).toBeGreaterThan(0);
+    const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });
+    expect(fonts.map((f) => f.familyName), `${selector}: one font for all glyphs`).toHaveLength(1);
+  }
+  await cdp.detach();
   // Raporlar: bölüm başlıkları sola, tutarlar sağa.
   await open(page, `${o}/reports`);
   await page.getByTestId('report-from').fill('2026-01-01');
