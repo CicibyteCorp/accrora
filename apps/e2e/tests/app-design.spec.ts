@@ -515,6 +515,8 @@ test('table headers are not force-uppercased and align with their columns; repor
   await cdp.send('CSS.enable');
   const { root } = await cdp.send('DOM.getDocument', { depth: -1 });
   for (const selector of ['.za-main thead th:last-child', '.za-side-nav a[href$="/aging"] span', '.za-top .za-account button']) {
+    // Dar ekranda yan menü kapalıdır (çizilmez); orada yalnız görünen metinler ölçülür.
+    if (!(await page.locator(selector).first().isVisible())) { expect(info.project.name, selector).toBe('mobile'); continue; }
     const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector });
     expect(nodeId, selector).toBeGreaterThan(0);
     const { fonts } = await cdp.send('CSS.getPlatformFontsForNode', { nodeId });

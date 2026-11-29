@@ -206,6 +206,7 @@ Kararlar K106–K109. Migrasyon yok; API'de yalnız denetim işlem kodunun tipi 
 - [x] Tutarlar dile göre: TR 1.500,00, EN 1,500.00; metin tabanlı biçimlendirici, büyük değerler birebir; giriş/CSV/API ham (K106)
 - [x] Denetim kaydında TR/EN işlem adları; API'nin yazdığı her kodun çevirisi var; bilinmeyen kod ham (K107)
 - [x] "İşlem" başlığındaki bozuk büyük harf ve başlık/sütun hizası; rapor bölüm başlıkları sola (K108)
+- [x] Türkçe harflerin tek yazı tipiyle çizilmesi: yazı tipi yığınında `system-ui` sona ("İşlem"in kök nedeni, K108)
 - [x] Tedarikçi faturası ayrıntısı ve yeni tedarikçi faturası menüde "Tedarikçi faturaları"nı işaretler; rota değişmedi (K109)
 
 ## Uygulama ekranlarında Zümrüt tasarımı (dal `app-v2`)
