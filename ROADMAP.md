@@ -170,6 +170,27 @@ Hazırlık veritabanı (`accrora_staging`) 0017'ye yükseltildi: 17 → 18 migra
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner, sonra silindi): 37 zorlamanın 36'sı ilk koşuda yakalandı; M14 (pencere bitince sayacın sıfırlanması) yakalanmadı → kısa pencereli test eklendi, yeniden koşuda yakalandı. M16 (https çerezinde `Secure` kapatma) yakalanamaz: better-call `__Host-` adlı çereze `Secure`'u kendisi zorlar (eşdeğer mutant). Mutasyonsuz kontrol koşusu geçti.
 
+## Tanıtım sitesi (dal `site`)
+
+Dal: `site` (2026-11-29, `web-launch` `b831120` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve birleştirir). Migrasyon yok. Kararlar K78–K82. Yasal metinler ve yayın kararı: kurucunun gece planı onayı (koordinatör iletti).
+
+- [x] `apps/web` içinde TR/EN tanıtım sayfaları: ana sayfa, özellikler, hakkında, iletişim (yalnız `mailto:`/`tel:`, form yok), gizlilik politikası v1 (KVKK + GDPR temel bilgileri, veri sorumlusu, amaç/hukuki sebep tablosu, bugünkü saklama süreleri ve tanımlanmamış olanlar, Cloudflare, kendi sunucumuz ve posta sunucumuz, dış yapay zekâ yok, haklar), kullanım koşulları v1, çerez bildirimi (K78)
+- [x] Özellikler sayfası yalnız kodda doğrulanmış 17 özellik; her biri için kanıt dosyası testte okunur (K79)
+- [x] Üst menü (site + hesap), alt bilgide ürün/yasal bağlantılar ve şirket bilgileri, aynı sayfada dil değiştirme, kayıt ekranında koşullar ve gizlilik bağlantısı; giriş yapmış kullanıcının uygulama bağlantıları değişmedi
+- [x] Erişilebilirlik: anlamsal bölgeler, "içeriğe geç" bağlantısı, görünür odak, mobilde yatay taşma yok; axe-core WCAG 2.1 A/AA 0 ihlal (masaüstü + mobil, 8 sayfa × 2 dil)
+- [x] SEO: başlık, açıklama, canonical, hreflang `tr`/`en`/`x-default`, çalışma anında `robots.txt` ve `sitemap.xml`; dizinleme yalnız `PUBLIC_WEB_URL=https://accrora.cicibyte.com` iken ve yalnız tanıtım sayfalarında, başka her ortam `noindex, nofollow` (K80)
+- [x] Yalnız kesinlikle gerekli kimlik çerezleri (`session_token`, `two_factor`), çerez onayı penceresi yok; tanıtım sayfaları çerez koymaz (Playwright gerçek çerezlerle) (K81)
+- [x] Cloudflare e-posta gizlemesine karşı sayfa ve API yanıtlarında `Cache-Control: no-transform`; bölge ayarına dokunulmadı (K82)
+- [ ] Yasal metinlerin avukat incelemesi; saklama süreleri (denetim kaydı, hız sınırı sayaçları, e-posta kaydı, yedekler) ve uygulama içi hesap/organizasyon silme yolu
+- [ ] Üretime alma: inceleme oturumunun onayıyla (koordinatör başlatır)
+
+Önce başarısız testler `0e5481f`: web `site.test.ts` 13/13, api `no-transform.test.ts` 2/2, site duman testi 1011 denetimin 321'i, Playwright `site.spec.ts` 7/7 (1 atlandı).
+
+Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/site`, `12db611`):
+`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/site bash scripts/remote-test.sh` → core 43, i18n 6, api-client 8, web 24, api 424 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti; site duman testi 1039/1039 (iki web süreci: üretim dışı ve `PUBLIC_WEB_URL=https://accrora.cicibyte.com`); Playwright 19 geçti, 1 atlandı (klavye testi yalnız masaüstü); axe 0 ihlal; günlüklerde belirteç yok.
+
+Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma
@@ -197,7 +218,7 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 
 - [ ] Gerçek müşteri verisinden önce üretim sunucusu kararı (ayrı sunucu)
 - [ ] Bağımsız güvenlik ve muhasebe incelemesi
-- [ ] Gizlilik/koşul metinleri onayı, ad için resmî marka taraması
+- [ ] Gizlilik/koşul metinleri onayı (v1 yayında, dal `site`; avukat incelemesi yok), ad için resmî marka taraması
 
 ## M9 — Genişleme
 
