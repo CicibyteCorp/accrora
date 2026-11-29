@@ -515,7 +515,12 @@ test('table headers are not force-uppercased and align with their columns; repor
   await expect(page.getByTestId('net-income')).toBeVisible();
   for (const tab of ['income-statement', 'balance-sheet', 'trial-balance', 'general-ledger']) {
     await page.getByTestId(`tab-${tab}`).click();
-    await page.waitForLoadState('networkidle');
+    // Sekmenin kendi tablosu çizilene kadar beklenir (veri istemci tarafında yüklenir).
+    const ready: Record<string, string> = {
+      'income-statement': '[data-testid="net-income"]', 'balance-sheet': '[data-testid="total-assets"]',
+      'trial-balance': '[data-testid="report-body"] thead', 'general-ledger': '[data-testid="report-body"] th[colspan="5"]',
+    };
+    await expect(page.locator(ready[tab]!).first()).toBeVisible();
     problems.push(...(await check()).map((p) => `reports ${tab}: ${p}`));
     const sections = await page.locator('[data-testid="report-body"] th[colspan]').evaluateAll((els) => els
       .filter((el) => !el.querySelector('.num'))
