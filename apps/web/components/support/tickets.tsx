@@ -33,7 +33,7 @@ export function SupportTickets({ locale }: { locale: Locale }) {
       {items && items.length === 0 ? <EmptyState icon="support" text={t(locale, 'support.list.empty')} /> : null}
       {items && items.length > 0 ? (
         <TableScroll label={t(locale, 'support.list.table')}>
-          <table>
+          <table className="za-stack-table">
             <thead>
               <tr>
                 <th scope="col">{t(locale, 'support.col.number')}</th>
@@ -46,14 +46,14 @@ export function SupportTickets({ locale }: { locale: Locale }) {
             <tbody>
               {items.map((x) => (
                 <tr key={x.id}>
-                  <td>{x.number}</td>
-                  <td className="za-cell-wrap">
+                  <td data-label={t(locale, 'support.col.number')}>{x.number}</td>
+                  <td data-label={t(locale, 'support.col.title')} className="za-cell-wrap">
                     <Link href={`/${locale}/support/${x.id}`}>{x.title}</Link>
                     {x.unread ? <> <span className="za-badge za-badge-a" data-unread="true">{t(locale, 'support.unread')}</span></> : null}
                   </td>
-                  <td><TypeBadge locale={locale} type={x.type} /></td>
-                  <td><StatusBadge locale={locale} kind="support" status={x.status} /></td>
-                  <td>{formatDateTime(locale, x.updatedAt)}</td>
+                  <td data-label={t(locale, 'support.col.type')}><TypeBadge locale={locale} type={x.type} /></td>
+                  <td data-label={t(locale, 'support.col.status')}><StatusBadge locale={locale} kind="support" status={x.status} /></td>
+                  <td data-label={t(locale, 'support.col.updated')}>{formatDateTime(locale, x.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>

@@ -368,6 +368,21 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
 .za .za-msg-body { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .za .za-files, .za .za-history { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; overflow-wrap: anywhere; }
 
+/* Destek tabloları dar ekranda (≤ 600 px) kart olur: her satır bir kart, her alan sütun başlığıyla (data-label) etiketli;
+   başlık satırı yalnız ekran okuyucuda kalır. Hücre tam genişlikte olduğu için uzun adresler harf harf kırılmaz. */
+@media (max-width: 600px) {
+  .za .za-stack-table, .za .za-stack-table tbody, .za .za-stack-table tr, .za .za-stack-table td { display: block; width: 100%; box-sizing: border-box; }
+  .za .za-stack-table thead {
+    position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+  }
+  .za .za-stack-table tr { padding: 0.5rem 0; border-bottom: 1px solid var(--za-line); }
+  .za .za-stack-table tr:last-child { border-bottom: 0; }
+  .za .za-stack-table td {
+    position: relative; padding: 0.3rem 0.75rem 0.3rem 7.5rem; border: 0; text-align: start; white-space: normal; overflow-wrap: anywhere;
+  }
+  .za .za-stack-table td::before { content: attr(data-label); position: absolute; left: 0.75rem; width: 6.25rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .za *, .za *::before, .za *::after { animation: none !important; transition: none !important; }
   html:has(.za) { scroll-behavior: auto; }

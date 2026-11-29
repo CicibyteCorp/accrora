@@ -54,7 +54,7 @@ export default async function PlatformSupportPage({ params, searchParams }: {
       {r.body && r.body.items.length === 0 && <EmptyState icon="support" text={t(locale, 'platform.empty')} />}
       {r.body && r.body.items.length > 0 && (
         <TableScroll label={t(locale, 'platform.support.table')}>
-          <table>
+          <table className="za-stack-table">
             <thead>
               <tr>
                 <th scope="col">{t(locale, 'support.col.number')}</th>
@@ -69,16 +69,16 @@ export default async function PlatformSupportPage({ params, searchParams }: {
             <tbody>
               {r.body.items.map((x) => (
                 <tr key={x.id}>
-                  <td>{x.number}</td>
-                  <td className="za-cell-wrap">
+                  <td data-label={t(locale, 'support.col.number')}>{x.number}</td>
+                  <td data-label={t(locale, 'support.col.title')} className="za-cell-wrap">
                     <Link href={`${action}/${x.id}`}>{x.title}</Link>
                     {x.awaitingSupport ? <> <span className="za-badge za-badge-a">{t(locale, 'platform.support.ourTurn')}</span></> : null}
                   </td>
-                  <td><TypeBadge locale={locale} type={x.type} /></td>
-                  <td><StatusBadge locale={locale} kind="support" status={x.status} /></td>
-                  <td className="za-cell-wrap">{x.userName} <span className="muted">{x.userEmail}</span></td>
-                  <td className="za-cell-wrap">{x.organizationName ?? '—'}</td>
-                  <td>{formatDate(locale, x.updatedAt)}</td>
+                  <td data-label={t(locale, 'support.col.type')}><TypeBadge locale={locale} type={x.type} /></td>
+                  <td data-label={t(locale, 'support.col.status')}><StatusBadge locale={locale} kind="support" status={x.status} /></td>
+                  <td data-label={t(locale, 'platform.support.col.user')} className="za-cell-wrap">{x.userName} <span className="muted">{x.userEmail}</span></td>
+                  <td data-label={t(locale, 'platform.support.col.org')} className="za-cell-wrap">{x.organizationName ?? '—'}</td>
+                  <td data-label={t(locale, 'support.col.updated')}>{formatDate(locale, x.updatedAt)}</td>
                 </tr>
               ))}
             </tbody>
