@@ -184,8 +184,10 @@ describe('authorization request', () => {
     const s = new Session(t, nextIp());
     for (const url of ['/auth/sign-in/%73ocial', '/auth//sign-in/social', '/auth/sign-in//social', '/auth/%63allback/google?code=a&state=b']) {
       const method = url.includes('callback') ? 'GET' : 'POST';
-      const r = await s.request({ method, url, ...(method === 'POST' ? { payload: { ...START, scopes: ['drive'] } } : {}) });
-      assert.ok(r.statusCode === 404 || r.statusCode === 400, `${url} ${r.statusCode}`);
+      for (const payload of [{ ...START, scopes: ['drive'] }, START]) {
+        const r = await s.request({ method, url, ...(method === 'POST' ? { payload } : {}) });
+        assert.equal(r.statusCode, 404, `${url} ${r.statusCode}`);
+      }
     }
     for (const url of ['/auth/sign-in/social/', '/auth/Sign-In/Social']) {
       const r = await s.request({ method: 'POST', url, payload: { ...START, scopes: ['drive'] } });
@@ -316,7 +318,11 @@ describe('sign-up and sign-in', () => {
 
     // Çift parametre.
     const doubled = await a.get(`${path}&state=other`);
-    assert.ok(doubled.statusCode === 400 || errorOf(String(doubled.headers.location)), `doubled ${doubled.statusCode}`);
+    assert.equal(doubled.statusCode, 400, `doubled ${doubled.statusCode}`);
+    // Bilinmeyen parametre (ör. Apple'a özgü `user`, `device_id`) de 400.
+    for (const extra of ['user=%7B%22email%22%3A%22x%40y.test%22%7D', 'device_id=x', 'callbackURL=%2Fen']) {
+      assert.equal((await a.get(`${path}&${extra}`)).statusCode, 400, extra);
+    }
     assert.equal(hasSession(a), false);
 
     // Asıl istek hâlâ geçer (bozuk denemeler durumu tüketmediyse) ya da hiç oturum açılmaz; ardından tekrar başarısız.
@@ -429,6 +435,27 @@ describe('linking and account pre-hijacking', () => {
     const { location } = await google(unverified, { sub, email: 'after-change-2@x.test', email_verified: false });
     assert.equal(errorOf(location), 'email_not_verified');
     assert.equal(hasSession(unverified), false);
+  });
+
+  test('a callback whose state is being processed elsewhere is refused at once and opens no session', async () => {
+    const s = new Session(t, nextIp());
+    fake.next({ sub: nextSub(), email: 'state-lock@gmail.test', email_verified: true });
+    const path = await authorize((await start(s)).json().url);
+    const state = new URL(path, PUBLIC_WEB_URL).searchParams.get('state')!;
+    const lock = await db.app.connect();
+    try {
+      await lock.query(`select pg_advisory_lock(hashtextextended($1, 0))`, [`accrora.oauth-state:${state}`]);
+      const busy = await s.get(path);
+      assert.equal(errorOf(String(busy.headers.location)), 'concurrent_change');
+      assert.equal(hasSession(s), false);
+      assert.equal(await userByEmail('state-lock@gmail.test'), undefined, 'the code was not exchanged');
+    } finally {
+      await lock.query(`select pg_advisory_unlock_all()`);
+      lock.release();
+    }
+    // Kilit bırakılınca aynı geri dönüş tamamlanır (durum tüketilmemişti).
+    await s.get(path);
+    assert.ok(hasSession(s));
   });
 
   test('a Google sign-in while a password reset of the same user runs gets no session', async () => {

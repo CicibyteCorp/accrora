@@ -220,6 +220,8 @@ Dal: `m1-google-signin` (2026-11-29, `site` `461b3fb` üzerine; sonra `origin/si
 Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/google`):
 `ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/google bash scripts/remote-test.sh` → core 43, i18n 6, api-client 8, web 34, api 458 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti (Google kapalıyken sağlayıcı listesi, 404 uçlar, düğme yok); site duman testi 1039/1039; Playwright 33 geçti, 1 atlandı (Google 10/10); API/web günlüklerinde belirteç, code veya state yok.
 
+Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-google`, tek konteyner, sonra silindi): 21 mutasyonun 20'si yakalandı — email_verified denetimi, yerel doğrulama şartı (ön ele geçirme), 2FA zorlaması, belirteç boşaltma, ek kapsam, gövde beyaz listesi, state kilidi, oturumda parola kilidi, günlük maskesi, nonce/aud/imza denetimi, geri dönüş parametre listesi, sosyal sınır, kısmi ayar, ASCII adres, `/link-social` kapalı, iptal hata metni, yasal metin süzgeci, alt bilgi çift noktası. Kaçan 1: kimlik yolunda `%`/`//` kuralı — Fastify/Better Auth bu yolları zaten eşlemediği için kural bugün gözlenebilir bir fark yaratmıyor (savunma derinliği olarak kaldı). State kilidi ve parametre listesi ilk turda kaçtı; testler sıkılaştırıldı (kilit elle tutulunca `concurrent_change`, bilinmeyen/çift parametre kesin 400), ikinci turda yakalandı.
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma
