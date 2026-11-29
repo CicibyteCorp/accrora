@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import type { Contact } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { LedgerNav, errorText } from './common.tsx';
+import { EmptyState, PageHead, TableScroll } from '../app/ui.tsx';
+import { errorText } from './common.tsx';
 
 export function ContactsScreen({ locale, id }: { locale: Locale; id: string }) {
   const [contacts, setContacts] = useState<Contact[] | null>(null);
@@ -31,12 +32,11 @@ export function ContactsScreen({ locale, id }: { locale: Locale; id: string }) {
 
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, 'contact.title')}</h1>
+      <PageHead title={t(locale, 'contact.title')} />
       {error && <p className="error" role="alert">{error}</p>}
-      {contacts && contacts.length === 0 && <p className="muted">{t(locale, 'contact.empty')}</p>}
+      {contacts && contacts.length === 0 && <EmptyState icon="contacts" text={t(locale, 'contact.empty')} />}
       {contacts && contacts.length > 0 && (
-        <div className="scroll">
+        <TableScroll label={t(locale, 'contact.title')}>
           <table>
             <tbody>
               {contacts.map((c) => (
@@ -51,7 +51,7 @@ export function ContactsScreen({ locale, id }: { locale: Locale; id: string }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       <form className="stack card" onSubmit={onCreate}>
         <label>{t(locale, 'contact.name')}<input name="name" required maxLength={200} data-testid="contact-name" /></label>

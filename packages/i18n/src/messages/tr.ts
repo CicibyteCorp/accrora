@@ -441,4 +441,18 @@ export const tr = {
   "footer.cookies": "Çerez bildirimi",
   "footer.copyright": "© {year} {company}. Tüm hakları saklıdır.",
   "site.signUpLegal": "Hesap oluşturarak kullanım koşullarını kabul etmiş olursunuz. Kişisel verilerinizin nasıl işlendiği gizlilik politikasında anlatılır.",
+  // Uygulama ekranlarının Zümrüt tasarımı (K99–K103)
+  "app.nav.label": "Uygulama menüsü",
+  "app.nav.menu": "Menü",
+  "app.nav.overview": "Genel bakış",
+  "app.nav.organization": "Organizasyon",
+  "app.nav.general": "Genel",
+  "app.cards.label": "Özet",
+  "app.card.members": "Ekip üyeleri",
+  "app.card.receivable": "Açık alacaklar",
+  "app.card.payable": "Açık borçlar",
+  "app.card.entries": "Kayıtlar",
+  "app.card.drafts": "Taslaklar",
+  "app.card.inApproval": "Onay sürecinde",
+  "app.card.count": "Belgeler",
 } as const;

@@ -441,4 +441,18 @@ export const en = {
   "footer.cookies": "Cookie notice",
   "footer.copyright": "© {year} {company}. All rights reserved.",
   "site.signUpLegal": "By creating an account you accept the terms of use. The privacy policy explains how your personal data is processed.",
+  // App screens in the Zümrüt design (K99–K103)
+  "app.nav.label": "App menu",
+  "app.nav.menu": "Menu",
+  "app.nav.overview": "Overview",
+  "app.nav.organization": "Organization",
+  "app.nav.general": "General",
+  "app.cards.label": "Summary",
+  "app.card.members": "Team members",
+  "app.card.receivable": "Open receivables",
+  "app.card.payable": "Open payables",
+  "app.card.entries": "Entries",
+  "app.card.drafts": "Drafts",
+  "app.card.inApproval": "In approval",
+  "app.card.count": "Documents",
 } as const satisfies Messages;

@@ -26,7 +26,7 @@ export function AcceptInvitation({ locale }: { locale: Locale }) {
 
   const here = `/${locale}/invitations/accept?token=${encodeURIComponent(token)}`;
   return (
-    <div className="stack card">
+    <div className="stack card za-narrow">
       <h1>{t(locale, 'invite.accept.title')}</h1>
       {needsSignIn ? (
         <p>

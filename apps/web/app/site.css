@@ -377,7 +377,9 @@ body:has(.zm) { background: #fff; color: #0d1b2a; }
 /* Metin içindeki bağlantılar renkten başka alt çizgiyle de ayrılır (WCAG 1.4.1). */
 .zm .zm-foot address a, .zm .zm-auth-form p a { text-decoration: underline; text-underline-offset: 3px; }
 .zm .zm-foot-text { margin-top: 14px; max-width: 24em; }
-.zm .zm-copy { border-top: 1px solid rgba(255, 255, 255, 0.14); margin-top: 40px; padding-top: 20px; font-size: 0.88rem; color: var(--z-on-dark-soft); }
+/* Ayırıcı kabın tamamı kadar (K104): globals.css'teki `.footer-copy` genişlik sınırı (960 px) ve otomatik kenar boşluğu
+   burada kaldırılır; geniş ekranda çizgi sağda kısa kalıyordu. */
+.zm .zm-copy { border-top: 1px solid rgba(255, 255, 255, 0.14); margin-top: 40px; padding-top: 20px; font-size: 0.88rem; color: var(--z-on-dark-soft); max-width: none; margin-left: 0; margin-right: 0; }
 
 /* ---------- Özellikler sayfası ---------- */
 .zm .zm-group-head { display: flex; align-items: center; gap: 16px; margin-bottom: 28px; }

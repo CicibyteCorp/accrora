@@ -1,0 +1,37 @@
+// Uygulama ekranlarının çizgi simgeleri: yerel, satır içi SVG (dış dosya, simge yazı tipi yok). Renk `currentColor`;
+// boyut ve kalınlık app/app.css'te (.za-i). Hepsi süs amaçlıdır: aria-hidden, odaklanmaz; anlamı yanındaki metin taşır.
+const paths = {
+  home: <path d="m3 11 9-8 9 8M5 9.5V21h14V9.5M10 21v-6h4v6" />,
+  receipt: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3" />,
+  invoice: <path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4" />,
+  bill: <><rect x="3" y="6" width="18" height="13" rx="2.5" /><path d="M3 10h18M7 15h4" /></>,
+  contacts: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.6a3.5 3.5 0 0 1 0 6.8M18 14.2a6.5 6.5 0 0 1 3.5 5.8" /></>,
+  accounts: <path d="M4 6h16M4 12h16M4 18h16M8 3v18" />,
+  journal: <path d="M4 19.5V5a2 2 0 0 1 2-2h13v15H6a2 2 0 0 0-2 2 2 2 0 0 0 2 2h13" />,
+  reports: <path d="M4 20V4M4 20h16M8 16v-5M12.5 16V7M17 16v-8" />,
+  aging: <><circle cx="12" cy="12" r="9" /><path d="M12 7v5l3.5 2" /></>,
+  settings: <><circle cx="12" cy="12" r="3" /><path d="M12 2.5v3M12 18.5v3M4.3 4.3l2.1 2.1M17.6 17.6l2.1 2.1M2.5 12h3M18.5 12h3M4.3 19.7l2.1-2.1M17.6 6.4l2.1-2.1" /></>,
+  orgs: <path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M16 9h2a2 2 0 0 1 2 2v10M3 21h18M8 7h4M8 11h4M8 15h4" />,
+  security: <><path d="M12 3 4.5 6v5c0 4.7 3.2 8.3 7.5 10 4.3-1.7 7.5-5.3 7.5-10V6z" /><path d="m8.5 12 2.5 2.5 4.5-4.5" /></>,
+  menu: <path d="M4 6h16M4 12h16M4 18h16" />,
+  chevron: <path d="m6 9 6 6 6-6" />,
+  scale: <path d="M12 4v16M7 20h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z" />,
+  empty: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M3 13h5l1.5 2.5h5L16 13h5" /></>,
+  team: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>,
+} as const;
+
+/** Yan menünün her simgesi (lib/app/nav.ts NavIcon) burada tanımlıdır; tip denetimi eksik simgeyi yakalar. */
+export type AppIconName = keyof typeof paths;
+
+export function AppIcon({ name, className }: { name: AppIconName; className?: string }) {
+  return (
+    <svg className={className ? `za-i ${className}` : 'za-i'} viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+      {paths[name]}
+    </svg>
+  );
+}
+
+/** Logo işareti: degrade kare içinde terazi (sitenin işaretiyle aynı biçim). */
+export function AppMark() {
+  return <span className="za-mark" aria-hidden="true"><AppIcon name="scale" /></span>;
+}

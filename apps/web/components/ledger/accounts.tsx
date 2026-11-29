@@ -5,7 +5,8 @@ import { accountSubtypes, accountTypes, type AccountType } from '@accrora/core';
 import type { Account, ChartTemplate } from '@accrora/api-client';
 import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { LedgerNav, errorText } from './common.tsx';
+import { EmptyState, PageHead, StatusBadge, TableScroll } from '../app/ui.tsx';
+import { errorText } from './common.tsx';
 
 export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
   const [accounts, setAccounts] = useState<Account[] | null>(null);
@@ -57,20 +58,19 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
   const selected = templates.find((x) => x.key === templateKey);
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, 'ledger.accounts.title')}</h1>
+      <PageHead title={t(locale, 'ledger.accounts.title')} />
       {error && <p className="error" role="alert">{error}</p>}
       {accounts && accounts.length === 0 && (
         <section className="card stack">
-          <p className="muted">{t(locale, 'ledger.accounts.empty')}</p>
+          <EmptyState icon="accounts" text={t(locale, 'ledger.accounts.empty')} />
           <h2>{t(locale, 'ledger.template.title')}</h2>
-          <select value={templateKey} onChange={(e) => { setTemplateKey(e.target.value); setConfirmed(false); }}>
+          <select value={templateKey} aria-label={t(locale, 'ledger.template.title')} onChange={(e) => { setTemplateKey(e.target.value); setConfirmed(false); }}>
             {templates.map((x) => <option key={x.key} value={x.key}>{x.name[locale]}</option>)}
           </select>
           {selected && (
             <>
               <p className="muted">{t(locale, 'ledger.template.preview', { count: selected.accounts.length })}</p>
-              <div className="scroll">
+              <TableScroll label={t(locale, 'ledger.template.title')}>
                 <table>
                   <tbody>
                     {selected.accounts.map((a) => (
@@ -78,7 +78,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
                     ))}
                   </tbody>
                 </table>
-              </div>
+              </TableScroll>
               <label className="check">
                 <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.target.checked)} />
                 {t(locale, 'ledger.template.confirm')}
@@ -92,7 +92,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
         </section>
       )}
       {accounts && accounts.length > 0 && (
-        <div className="scroll">
+        <TableScroll label={t(locale, 'ledger.accounts.title')}>
           <table>
             <thead>
               <tr>
@@ -109,7 +109,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
                   <td>{t(locale, `ledger.type.${a.type}`)}</td>
                   <td>{t(locale, `subtype.${a.subtype}` as MessageKey)}</td>
                   <td>{t(locale, `ledger.normal.${a.normalBalance}`)}</td>
-                  <td>{t(locale, a.status === 'archived' ? 'ledger.account.archived' : 'ledger.account.active')}</td>
+                  <td><StatusBadge locale={locale} kind="account" status={a.status} /></td>
                   <td>
                     <button className="linklike" type="button"
                       onClick={() => void run(() => api.archiveAccount(id, a.id, a.status === 'active'))}>
@@ -120,7 +120,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
       <form className="stack card" onSubmit={onCreate}>
         <h2>{t(locale, 'ledger.account.create')}</h2>

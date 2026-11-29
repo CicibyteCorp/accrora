@@ -267,7 +267,7 @@ test('summary cards equal the API data on a seeded organization; no cards withou
   const o = `/en/organizations/${s.org}`;
   const card = (key: string) => page.locator(`[data-card="${key}"] .za-card-value`);
   const norm = async (key: string) => (await card(key).innerText()).replace(/\s+/g, ' ').trim();
-  type Aging = { currency: string; contacts: unknown[]; totals: Record<string, string> };
+  type Aging = { currency: string; contacts: unknown[]; totals: { total: string; current: string; days_over_90: string } };
   const ar = await call<Aging>(page, 'GET', `/v1/organizations/${s.org}/reports/ar-aging?asOf=${today()}`);
   const members = await call<unknown[]>(page, 'GET', `/v1/organizations/${s.org}/members`);
 

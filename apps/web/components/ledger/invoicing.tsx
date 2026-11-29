@@ -7,7 +7,9 @@ import { useRouter } from 'next/navigation';
 import type { Account, AgingReport, Contact, Invoice, InvoiceProfile, InvoiceSummary, Organization } from '@accrora/api-client';
 import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { Amount, LedgerNav, errorText, today } from './common.tsx';
+import { agingCards, invoiceCards, invoiceDetailCards } from '../../lib/app/cards.ts';
+import { EmptyState, OverdueBadge, PageHead, StatusBadge, SummaryCards, TableScroll } from '../app/ui.tsx';
+import { Amount, errorText, today } from './common.tsx';
 
 const DECIMAL = /^\d+([.,]\d+)?$/;
 const toAmount = (v: string) => v.trim().replace(',', '.');
@@ -27,6 +29,7 @@ function useOrg(id: string) {
 // ---------------------------------------------------------------- liste
 export function InvoicesList({ locale, id, kind }: { locale: Locale; id: string; kind: 'sales' | 'bill' }) {
   const [rows, setRows] = useState<InvoiceSummary[] | null>(null);
+  const [open, setOpen] = useState<AgingReport | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { writer } = useOrg(id);
   useEffect(() => {
@@ -34,23 +37,23 @@ export function InvoicesList({ locale, id, kind }: { locale: Locale; id: string;
       ? Promise.all([api.listInvoices(id, 'sales'), api.listInvoices(id, 'credit_note')]).then(([a, b]) => [...a, ...b].sort((x, y) => y.issueDate.localeCompare(x.issueDate)))
       : api.listInvoices(id, 'bill');
     load.then(setRows, (e: unknown) => setError(errorText(locale, e)));
+    // Özet kartındaki açık bakiye: mevcut yaşlandırma ucunun bugünkü toplamı (K102); alınamazsa kart gösterilmez.
+    api.aging(id, kind === 'sales' ? 'receivable' : 'payable', today()).then(setOpen, () => setOpen(null));
   }, [id, kind, locale]);
   const base = `/${locale}/organizations/${id}/invoices`;
+  const title = t(locale, kind === 'sales' ? 'inv.title.sales' : 'inv.title.bill');
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, kind === 'sales' ? 'inv.title.sales' : 'inv.title.bill')}</h1>
-      {writer && (
-        <div className="actions">
-          <Link className="button primary" href={`${base}/new?kind=${kind}`} data-testid={kind === 'sales' ? 'new-invoice' : 'new-bill'}>
-            {t(locale, kind === 'sales' ? 'inv.new.sales' : 'inv.new.bill')}
-          </Link>
-        </div>
-      )}
+      <PageHead title={title} actions={writer ? (
+        <Link className="button primary" href={`${base}/new?kind=${kind}`} data-testid={kind === 'sales' ? 'new-invoice' : 'new-bill'}>
+          {t(locale, kind === 'sales' ? 'inv.new.sales' : 'inv.new.bill')}
+        </Link>
+      ) : undefined} />
       {error && <p className="error" role="alert">{error}</p>}
-      {rows && rows.length === 0 && <p className="muted">{t(locale, 'inv.empty')}</p>}
+      {rows && <SummaryCards locale={locale} cards={invoiceCards(rows, open)} />}
+      {rows && rows.length === 0 && <EmptyState icon={kind === 'sales' ? 'invoice' : 'bill'} text={t(locale, 'inv.empty')} />}
       {rows && rows.length > 0 && (
-        <div className="scroll">
+        <TableScroll label={title}>
           <table>
             <thead><tr>
               <th>{t(locale, 'inv.number')}</th><th>{t(locale, kind === 'sales' ? 'inv.customer' : 'inv.vendor')}</th>
@@ -66,12 +69,12 @@ export function InvoicesList({ locale, id, kind }: { locale: Locale; id: string;
                   <td>{r.dueDate ?? ''}</td>
                   <td><Amount value={r.total} /> {r.currency}</td>
                   <td><Amount value={r.open} /></td>
-                  <td>{invoiceStatus(locale, r.status)}{r.overdue && <strong className="error"> · {t(locale, 'inv.overdue')}</strong>}</td>
+                  <td><StatusBadge locale={locale} kind="invoice" status={r.status} />{r.overdue && <OverdueBadge locale={locale} />}</td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </div>
   );
@@ -186,8 +189,7 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
   if (invoiceId && !existing) return error ? <p className="error" role="alert">{error}</p> : <p>{t(locale, 'common.loading')}</p>;
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, existing ? 'inv.edit' : `inv.new.${docKind}` as MessageKey)}</h1>
+      <PageHead title={t(locale, existing ? 'inv.edit' : `inv.new.${docKind}` as MessageKey)} />
       <form className="stack card" onSubmit={(e) => void onSubmit(e)} data-testid="invoice-form">
         {docKind !== 'credit_note' && (
           <label>{t(locale, docKind === 'bill' ? 'inv.vendor' : 'inv.customer')}
@@ -277,19 +279,24 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
   const title = inv.number ?? inv.supplierReference ?? t(locale, 'inv.numberAtIssue');
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, `inv.kind.${inv.kind}`)} · <span data-testid="inv-number">{title}</span></h1>
-      <p className="muted" data-testid="inv-status">
-        {invoiceStatus(locale, inv.status)}{inv.overdue && <strong className="error"> · {t(locale, 'inv.overdue')}</strong>} · {inv.contact.name} · {inv.issueDate}{inv.dueDate ? ` → ${inv.dueDate}` : ''}
-      </p>
+      <PageHead
+        title={<>{t(locale, `inv.kind.${inv.kind}`)} · <span data-testid="inv-number">{title}</span></>}
+        meta={(
+          <p className="za-meta" data-testid="inv-status">
+            <StatusBadge locale={locale} kind="invoice" status={inv.status} />{inv.overdue && <OverdueBadge locale={locale} />}
+            <span>{inv.contact.name} · {inv.issueDate}{inv.dueDate ? ` → ${inv.dueDate}` : ''}</span>
+          </p>
+        )}
+      />
+      <SummaryCards locale={locale} cards={invoiceDetailCards(inv)} />
       {inv.originalInvoice && <p>{t(locale, 'inv.original')}: <Link href={`${base}/invoices/${inv.originalInvoice.id}`}>{inv.originalInvoice.number}</Link></p>}
       {inv.possibleDuplicates.length > 0 && (
         <div className="card warning" role="status" data-testid="inv-duplicates">
           <p>{t(locale, 'inv.duplicates')}</p>
-          <ul>{inv.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/invoices/${d.id}`}>{d.supplierReference} · {d.issueDate} · {d.total}</Link> ({invoiceStatus(locale, d.status)})</li>)}</ul>
+          <ul>{inv.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/invoices/${d.id}`}>{d.supplierReference} · {d.issueDate} · {d.total}</Link> <StatusBadge locale={locale} kind="invoice" status={d.status} /></li>)}</ul>
         </div>
       )}
-      <div className="scroll">
+      <TableScroll label={t(locale, 'inv.lines')}>
         <table>
           <thead><tr><th>{t(locale, 'inv.line.description')}</th><th>{t(locale, 'inv.line.account')}</th><th>{t(locale, 'inv.line.quantity')}</th><th>{t(locale, 'inv.line.unitPrice')}</th><th>{t(locale, 'inv.line.amount')}</th></tr></thead>
           <tbody>
@@ -308,7 +315,7 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
             {inv.kind !== 'credit_note' && <tr><th colSpan={4}>{t(locale, 'inv.open')}</th><td data-testid="inv-open"><Amount value={inv.open} /></td></tr>}
           </tfoot>
         </table>
-      </div>
+      </TableScroll>
       {inv.notes && <p className="muted">{inv.notes}</p>}
       <p>
         <Link href={`${base}/journal/${inv.journalEntryId}`} data-testid="inv-journal">{t(locale, 'inv.journal')}</Link>
@@ -355,7 +362,7 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
             <ul data-testid="inv-payments">
               {inv.payments.map((p) => (
                 <li key={p.id}>
-                  {p.date} · <Amount value={p.amount} /> {p.currency} · {invoiceStatus(locale, p.status)}{p.reference ? ` · ${p.reference}` : ''}
+                  {p.date} · <Amount value={p.amount} /> {p.currency} <StatusBadge locale={locale} kind="payment" status={p.status} />{p.reference ? ` · ${p.reference}` : ''}
                   {writer && p.status === 'posted' && <> <button className="button" type="button" onClick={() => void act(() => api.voidPayment(id, p.id, today()))}>{t(locale, 'inv.void')}</button></>}
                   {approver && p.status === 'pending_approval' && <> <button className="button" type="button" onClick={() => void act(() => api.paymentAction(id, p.id, 'approve'))}>{t(locale, 'ledger.entry.approve')}</button></>}
                   {writer && p.status === 'approved' && <> <button className="button" type="button" onClick={() => void act(() => api.paymentAction(id, p.id, 'post'))}>{t(locale, 'ledger.entry.post')}</button></>}
@@ -384,7 +391,7 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
         <section className="card stack">
           <h2>{t(locale, 'inv.creditNotes')}</h2>
           {inv.creditNotes.length > 0 && (
-            <ul>{inv.creditNotes.map((c) => <li key={c.id}><Link href={`${base}/invoices/${c.id}`}>{c.number ?? t(locale, 'inv.numberAtIssue')}</Link> · <Amount value={c.total} /> · {invoiceStatus(locale, c.status)}</li>)}</ul>
+            <ul>{inv.creditNotes.map((c) => <li key={c.id}><Link href={`${base}/invoices/${c.id}`}>{c.number ?? t(locale, 'inv.numberAtIssue')}</Link> · <Amount value={c.total} /> <StatusBadge locale={locale} kind="invoice" status={c.status} /></li>)}</ul>
           )}
           {writer && open && (
             <form className="stack" onSubmit={(e) => void createCreditNote(e)} data-testid="credit-note-form">
@@ -433,8 +440,7 @@ export function AgingScreen({ locale, id }: { locale: Locale; id: string }) {
   const buckets = ['current', 'days_1_30', 'days_31_60', 'days_61_90', 'days_over_90', 'total'] as const;
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, 'aging.title')}</h1>
+      <PageHead title={t(locale, 'aging.title')} />
       <div className="subnav" role="tablist">
         {(['receivable', 'payable'] as const).map((k) => (
           <button key={k} role="tab" aria-selected={kind === k} className={kind === k ? 'button primary' : 'button'} type="button" onClick={() => setKind(k)} data-testid={`tab-${k}`}>{t(locale, `aging.${k}`)}</button>
@@ -445,8 +451,10 @@ export function AgingScreen({ locale, id }: { locale: Locale; id: string }) {
         <a className="button" href={api.reportCsvUrl(id, kind === 'receivable' ? 'ar-aging' : 'ap-aging', `asOf=${asOf}`)} download data-testid="aging-csv">{t(locale, 'aging.csv')}</a>
       </span>
       {error && <p className="error" role="alert">{error}</p>}
+      {data && <SummaryCards locale={locale} cards={agingCards(data)} />}
       {data && (
-        <div className="scroll">
+        <>
+        <TableScroll label={t(locale, 'aging.title')}>
           <table>
             <thead><tr><th>{t(locale, 'aging.contact')}</th>{buckets.map((b) => <th key={b}>{t(locale, `aging.${b}`)}</th>)}</tr></thead>
             <tbody>
@@ -461,8 +469,9 @@ export function AgingScreen({ locale, id }: { locale: Locale; id: string }) {
               <tr className={data.consistent ? '' : 'error'}><th>{t(locale, 'aging.difference')}</th><td colSpan={5} /><td data-testid="aging-difference"><Amount value={data.difference} /></td></tr>
             </tfoot>
           </table>
-          {!data.consistent && <p className="error" role="alert" data-testid="aging-inconsistent">{t(locale, 'aging.differenceNote')}</p>}
-        </div>
+        </TableScroll>
+        {!data.consistent && <p className="error" role="alert" data-testid="aging-inconsistent">{t(locale, 'aging.differenceNote')}</p>}
+        </>
       )}
     </div>
   );

@@ -7,33 +7,33 @@ import { hasSessionCookie } from '../../../lib/session-cookie.ts';
 import { AccountNav } from '../../../components/account-nav.tsx';
 import { LanguageSwitcher } from '../../../components/language-switcher.tsx';
 import { SiteFooter } from '../../../components/site-footer.tsx';
+import { AppSideNav } from '../../../components/app/side-nav.tsx';
+import { AppMark } from '../../../components/app/icons.tsx';
+import '../../app.css';
 
-/** Uygulama ekranlarının yerleşimi (organizasyonlar, hesap güvenliği, davet): bu turda görünümü değişmedi (K94). */
+/**
+ * Uygulama ekranlarının "Zümrüt" yerleşimi (organizasyonlar ve altı, hesap güvenliği, davet; K99): koyu zümrüt üst
+ * çubuk (logo, hesap menüsü, dil), oturum varken koyu zümrüt yan menü (K100), içerik ve alt bilgi. Stiller yalnız
+ * `.za` altında (app/app.css); koyu temada da açık renk düzenine sabit (K95'in uygulamaya uygulanması, K103).
+ * Satır içi stil veya betik yok; CSP ve nonce değişmedi.
+ */
 export default async function AppLayout({ children, params }: { children: ReactNode; params: Promise<{ locale: string }> }) {
   const locale = await localeFrom(params);
   // Menü için oturum yalnız çerezin varlığından anlaşılır (K85): çerez okunur, hiçbir çerez konmaz veya yenilenmez.
   const signedIn = hasSessionCookie((await cookies()).getAll().map((c) => c.name));
   return (
-    <>
-      <header className="topbar">
-        <Link href={`/${locale}`} className="brand">
-          <svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" className="brand-mark">
-            <rect x="3" y="4" width="18" height="16" rx="3" fill="none" stroke="currentColor" strokeWidth="2" />
-            <path d="M12 4v16M6 9h3M15 15h3" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-          </svg>
-          {t(locale, 'app.name')}
-        </Link>
-        <nav aria-label={t(locale, 'nav.site')} className="site-nav">
-          <Link href={`/${locale}/features`}>{t(locale, 'nav.features')}</Link>
-          <Link href={`/${locale}/about`}>{t(locale, 'nav.about')}</Link>
-          <Link href={`/${locale}/contact`}>{t(locale, 'nav.contact')}</Link>
-        </nav>
-        <AccountNav locale={locale} signedIn={signedIn} className="account-nav">
+    <div className="za" data-palette="zumrut">
+      <header className="za-top">
+        <Link href={`/${locale}`} className="za-logo"><AppMark />{t(locale, 'app.name')}</Link>
+        <AccountNav locale={locale} signedIn={signedIn} className="za-account">
           <LanguageSwitcher locale={locale} />
         </AccountNav>
       </header>
-      <main id="main" className="content" tabIndex={-1}>{children}</main>
+      <div className={signedIn ? 'za-shell' : 'za-shell za-shell-solo'}>
+        {signedIn && <AppSideNav locale={locale} />}
+        <main id="main" className="za-main" tabIndex={-1}>{children}</main>
+      </div>
       <SiteFooter locale={locale} />
-    </>
+    </div>
   );
 }

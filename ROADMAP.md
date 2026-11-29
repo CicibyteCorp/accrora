@@ -199,6 +199,21 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/s
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 
+## Uygulama ekranlarında Zümrüt tasarımı (dal `app-v2`)
+
+Dal: `app-v2` (2026-11-29, `site-v2` `ff1b129` üzerine; `origin/main` `84c1b25` birleştirildi). Migrasyon, API değişikliği, yeni bağımlılık yok. Kararlar K99–K104.
+
+- [x] Organizasyonlar ve altındaki her ekran, hesap güvenliği ve davet kabulü `.za` yerleşiminde: koyu zümrüt üst çubuk ve yan menü, açık zemin, tutarlı form ve tablo düzeni (K99)
+- [x] Simgeli yan menü, etkin sayfa `aria-current`; ≤ 900 px'te klavye ve ekran okuyucuyla açılıp kapanan "Menü" (K100)
+- [x] Gerçek API durumlarından renkli durum etiketleri (K101); yalnız API verisinden özet kartları, veri yokken kart yok ve boş durum ekranı (K102)
+- [x] Geniş tablolar kendi kabında kayar, 375 px'te sayfa yatay kaymaz; koyu temada açık renk düzenine sabit, azaltılmış hareket, karşıtlık belirteçlerden (K103)
+- [x] Alt bilgi ayırıcısı geniş ekranda kabın tamamı kadar (site ve uygulama; K104) — `site-v2` listesindeki "küçük görsel kusur" maddesi bununla kapanır
+- [x] İki satır içi `style={{…}}` kaldırıldı (organizasyon listesi ve genel bakış)
+
+Önce başarısız testler `d86280b`: web birim 25 testin 14'ü başarısız; Playwright 82 testin 7'si başarısız, 24'ü koşmadı (seri dosyalarda ilk hatadan sonra), 3 atlandı.
+
+Doğrulama (`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/appv2 bash scripts/remote-test.sh`): core 47, i18n 6, api-client 8, web 68, api 471 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti; site duman testi 1444/1444; Playwright 77 geçti, 5 atlandı (masaüstüne özgü klavye/1920 px testleri mobilde); axe uygulama ekranlarında 44 sayfada masaüstü/mobil × açık/koyu 0 ihlal, site sayfalarında 0 ihlal; günlüklerde belirteç yok. Ekran görüntüleri `~/accrora/ci/appv2-shots/`.
+
 ## Zümrüt vitrin tasarımı (dal `site-v2`)
 
 Dal: `site-v2` (2026-11-29, `m1-google-signin` `01cbe05` üzerine; `origin/main` `c78ab6c` ve `8b8c7d1` birleştirildi). Migrasyon yok. Kararlar K94–K98.
@@ -211,7 +226,7 @@ Dal: `site-v2` (2026-11-29, `m1-google-signin` `01cbe05` üzerine; `origin/main`
 - [x] Giriş yöntemleri listesi genel hız sınırından ayrı, web'de 60 sn önbellek ve son iyi değer (K98)
 - [x] 2026-11-29 bağımsız doğrulama `ff1b129` üzerinde (commit iletisindeki "henüz doğrulanmadı" notu bununla geçersiz): core 47, i18n 6, api-client 8, web 54, api 471, site duman 1400/1400, Playwright 56 geçti 2 atlandı; masaüstü/mobil ve açık/koyu temada axe ihlali, konsol/CSP hatası, yatay taşma ve dış istek yok; yasal metinler değişmedi. Kurucu ekran görüntülerini görüp yayını onayladı
 - [ ] Mutasyon denetimi yapılmadı
-- [ ] Küçük görsel kusur: alt bilgideki ayırıcı çizgi geniş ekranda sağda kısa kalıyor
+- [x] Küçük görsel kusur: alt bilgideki ayırıcı çizgi geniş ekranda sağda kısa kalıyordu — `app-v2`de düzeltildi (K104)
 
 Önce başarısız testler `39931ae` (web `site-design.test.ts`, `providers-cache.test.ts`, yeni yollara göre `site.test.ts`/`google.test.ts`; API `google-signin.test.ts` iki yeni test; duman testi tasarım denetimleri; Playwright `site-design.spec.ts` ve `google.spec.ts` yerleşim testi): başarısız sayısı ölçülmedi (koşu izni yok).
 

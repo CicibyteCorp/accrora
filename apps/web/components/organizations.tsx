@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation';
 import { ApiError, type Organization } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
+import { AppIcon } from './app/icons.tsx';
+import { EmptyState, PageHead } from './app/ui.tsx';
 
 export function Organizations({ locale }: { locale: Locale }) {
   const router = useRouter();
@@ -38,16 +40,17 @@ export function Organizations({ locale }: { locale: Locale }) {
 
   if (!orgs && !error) return <p>{t(locale, 'common.loading')}</p>;
   return (
-    <div className="stack" style={{ maxWidth: 'none' }}>
-      <h1>{t(locale, 'org.list.title')}</h1>
+    <div className="stack wide">
+      <PageHead title={t(locale, 'org.list.title')} />
       {error && <p className="error" role="alert">{error}</p>}
-      {orgs && orgs.length === 0 && <p className="muted">{t(locale, 'org.list.empty')}</p>}
+      {orgs && orgs.length === 0 && <EmptyState icon="orgs" text={t(locale, 'org.list.empty')} />}
       {orgs && orgs.length > 0 && (
-        <ul>
+        <ul className="za-orgs">
           {orgs.map((o) => (
-            <li key={o.id}>
+            <li key={o.id} className="za-org">
+              <span className="za-org-ic"><AppIcon name="orgs" /></span>
               <Link href={`/${locale}/organizations/${o.id}`}>{o.displayName}</Link>{' '}
-              <span className="muted">{t(locale, `role.${o.role}`)} · {o.baseCurrency}</span>
+              <span className="muted"><span className="za-badge za-badge-s">{t(locale, `role.${o.role}`)}</span> {o.baseCurrency}</span>
             </li>
           ))}
         </ul>

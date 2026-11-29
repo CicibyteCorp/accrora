@@ -3,7 +3,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { LedgerSettings } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { LedgerNav, errorText } from './common.tsx';
+import { PageHead } from '../app/ui.tsx';
+import { errorText } from './common.tsx';
 import { InvoiceProfileForm } from './invoicing.tsx';
 
 export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: string }) {
@@ -42,9 +43,7 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
   const reopening = settings.lockedThrough !== null && (lockDate === '' || lockDate < settings.lockedThrough);
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, 'ledger.settings.title')}</h1>
-      <p className="muted">{t(locale, 'ledger.settings.baseCurrency', { currency: settings.baseCurrency })}</p>
+      <PageHead title={t(locale, 'ledger.settings.title')} meta={<p className="za-meta">{t(locale, 'ledger.settings.baseCurrency', { currency: settings.baseCurrency })}</p>} />
       <label className="check card">
         <input type="checkbox" checked={settings.requireApproval}
           onChange={(e) => void run(() => api.setRequireApproval(id, e.target.checked))} />

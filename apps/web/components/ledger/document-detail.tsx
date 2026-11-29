@@ -4,8 +4,8 @@ import Link from 'next/link';
 import type { LedgerDocument, Organization } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { Amount, LedgerNav, errorText, today } from './common.tsx';
-import { statusLabel } from './documents.tsx';
+import { PageHead, StatusBadge } from '../app/ui.tsx';
+import { Amount, errorText, today } from './common.tsx';
 
 export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id: string; documentId: string }) {
   const [doc, setDoc] = useState<LedgerDocument | null>(null);
@@ -32,14 +32,20 @@ export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id:
   const base = `/${locale}/organizations/${id}`;
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, `doc.kind.${doc.kind}`)} · <Amount value={doc.amount} /> {doc.currency}</h1>
-      <p className="muted" data-testid="doc-status">{statusLabel(locale, doc.status)} · {doc.date}{doc.contact ? ` · ${doc.contact.name}` : ''}{doc.reference ? ` · ${doc.reference}` : ''}</p>
+      <PageHead
+        title={<>{t(locale, `doc.kind.${doc.kind}`)} · <Amount value={doc.amount} /> {doc.currency}</>}
+        meta={(
+          <p className="za-meta" data-testid="doc-status">
+            <StatusBadge locale={locale} kind="document" status={doc.status} />
+            <span>{doc.date}{doc.contact ? ` · ${doc.contact.name}` : ''}{doc.reference ? ` · ${doc.reference}` : ''}</span>
+          </p>
+        )}
+      />
       {doc.description && <p>{doc.description}</p>}
       {doc.possibleDuplicates.length > 0 && (
         <div className="card warning" role="status" data-testid="doc-duplicates">
           <p>{t(locale, 'doc.duplicates')}</p>
-          <ul>{doc.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/documents/${d.id}`}>{d.date} · {d.amount} · {d.reference ?? d.description}</Link> ({statusLabel(locale, d.status)})</li>)}</ul>
+          <ul>{doc.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/documents/${d.id}`}>{d.date} · {d.amount} · {d.reference ?? d.description}</Link> <StatusBadge locale={locale} kind="document" status={d.status} /></li>)}</ul>
         </div>
       )}
       <p><Link href={`${base}/journal/${doc.journalEntryId}`} data-testid="doc-journal">{t(locale, 'doc.journal')}</Link></p>

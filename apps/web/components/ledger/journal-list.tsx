@@ -4,7 +4,9 @@ import Link from 'next/link';
 import type { JournalEntrySummary } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { Amount, LedgerNav, errorText } from './common.tsx';
+import { journalCards } from '../../lib/app/cards.ts';
+import { EmptyState, PageHead, StatusBadge, SummaryCards, TableScroll } from '../app/ui.tsx';
+import { Amount, errorText } from './common.tsx';
 
 export function JournalList({ locale, id }: { locale: Locale; id: string }) {
   const [entries, setEntries] = useState<JournalEntrySummary[] | null>(null);
@@ -12,15 +14,15 @@ export function JournalList({ locale, id }: { locale: Locale; id: string }) {
   useEffect(() => {
     api.listJournalEntries(id).then(setEntries, (e: unknown) => setError(errorText(locale, e)));
   }, [id, locale]);
+  const title = t(locale, 'ledger.journal.title');
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, 'ledger.journal.title')}</h1>
-      <Link className="button primary" href={`/${locale}/organizations/${id}/journal/new`}>{t(locale, 'ledger.journal.new')}</Link>
+      <PageHead title={title} actions={<Link className="button primary" href={`/${locale}/organizations/${id}/journal/new`}>{t(locale, 'ledger.journal.new')}</Link>} />
       {error && <p className="error" role="alert">{error}</p>}
-      {entries && entries.length === 0 && <p className="muted">{t(locale, 'ledger.journal.empty')}</p>}
+      {entries && <SummaryCards locale={locale} cards={journalCards(entries)} />}
+      {entries && entries.length === 0 && <EmptyState icon="journal" text={t(locale, 'ledger.journal.empty')} />}
       {entries && entries.length > 0 && (
-        <div className="scroll">
+        <TableScroll label={title}>
           <table>
             <thead>
               <tr>
@@ -36,12 +38,12 @@ export function JournalList({ locale, id }: { locale: Locale; id: string }) {
                   <td>{e.date}</td>
                   <td>{e.description || (e.entryType === 'opening' ? t(locale, 'ledger.entry.opening') : '')}</td>
                   <td><Amount value={e.total} /> {e.currency}</td>
-                  <td>{t(locale, `ledger.status.${e.status}`)}</td>
+                  <td><StatusBadge locale={locale} kind="entry" status={e.status} /></td>
                 </tr>
               ))}
             </tbody>
           </table>
-        </div>
+        </TableScroll>
       )}
     </div>
   );

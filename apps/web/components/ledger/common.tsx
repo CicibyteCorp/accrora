@@ -1,5 +1,6 @@
 'use client';
-import Link from 'next/link';
+// Defter ekranlarının ortak yardımcıları. Organizasyon sayfaları arası gezinme artık uygulama yerleşimindeki yan
+// menüde (components/app/side-nav.tsx, K100); sayfa içi alt menü (eski LedgerNav) kaldırıldı.
 import { ApiError } from '@accrora/api-client';
 import { catalogs, t, type Locale, type MessageKey } from '@accrora/i18n';
 
@@ -11,24 +12,6 @@ export function errorText(locale: Locale, error: unknown): string {
     if (error.status === 404) return t(locale, 'error.notFound');
   }
   return t(locale, 'error.generic');
-}
-
-export function LedgerNav({ locale, id }: { locale: Locale; id: string }) {
-  const base = `/${locale}/organizations/${id}`;
-  return (
-    <nav className="subnav" aria-label={t(locale, 'ledger.nav.journal')}>
-      <Link href={base}>{t(locale, 'org.members.title')}</Link>
-      <Link href={`${base}/documents`}>{t(locale, 'ledger.nav.documents')}</Link>
-      <Link href={`${base}/invoices`}>{t(locale, 'ledger.nav.invoices')}</Link>
-      <Link href={`${base}/bills`}>{t(locale, 'ledger.nav.bills')}</Link>
-      <Link href={`${base}/contacts`}>{t(locale, 'ledger.nav.contacts')}</Link>
-      <Link href={`${base}/accounts`}>{t(locale, 'ledger.nav.accounts')}</Link>
-      <Link href={`${base}/journal`}>{t(locale, 'ledger.nav.journal')}</Link>
-      <Link href={`${base}/reports`}>{t(locale, 'ledger.nav.reports')}</Link>
-      <Link href={`${base}/aging`}>{t(locale, 'ledger.nav.aging')}</Link>
-      <Link href={`${base}/ledger-settings`}>{t(locale, 'ledger.nav.settings')}</Link>
-    </nav>
-  );
 }
 
 export function Amount({ value }: { value: string }) {

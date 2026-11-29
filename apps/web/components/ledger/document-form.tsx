@@ -4,7 +4,8 @@ import { useRouter } from 'next/navigation';
 import type { Account, Contact, LedgerDocument } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
-import { LedgerNav, errorText, today } from './common.tsx';
+import { PageHead } from '../app/ui.tsx';
+import { errorText, today } from './common.tsx';
 
 const DECIMAL = /^\d+([.,]\d+)?$/;
 
@@ -62,8 +63,7 @@ export function DocumentForm({ locale, id, kind, documentId }: { locale: Locale;
   let submitPost = false;
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, docKind === 'expense' ? 'doc.newExpense' : 'doc.newIncome')}</h1>
+      <PageHead title={t(locale, docKind === 'expense' ? 'doc.newExpense' : 'doc.newIncome')} />
       <form className="stack card" onSubmit={(e) => void onSubmit(e, submitPost)} data-testid="document-form">
         <label>{t(locale, 'doc.date')}<input type="date" name="date" required defaultValue={existing?.date ?? today()} data-testid="doc-date" /></label>
         <label>{t(locale, 'doc.amount')}<input name="amount" inputMode="decimal" required defaultValue={existing?.amount ?? ''} data-testid="doc-amount" /></label>

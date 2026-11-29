@@ -5,7 +5,8 @@ import type { AccountLedger } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { splitAmount } from '../../lib/amount.ts';
-import { Amount, LedgerNav, errorText } from './common.tsx';
+import { PageHead, TableScroll } from '../app/ui.tsx';
+import { Amount, errorText } from './common.tsx';
 
 export function AccountLedgerScreen({ locale, id, accountId }: { locale: Locale; id: string; accountId: string }) {
   const [data, setData] = useState<AccountLedger | null>(null);
@@ -17,10 +18,11 @@ export function AccountLedgerScreen({ locale, id, accountId }: { locale: Locale;
   if (!data) return <p>{t(locale, 'common.loading')}</p>;
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{data.account.code} {data.account.name}</h1>
-      <p className="muted">{t(locale, 'ledger.account.statement')} · {t(locale, `ledger.normal.${data.account.normalBalance}`)}</p>
-      <div className="scroll">
+      <PageHead
+        title={<>{data.account.code} {data.account.name}</>}
+        meta={<p className="za-meta">{t(locale, 'ledger.account.statement')} · {t(locale, `ledger.normal.${data.account.normalBalance}`)}</p>}
+      />
+      <TableScroll label={t(locale, 'ledger.account.statement')}>
         <table>
           <thead>
             <tr>
@@ -44,7 +46,7 @@ export function AccountLedgerScreen({ locale, id, accountId }: { locale: Locale;
           </tbody>
           <tfoot><tr><th colSpan={5}>{t(locale, 'ledger.account.balance')}</th><th><Amount value={data.balance} /></th></tr></tfoot>
         </table>
-      </div>
+      </TableScroll>
     </div>
   );
 }

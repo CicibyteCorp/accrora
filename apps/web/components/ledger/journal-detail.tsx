@@ -6,7 +6,8 @@ import type { JournalEntry, Organization } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { splitAmount } from '../../lib/amount.ts';
-import { Amount, LedgerNav, errorText } from './common.tsx';
+import { PageHead, StatusBadge, TableScroll } from '../app/ui.tsx';
+import { Amount, errorText } from './common.tsx';
 
 export function JournalDetail({ locale, id, entryId }: { locale: Locale; id: string; entryId: string }) {
   const router = useRouter();
@@ -43,17 +44,23 @@ export function JournalDetail({ locale, id, entryId }: { locale: Locale; id: str
 
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{entry.number ? `#${entry.number}` : t(locale, 'ledger.status.draft')} · {entry.date}</h1>
-      <p className="muted">
-        {t(locale, `ledger.status.${entry.status}`)} · {entry.currency}
-        {entry.entryType === 'opening' && ` · ${t(locale, 'ledger.entry.opening')}`}
-        {entry.source && ` · ${entry.source.type} ${entry.source.id}`}
-      </p>
+      <PageHead
+        title={<>{entry.number ? `#${entry.number}` : t(locale, 'ledger.status.draft')} · {entry.date}</>}
+        meta={(
+          <p className="za-meta">
+            <StatusBadge locale={locale} kind="entry" status={entry.status} />
+            <span>
+              {entry.currency}
+              {entry.entryType === 'opening' && ` · ${t(locale, 'ledger.entry.opening')}`}
+              {entry.source && ` · ${entry.source.type} ${entry.source.id}`}
+            </span>
+          </p>
+        )}
+      />
       {entry.description && <p>{entry.description}</p>}
       {entry.reversalOf && <p>{t(locale, 'ledger.entry.reversalOf')} <Link href={link(entry.reversalOf)}>{entry.reversalOf.slice(0, 8)}</Link></p>}
       {entry.reversedBy && <p>{t(locale, 'ledger.entry.reversedBy')} <Link href={link(entry.reversedBy)}>{entry.reversedBy.slice(0, 8)}</Link></p>}
-      <div className="scroll">
+      <TableScroll label={t(locale, 'ledger.entry.account')}>
         <table>
           <thead><tr><th>{t(locale, 'ledger.entry.account')}</th><th>{t(locale, 'ledger.entry.debit')}</th><th>{t(locale, 'ledger.entry.credit')}</th></tr></thead>
           <tbody>
@@ -68,7 +75,7 @@ export function JournalDetail({ locale, id, entryId }: { locale: Locale; id: str
             })}
           </tbody>
         </table>
-      </div>
+      </TableScroll>
       {entry.status === 'posted' && <p className="muted">{t(locale, 'ledger.entry.immutable')}</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <div className="actions">

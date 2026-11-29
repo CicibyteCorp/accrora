@@ -129,7 +129,7 @@ function Sessions({ locale, sessions, reload }: { locale: Locale; sessions: Sess
         {sessions.map((s) => (
           <li key={s.id} className="session">
             <strong title={s.userAgent ?? ''}>{deviceLabel(locale, s.userAgent)}</strong>
-            {s.current && <span className="badge">{t(locale, 'security.sessions.current')}</span>}
+            {s.current && <span className="za-badge za-badge-g">{t(locale, 'security.sessions.current')}</span>}
             <span className="muted">{s.ipAddress ?? ''}</span>
             <span className="muted">{t(locale, 'security.sessions.started', { date: formatDate(locale, s.createdAt) })}</span>
             <span className="muted">{t(locale, 'security.sessions.lastActive', { date: formatDate(locale, s.lastActiveAt) })}</span>
@@ -216,7 +216,7 @@ export function AccountSecurity({ locale }: { locale: Locale }) {
   if (state === 'loading') return <p>{t(locale, 'common.loading')}</p>;
   if (state === 'signedOut') return <p role="alert">{t(locale, 'security.signInFirst')}</p>;
   return (
-    <div className="stack">
+    <div className="stack za-security">
       <TwoFactor locale={locale} enabled={enabled} onChange={load} />
       <Sessions locale={locale} sessions={sessions} reload={load} />
       <ChangePassword locale={locale} onDone={load} />

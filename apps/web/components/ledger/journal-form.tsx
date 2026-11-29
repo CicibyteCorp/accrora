@@ -5,7 +5,8 @@ import type { Account, LedgerSettings } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { difference, signedAmount, splitAmount } from '../../lib/amount.ts';
-import { LedgerNav, errorText } from './common.tsx';
+import { PageHead, TableScroll } from '../app/ui.tsx';
+import { errorText } from './common.tsx';
 
 interface Row { accountId: string; debit: string; credit: string }
 const emptyRow = (): Row => ({ accountId: '', debit: '', credit: '' });
@@ -73,8 +74,7 @@ export function JournalForm({ locale, id, entryId }: { locale: Locale; id: strin
 
   return (
     <div className="stack wide">
-      <LedgerNav locale={locale} id={id} />
-      <h1>{t(locale, entryId ? 'ledger.entry.edit' : 'ledger.journal.new')}</h1>
+      <PageHead title={t(locale, entryId ? 'ledger.entry.edit' : 'ledger.journal.new')} />
       {entryId && !loaded && <p className="muted">{error ?? t(locale, 'common.loading')}</p>}
       <div className="card stack">
         <label>{t(locale, 'ledger.journal.date')}<input type="date" value={date} onChange={(e) => setDate(e.target.value)} required /></label>
@@ -86,7 +86,7 @@ export function JournalForm({ locale, id, entryId }: { locale: Locale; id: strin
             <option value="opening">{t(locale, 'ledger.entry.opening')}</option>
           </select>
         </label>}
-        <div className="scroll">
+        <TableScroll label={t(locale, 'ledger.entry.account')}>
           <table>
             <thead>
               <tr><th>{t(locale, 'ledger.entry.account')}</th><th>{t(locale, 'ledger.entry.debit')}</th><th>{t(locale, 'ledger.entry.credit')}</th><th></th></tr>
@@ -113,8 +113,10 @@ export function JournalForm({ locale, id, entryId }: { locale: Locale; id: strin
               ))}
             </tbody>
           </table>
+        </TableScroll>
+        <div className="actions">
+          <button className="button" type="button" onClick={() => setRows((c) => [...c, emptyRow()])}>{t(locale, 'ledger.entry.addLine')}</button>
         </div>
-        <button className="button" type="button" onClick={() => setRows((c) => [...c, emptyRow()])}>{t(locale, 'ledger.entry.addLine')}</button>
         <p className={diff === '0' || /^0\.0+$/.test(diff ?? '') ? '' : 'muted'} role="status">
           {diff === null ? t(locale, 'ledger.entry.oneSide')
             : /^-?0(\.0+)?$/.test(diff) ? t(locale, 'ledger.entry.balanced')

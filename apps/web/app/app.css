@@ -1,0 +1,339 @@
+/* Uygulama ekranlarının "Zümrüt" tasarımı (DECISIONS K99–K104; taslak ~/accrora/design/vitrin-taslak.html, data-p=zumrut,
+   sitenin app/site.css belirteçleriyle aynı palet). Yalnız (app) yerleşimi yükler ve her kural `.za` kökü altındadır:
+   site (.zm) etkilenmez (test/app-design.test.ts her seçiciyi denetler). Dış yazı tipi, görsel, url() veya istek yok;
+   simgeler satır içi SVG. Ekranlar koyu temada da açık renk düzenine sabittir (K103; sitenin K95 kararıyla aynı).
+   globals.css'in ortak sınıfları (.card, .button, input …) .za içinde açık değerlerle yeniden tanımlanan değişkenlerle
+   ve aşağıdaki kurallarla giydirilir. Beyaz yazılı her zemin ve degrade en kötü noktasında en az 4.5:1. */
+
+html:has(.za) { color-scheme: light; background: #f4f8f6; scroll-behavior: auto; }
+body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
+
+.za {
+  /* Zümrüt paleti (site ve taslakla aynı) */
+  --za-deep: #04241f;
+  --za-deep2: #0b4a3c;
+  --za-a: #10b981;
+  --za-b: #06b6d4;
+  --za-c: #fbbf24;
+  /* Yazı ve zeminler */
+  --za-ink: #0d1b2a;
+  --za-soft: #52627a;
+  --za-line: #dfe6ee;
+  --za-paper: #ffffff;
+  --za-canvas: #f4f8f6;
+  --za-wash: #eaf5f0;
+  --za-link: #047857;
+  --za-danger: #b42318;
+  --za-error-bg: #fff1f0;
+  --za-warn-bg: #fff8e6;
+  --za-warn-line: #d97706;
+  --za-on-dark: #ffffff;
+  --za-on-dark-soft: #cfe8e0;
+  /* Yan menü: etkin ve üzerine gelinen öğe (beyaz yazı) */
+  --za-side-active: #136b56;
+  --za-side-hover: #0f5a48;
+  /* Beyaz yazılı ana düğme: koyulaştırılmış zümrüt → camgöbeği (sitenin K97 değerleri) */
+  --za-btn-from: #047857;
+  --za-btn-to: #0e7490;
+  /* Özet kartları (beyaz yazı) */
+  --za-k1a: #047857;
+  --za-k1b: #0e7490;
+  --za-k2a: #7c3aed;
+  --za-k2b: #be185d;
+  --za-k3a: #c2410c;
+  --za-k3b: #b45309;
+  --za-k4a: #1d4ed8;
+  --za-k4b: #4338ca;
+  /* Durum etiketleri */
+  --za-tag-g-fg: #166534;
+  --za-tag-g-bg: #dcfce7;
+  --za-tag-a-fg: #92400e;
+  --za-tag-a-bg: #fef3c7;
+  --za-tag-b-fg: #1e40af;
+  --za-tag-b-bg: #dbeafe;
+  --za-tag-s-fg: #475569;
+  --za-tag-s-bg: #e9edf5;
+  --za-tag-r-fg: #b42318;
+  --za-tag-r-bg: #fee4e2;
+  --za-tag-v-fg: #6d28d9;
+  --za-tag-v-bg: #ede9fe;
+  /* Form ve odak */
+  --za-field-border: #7b8798;
+  --za-field-bg: #ffffff;
+  --za-focus: #047857;
+  --za-focus-dark: #fbbf24;
+  --za-r: 16px;
+  /* globals.css değişkenleri: koyu tema değerleri .za içinde geçerli olmasın */
+  --bg: #ffffff;
+  --surface: #ffffff;
+  --text: #0d1b2a;
+  --muted: #52627a;
+  --border: #dfe6ee;
+  --accent: #047857;
+  --accent-text: #ffffff;
+  --danger: #b42318;
+
+  color-scheme: light;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--za-canvas);
+  color: var(--za-ink);
+  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  line-height: 1.55;
+  overflow-wrap: break-word;
+}
+.za *, .za *::before, .za *::after { box-sizing: border-box; }
+.za h1, .za h2, .za h3 {
+  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  line-height: 1.2; letter-spacing: -0.015em; color: var(--za-ink); text-wrap: balance;
+}
+.za h1 { font-size: 1.75rem; font-weight: 800; margin: 0; overflow-wrap: anywhere; }
+.za h2 { font-size: 1.12rem; font-weight: 800; margin: 0 0 4px; }
+.za .za-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Bağlantılar metinde renkten başka alt çizgiyle de ayrılır (WCAG 1.4.1). */
+.za a { color: var(--za-link); text-decoration: underline; text-underline-offset: 2px; }
+.za a:hover { text-decoration-thickness: 2px; }
+
+/* Odak: açık zeminde koyu zümrüt, koyu zeminde (üst çubuk, yan menü, alt bilgi) amber; ikisi de en az 3:1. */
+.za :focus-visible { outline: 3px solid var(--za-focus); outline-offset: 2px; }
+.za .za-top :focus-visible, .za .za-side :focus-visible, .za .site-footer :focus-visible { outline-color: var(--za-focus-dark); }
+.za main:focus, .za .za-main:focus { outline: none; }
+
+/* ---------- Üst çubuk ---------- */
+.za .za-top {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px 24px; padding: 12px 24px; min-height: 64px;
+  background: var(--za-deep); color: var(--za-on-dark); border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+.za .za-logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; color: var(--za-on-dark); text-decoration: none; margin-right: auto; }
+.za .za-mark {
+  width: 34px; height: 34px; border-radius: 11px; display: inline-grid; place-items: center; flex: none;
+  background: linear-gradient(135deg, var(--za-a), var(--za-b)); color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+.za .za-mark .za-i { stroke-width: 2.2; }
+.za .za-account { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px 20px; }
+.za .za-account a, .za .za-account .linklike {
+  color: var(--za-on-dark-soft); font-weight: 600; text-decoration: none; padding: 6px 0; background: none; border: 0; font: inherit; cursor: pointer;
+}
+.za .za-account a:hover, .za .za-account .linklike:hover { color: var(--za-on-dark); text-decoration: underline; }
+.za .za-account .lang-switch {
+  color: var(--za-on-dark); font-size: 0.9rem; padding: 4px 12px; border-radius: 99px;
+  border: 1px solid rgba(255, 255, 255, 0.3); background: rgba(255, 255, 255, 0.06);
+}
+
+/* ---------- Kabuk: yan menü + içerik ---------- */
+.za .za-shell { flex: 1; display: grid; grid-template-columns: 252px minmax(0, 1fr); min-width: 0; }
+.za .za-shell-solo { grid-template-columns: minmax(0, 1fr); }
+.za .za-main { min-width: 0; padding: 28px 32px 56px; display: grid; align-content: start; gap: 20px; }
+
+/* ---------- Yan menü ---------- */
+.za .za-side { background: linear-gradient(180deg, var(--za-deep), var(--za-deep2)); color: var(--za-on-dark-soft); min-width: 0; }
+.za .za-side-nav { position: sticky; top: 0; padding: 18px 12px 28px; max-height: 100vh; overflow-y: auto; }
+.za .za-side-nav ul { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 2px; }
+.za .za-side-label { margin: 6px 12px 8px; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; color: var(--za-on-dark-soft); }
+.za .za-side-nav a {
+  display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 11px; min-height: 42px;
+  color: var(--za-on-dark-soft); font-weight: 600; font-size: 0.95rem; text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.za .za-side-nav a:hover { background: var(--za-side-hover); color: var(--za-on-dark); }
+.za .za-side-nav a[aria-current] { background: var(--za-side-active); color: var(--za-on-dark); box-shadow: inset 3px 0 0 var(--za-c); }
+.za .za-side-nav a[aria-current="page"] { font-weight: 800; }
+.za .za-side-nav .za-i { width: 19px; height: 19px; }
+.za .za-menu-toggle { display: none; }
+
+/* ---------- Sayfa başlığı ---------- */
+.za .za-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px 20px; }
+.za .za-head-text { display: grid; gap: 6px; min-width: 0; }
+.za .za-meta { color: var(--za-soft); margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+
+/* ---------- Ortak sınıflar (globals.css) ---------- */
+.za .stack { display: grid; gap: 16px; max-width: 640px; min-width: 0; }
+.za .stack.wide { max-width: none; }
+.za .card {
+  background: var(--za-paper); border: 1px solid var(--za-line); border-radius: var(--za-r); padding: 20px;
+  box-shadow: 0 1px 2px rgba(13, 27, 42, 0.04), 0 8px 24px -18px rgba(13, 27, 42, 0.25); min-width: 0;
+}
+.za .card.warning { border-color: var(--za-warn-line); background: var(--za-warn-bg); }
+.za .card.warning p, .za .card.warning ul { margin: 0; }
+.za form.card h2, .za section.card h2 { margin-bottom: 2px; }
+.za .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.za .inline { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; min-width: 0; }
+.za .muted { color: var(--za-soft); }
+.za p { margin: 0; }
+.za ul { margin: 0; }
+.za code { font-size: 0.85em; background: var(--za-wash); color: var(--za-ink); border-radius: 6px; padding: 1px 6px; overflow-wrap: anywhere; }
+
+/* Düğmeler */
+.za .button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 42px; padding: 0 18px; border-radius: 12px;
+  font: inherit; font-weight: 700; line-height: 1.2; cursor: pointer; text-decoration: none; white-space: normal; text-align: center;
+  border: 1.5px solid var(--za-field-border); background: var(--za-paper); color: var(--za-ink);
+  transition: transform 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+}
+.za .button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 8px 18px -12px rgba(13, 27, 42, 0.5); }
+.za .button.primary {
+  background: linear-gradient(135deg, var(--za-btn-from), var(--za-btn-to)); color: var(--za-on-dark); border-color: transparent;
+  box-shadow: 0 10px 26px -14px rgba(4, 120, 87, 0.8);
+}
+.za a.button, .za a.button:hover { text-decoration: none; }
+.za a.button.primary { color: var(--za-on-dark); }
+.za .button:disabled { opacity: 0.6; cursor: default; }
+.za .linklike { background: none; border: 0; padding: 0; color: var(--za-link); font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+
+/* Sekmeler (raporlar, yaşlandırma) */
+.za .subnav { display: flex; flex-wrap: wrap; gap: 8px; padding: 0; border: 0; }
+.za .subnav .button { min-height: 38px; border-radius: 99px; padding: 0 16px; font-size: 0.92rem; }
+
+/* Formlar: her alan etiketinin altında, tek sütun; satır içi alanlar sarar. */
+.za label { display: grid; gap: 6px; font-weight: 600; font-size: 0.92rem; color: var(--za-ink); min-width: 0; }
+.za label.check { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.za input, .za select, .za textarea {
+  font: inherit; font-weight: 400; color: var(--za-ink); background: var(--za-field-bg);
+  border: 1.5px solid var(--za-field-border); border-radius: 10px; min-height: 42px; padding: 0 12px; max-width: 100%; min-width: 0;
+}
+.za textarea { padding: 10px 12px; min-height: 84px; resize: vertical; }
+.za input[type="checkbox"] { min-height: 0; width: 18px; height: 18px; accent-color: var(--za-link); }
+.za input[type="file"] { padding: 8px 10px; }
+.za input:focus-visible, .za select:focus-visible, .za textarea:focus-visible { border-color: var(--za-focus); }
+.za input:disabled, .za select:disabled, .za textarea:disabled { background: var(--za-canvas); }
+.za .stack > label > input, .za .stack > label > select, .za .stack > label > textarea, .za .stack > select { width: 100%; }
+.za fieldset { border: 1px solid var(--za-line); border-radius: 14px; padding: 14px 16px; margin: 0; min-width: 0; }
+.za legend { font-weight: 800; padding: 0 6px; }
+.za fieldset .inline.card { padding: 14px; box-shadow: none; background: var(--za-canvas); }
+
+/* Bildirim ve hata kutuları */
+.za .error { color: var(--za-danger); font-weight: 600; }
+.za p.error[role="alert"] { background: var(--za-error-bg); border: 1px solid #f3c2bd; border-radius: 12px; padding: 12px 14px; }
+.za p[role="status"] { background: var(--za-wash); border: 1px solid #bfe6d5; border-radius: 12px; padding: 10px 14px; color: var(--za-ink); }
+.za tr.error th, .za tr.error td { color: var(--za-danger); }
+
+/* ---------- Tablolar: kendi kabında kayar ---------- */
+.za .za-scroll {
+  overflow-x: auto; -webkit-overflow-scrolling: touch; max-width: 100%; min-width: 0;
+  background: var(--za-paper); border: 1px solid var(--za-line); border-radius: 14px;
+}
+.za .za-scroll:focus-visible { outline-offset: 2px; }
+.za .card .za-scroll { border-radius: 12px; }
+.za table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.94rem; }
+.za th, .za td { text-align: left; vertical-align: middle; padding: 10px 14px; border-bottom: 1px solid var(--za-line); color: var(--za-ink); }
+.za thead th {
+  background: var(--za-wash); color: var(--za-soft); font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
+  letter-spacing: 0.05em; white-space: nowrap;
+}
+.za tbody tr:last-child td, .za tbody tr:last-child th { border-bottom: 0; }
+.za tbody tr:hover td { background: #f8fbfa; }
+.za tbody th { font-weight: 700; }
+.za tfoot th, .za tfoot td { font-weight: 800; border-top: 2px solid var(--za-ink); border-bottom: 0; }
+.za tfoot tr + tr th, .za tfoot tr + tr td { border-top: 1px solid var(--za-line); }
+.za tr.muted td { color: var(--za-soft); }
+.za td:has(> .num), .za th:last-child { text-align: right; }
+.za .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+/* ---------- Durum etiketleri ---------- */
+.za .za-badge, .za .badge {
+  display: inline-flex; align-items: center; font-size: 0.75rem; font-weight: 700; line-height: 1.5; padding: 2px 10px;
+  border-radius: 99px; white-space: nowrap; border: 0; vertical-align: middle;
+}
+.za .za-badge + .za-badge { margin-left: 6px; }
+.za .za-badge-g, .za .badge { background: var(--za-tag-g-bg); color: var(--za-tag-g-fg); }
+.za .za-badge-a { background: var(--za-tag-a-bg); color: var(--za-tag-a-fg); }
+.za .za-badge-b { background: var(--za-tag-b-bg); color: var(--za-tag-b-fg); }
+.za .za-badge-s { background: var(--za-tag-s-bg); color: var(--za-tag-s-fg); }
+.za .za-badge-r { background: var(--za-tag-r-bg); color: var(--za-tag-r-fg); }
+.za .za-badge-v { background: var(--za-tag-v-bg); color: var(--za-tag-v-fg); }
+
+/* ---------- Özet kartları ---------- */
+.za .za-cards { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr)); gap: 14px; }
+.za .za-card {
+  border-radius: var(--za-r); padding: 16px 18px; color: var(--za-on-dark); display: grid; gap: 6px; min-width: 0;
+  box-shadow: 0 14px 30px -20px rgba(13, 27, 42, 0.7);
+}
+.za .za-card-label { font-size: 0.85rem; font-weight: 600; }
+.za .za-card-value { font-size: 1.5rem; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.za .za-card-cur { font-size: 0.85rem; font-weight: 700; }
+.za .za-card-k1 { background: linear-gradient(135deg, var(--za-k1a), var(--za-k1b)); }
+.za .za-card-k2 { background: linear-gradient(135deg, var(--za-k2a), var(--za-k2b)); }
+.za .za-card-k3 { background: linear-gradient(135deg, var(--za-k3a), var(--za-k3b)); }
+.za .za-card-k4 { background: linear-gradient(135deg, var(--za-k4a), var(--za-k4b)); }
+
+/* ---------- Boş durum ---------- */
+.za .za-empty {
+  display: grid; justify-items: center; gap: 10px; text-align: center; padding: 32px 20px;
+  background: var(--za-paper); border: 1.5px dashed #a9cfc0; border-radius: var(--za-r);
+}
+.za .za-empty-ic { width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center; background: var(--za-wash); color: var(--za-link); }
+.za .za-empty-ic .za-i { width: 26px; height: 26px; }
+.za .za-empty p { max-width: 36em; }
+
+/* ---------- Organizasyon listesi ---------- */
+.za .za-orgs { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 260px), 1fr)); gap: 14px; }
+.za .za-org {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 16px 18px;
+  background: var(--za-paper); border: 1px solid var(--za-line); border-radius: var(--za-r); min-width: 0;
+}
+.za .za-org-ic { grid-row: span 2; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--za-k1a), var(--za-k1b)); }
+.za .za-org a { font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }
+.za .za-org .muted { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.9rem; }
+
+/* ---------- Raporlar, dar kartlar ---------- */
+.za .za-report { display: grid; gap: 14px; min-width: 0; }
+.za .za-narrow { max-width: 560px; }
+.za .za-security { max-width: 760px; }
+.za .za-security .card { display: grid; gap: 14px; }
+
+/* ---------- Hesap güvenliği ---------- */
+.za .qr { width: 192px; height: 192px; background: #fff; padding: 8px; border-radius: 12px; border: 1px solid var(--za-line); }
+.za .codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 4px 16px; padding-left: 1.2em; }
+.za .sessions { list-style: none; padding: 0; }
+.za .session { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--za-line); min-width: 0; }
+.za .session:last-child { border-bottom: 0; }
+.za .session strong { overflow-wrap: anywhere; }
+
+/* ---------- Alt bilgi (ortak SiteFooter, koyu zümrüt) ---------- */
+.za .site-footer {
+  background: var(--za-deep); color: var(--za-on-dark-soft); border-top: 0; margin-top: 0; padding: 40px 24px 24px;
+}
+.za .site-footer .footer-grid { max-width: 1180px; margin: 0 auto; }
+.za .site-footer h2 { color: var(--za-on-dark); font-size: 0.95rem; }
+.za .site-footer a { color: var(--za-on-dark-soft); }
+.za .site-footer a:hover { color: var(--za-on-dark); }
+.za .site-footer address { color: var(--za-on-dark-soft); }
+/* Ayırıcı çizgi alt bilgi kabının tamamı kadar (K104): ızgarayla aynı genişlik ve hizada. */
+.za .site-footer .footer-copy {
+  max-width: 1180px; margin: 28px auto 0; padding-top: 18px; border-top: 1px solid rgba(255, 255, 255, 0.18); color: var(--za-on-dark-soft);
+}
+
+/* ---------- Duyarlı yerleşim ---------- */
+@media (max-width: 900px) {
+  .za .za-shell { grid-template-columns: minmax(0, 1fr); }
+  .za .za-side { background: linear-gradient(180deg, var(--za-deep), var(--za-deep2)); }
+  .za .za-menu-toggle {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; padding: 0 16px; border: 0; cursor: pointer;
+    background: transparent; color: var(--za-on-dark); font: inherit; font-weight: 700; text-align: left;
+  }
+  .za .za-menu-current { margin-left: auto; color: var(--za-on-dark-soft); font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .za .za-menu-chevron { transition: transform 0.15s ease; }
+  .za .za-menu-toggle[aria-expanded="true"] .za-menu-chevron { transform: rotate(180deg); }
+  .za .za-side-nav { display: none; }
+  .za .za-side-nav.za-open { display: block; position: static; max-height: none; padding: 4px 12px 16px; }
+  .za .za-main { padding: 20px 16px 40px; gap: 16px; }
+  .za .za-top { padding: 10px 16px; gap: 8px 16px; }
+}
+@media (max-width: 600px) {
+  .za h1 { font-size: 1.45rem; }
+  .za .za-logo { font-size: 1.1rem; }
+  .za .za-account { gap: 6px 14px; font-size: 0.95rem; }
+  .za .za-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .za .za-card { padding: 12px 14px; }
+  .za .za-card-value { font-size: 1.2rem; }
+  .za .card { padding: 16px; }
+  .za .site-footer { padding: 32px 16px 20px; }
+}
+
+/* Azaltılmış hareket: animasyon, geçiş ve yumuşak kaydırma kapalı. */
+@media (prefers-reduced-motion: reduce) {
+  .za *, .za *::before, .za *::after { animation: none !important; transition: none !important; }
+  html:has(.za) { scroll-behavior: auto; }
+}

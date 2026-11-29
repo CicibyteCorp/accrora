@@ -1,0 +1,63 @@
+'use client';
+// Uygulamanın yan menüsü (K100): koyu zümrüt, simgeli, etkin sayfa `aria-current` ile. Dar ekranda (≤ 900 px) menü
+// daraltılır; "Menü" düğmesi `aria-expanded`/`aria-controls` taşır, Enter/Boşluk ile açılır, Escape kapatır ve odağı
+// düğmeye döndürür, bağlantıya gidilince kendiliğinden kapanır. Geniş ekranda düğme gizli, menü her zaman açık.
+// Satır içi stil yok; açık/kapalı yalnız `za-open` sınıfıyla (app/app.css).
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
+import { t, type Locale } from '@accrora/i18n';
+import { appNav, type NavItem } from '../../lib/app/nav.ts';
+import { AppIcon } from './icons.tsx';
+
+function Items({ locale, items, labelId, label }: { locale: Locale; items: NavItem[]; labelId: string; label: string }) {
+  return (
+    <>
+      <p className="za-side-label" id={labelId}>{label}</p>
+      <ul aria-labelledby={labelId}>
+        {items.map((item) => (
+          <li key={item.key}>
+            <Link href={item.href} className="za-side-link" aria-current={item.current}>
+              <AppIcon name={item.icon} />
+              <span>{t(locale, item.label)}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}
+
+export function AppSideNav({ locale }: { locale: Locale }) {
+  const pathname = usePathname() ?? `/${locale}`;
+  const { org, general } = appNav(locale, pathname);
+  const [open, setOpen] = useState(false);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const current = [...(org ?? []), ...general].find((i) => i.current);
+
+  // Başka bir sayfaya geçilince dar ekrandaki menü kapanır.
+  useEffect(() => { setOpen(false); }, [pathname]);
+
+  function onKeyDown(event: KeyboardEvent<HTMLElement>) {
+    if (event.key === 'Escape' && open) {
+      event.preventDefault();
+      setOpen(false);
+      toggle.current?.focus();
+    }
+  }
+
+  return (
+    <aside className="za-side" onKeyDown={onKeyDown}>
+      <button ref={toggle} type="button" className="za-menu-toggle" aria-expanded={open} aria-controls="za-side-menu" onClick={() => setOpen((o) => !o)}>
+        <AppIcon name="menu" />
+        <span>{t(locale, 'app.nav.menu')}</span>
+        {current ? <span className="za-menu-current" aria-hidden="true">{t(locale, current.label)}</span> : null}
+        <AppIcon name="chevron" className="za-menu-chevron" />
+      </button>
+      <nav id="za-side-menu" aria-label={t(locale, 'app.nav.label')} className={open ? 'za-side-nav za-open' : 'za-side-nav'}>
+        {org ? <Items locale={locale} items={org} labelId="za-side-org" label={t(locale, 'app.nav.organization')} /> : null}
+        <Items locale={locale} items={general} labelId="za-side-general" label={t(locale, 'app.nav.general')} />
+      </nav>
+    </aside>
+  );
+}

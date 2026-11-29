@@ -1,10 +1,12 @@
 'use client';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
-import { ApiError, type AuditEntry, type Invitation, type Member, type Organization } from '@accrora/api-client';
+import { ApiError, type AgingReport, type AuditEntry, type Invitation, type Member, type Organization } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
-import { LedgerNav } from './ledger/common.tsx';
+import { overviewCards } from '../lib/app/cards.ts';
+import { PageHead, SummaryCards, TableScroll } from './app/ui.tsx';
+import { today } from './ledger/common.tsx';
 import { SpamNote } from './spam-note.tsx';
 
 const invitable = ['admin', 'accountant', 'member', 'viewer'] as const;
@@ -15,6 +17,9 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
   const [members, setMembers] = useState<Member[]>([]);
   const [invitations, setInvitations] = useState<Invitation[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
+  /** Özet kartları için mevcut yaşlandırma ucunun bugünkü açık kalemleri (K102); alınamazsa kart yok. */
+  const [receivable, setReceivable] = useState<AgingReport | null>(null);
+  const [payable, setPayable] = useState<AgingReport | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   /** Kalıcı olmayan uyarı (ör. gönderim sınırı): sayfayı hata durumuna düşürmez. */
   const [notice, setNotice] = useState<string | null>(null);
@@ -38,6 +43,10 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
   useEffect(() => {
     void load();
   }, [load]);
+  useEffect(() => {
+    api.aging(id, 'receivable', today()).then(setReceivable, () => setReceivable(null));
+    api.aging(id, 'payable', today()).then(setPayable, () => setPayable(null));
+  }, [id]);
 
   async function onInvite(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,27 +89,36 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
   const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
 
   return (
-    <div className="stack" style={{ maxWidth: 'none' }}>
-      <LedgerNav locale={locale} id={id} />
-      <h1>{org.displayName}</h1>
-      <p className="muted">{org.legalName ?? ''} {org.baseCurrency} · {org.timezone}</p>
+    <div className="stack wide">
+      <PageHead
+        title={org.displayName}
+        meta={(
+          <p className="za-meta">
+            <span className="za-badge za-badge-s">{t(locale, `role.${org.role}`)}</span>
+            <span>{org.legalName ?? ''} {org.baseCurrency} · {org.timezone}</span>
+          </p>
+        )}
+      />
+      <SummaryCards locale={locale} cards={overviewCards({ members, invitations, manager, receivable, payable })} />
       {message && <p role="status">{message}</p>}
       {message && <SpamNote locale={locale} kind="invitee" />}
       {notice && <p className="error" role="alert">{notice}</p>}
 
       <section className="card">
         <h2>{t(locale, 'org.members.title')}</h2>
+        <TableScroll label={t(locale, 'org.members.title')}>
         <table>
           <tbody>
             {members.map((m) => (
               <tr key={m.userId}>
                 <td>{m.name}</td>
                 <td>{m.email}</td>
-                <td>{t(locale, `role.${m.role}`)}</td>
+                <td><span className="za-badge za-badge-s">{t(locale, `role.${m.role}`)}</span></td>
               </tr>
             ))}
           </tbody>
         </table>
+        </TableScroll>
       </section>
 
       {manager && (
@@ -123,6 +141,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
           <section className="card">
             <h2>{t(locale, 'org.invitations.title')}</h2>
             {invitations.length === 0 ? <p className="muted">{t(locale, 'org.invitations.empty')}</p> : (
+              <TableScroll label={t(locale, 'org.invitations.title')}>
               <table>
                 <tbody>
                   {invitations.map((i) => (
@@ -135,12 +154,14 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
                   ))}
                 </tbody>
               </table>
+              </TableScroll>
             )}
           </section>
 
           <section className="card">
             <h2>{t(locale, 'audit.title')}</h2>
             {audit.length === 0 ? <p className="muted">{t(locale, 'audit.empty')}</p> : (
+              <TableScroll label={t(locale, 'audit.title')}>
               <table>
                 <thead><tr><th>{t(locale, 'audit.when')}</th><th>{t(locale, 'audit.action')}</th></tr></thead>
                 <tbody>
@@ -152,6 +173,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
                   ))}
                 </tbody>
               </table>
+              </TableScroll>
             )}
           </section>
         </>
