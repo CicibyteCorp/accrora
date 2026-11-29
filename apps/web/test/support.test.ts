@@ -97,7 +97,8 @@ test('support pages exist (user and platform queue)', T, async () => {
 
 test('the new ticket form sends only the allowed context (no ledger data, no amounts)', T, async () => {
   const form = await read('components/support/new-ticket.tsx');
-  assert.match(form, /path/);
+  // Gövde yalnız denetlenen işlevle kurulur (anahtarları aşağıda sınanır: yol, dil, organizasyon kimliği).
+  assert.match(form, /supportTicketBody\(\{/);
   assert.doesNotMatch(form, /amount|balance|ledger|journal|invoice/i);
   const { supportTicketBody } = await import('../lib/support.ts');
   const body = supportTicketBody({ type: 'bug', title: ' T ', description: 'D', from: '/en/organizations/0f8fad5b-d9cb-469f-a165-70867728950e/journal', locale: 'en', ref: null });
