@@ -18,6 +18,7 @@
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #   ACCRORA_TEST_FILES="test/a.test.ts test/b.test.ts"  (yerel kip) yalnız bu API test dosyalarını çalıştır:
 #                tip denetimi ve derleme yapılmaz (önce-başarısız-test sayımı için); tam doğrulama yerine geçmez
+#   ACCRORA_WEB_TEST_FILES="test/a.test.ts"  (yerel kip) aynısı, web birim testleri için (apps/web)
 #   ACCRORA_E2E_ONLY=1  (ACCRORA_E2E=1 ile) tip denetimi ve birim testleri atlanır, yalnız derleme + Playwright
 #                (önce-başarısız uçtan uca test sayımı için; kopyadaki apps/web/test silinir); tam doğrulama yerine geçmez
 #
@@ -59,6 +60,7 @@ fi
 if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
 if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
 if [ -n "${ACCRORA_TEST_FILES:-}" ]; then cd apps/api && exec node --test --test-concurrency=1 $ACCRORA_TEST_FILES; fi
+if [ -n "${ACCRORA_WEB_TEST_FILES:-}" ]; then cd apps/web && exec node --test --test-concurrency=1 $ACCRORA_WEB_TEST_FILES; fi
 # E2E_ONLY: kopyadaki web birim testleri derlemeye girmez (next build tip denetimi önce-başarısız testlerde durmasın).
 if [ "${ACCRORA_E2E_ONLY:-}" != 1 ]; then pnpm typecheck; pnpm test; else rm -rf apps/web/test; fi
 pnpm build
@@ -104,6 +106,10 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   if [ -n "${ACCRORA_TEST_FILES:-}" ]; then
     case "$ACCRORA_TEST_FILES" in *[!a-zA-Z0-9_./\ -]*) echo "ACCRORA_TEST_FILES yalnız dosya yolları içerebilir" >&2; exit 1 ;; esac
     args+=(-e "ACCRORA_TEST_FILES=$ACCRORA_TEST_FILES")
+  fi
+  if [ -n "${ACCRORA_WEB_TEST_FILES:-}" ]; then
+    case "$ACCRORA_WEB_TEST_FILES" in *[!a-zA-Z0-9_./\ -]*) echo "ACCRORA_WEB_TEST_FILES yalnız dosya yolları içerebilir" >&2; exit 1 ;; esac
+    args+=(-e "ACCRORA_WEB_TEST_FILES=$ACCRORA_WEB_TEST_FILES")
   fi
   image=node:24-bookworm-slim
   if [ "${ACCRORA_E2E:-}" = 1 ]; then

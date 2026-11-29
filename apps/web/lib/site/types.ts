@@ -30,29 +30,85 @@ export interface CookieRow {
   requires?: Requirement;
 }
 
+/** Örnek ekranlardaki fatura/tahsilat durumu (yalnız görsel etiket). */
+export type Status = 'open' | 'partial' | 'paid' | 'draft' | 'recorded';
+
 export interface Card {
   title: string;
   text: string;
 }
 
 export interface SiteContent {
-  common: { updatedLabel: string; version: string; onThisPage: string };
+  common: {
+    updatedLabel: string;
+    version: string;
+    onThisPage: string;
+    /** Örnek ekranların etiketi ("Örnek veri" / "Sample data"). */
+    sample: string;
+    footerText: string;
+    kickers: { features: string; about: string; contact: string; legal: string };
+  };
+  /** Giriş, kayıt ve parola sayfalarının sol paneli. */
+  auth: {
+    signUp: { title: string; ticks: readonly string[] };
+    signIn: { title: string; ticks: readonly string[] };
+    password: { title: string; ticks: readonly string[] };
+  };
   home: {
     title: string;
     description: string;
+    /** Kahramandaki küçük etiket. */
     eyebrow: string;
-    headline: string;
+    /** Başlık üç parça: önce, vurgulu kelime, sonra. */
+    headline: readonly [string, string, string];
     lead: string;
     primaryCta: string;
     secondaryCta: string;
-    highlightsTitle: string;
-    highlights: readonly Card[];
+    ticks: readonly string[];
+    /** Ürün penceresi (örnek veri). */
+    mock: {
+      label: string;
+      address: string;
+      nav: readonly string[];
+      active: number;
+      title: string;
+      kpis: readonly (readonly [string, string])[];
+      head: readonly [string, string, string, string];
+      rows: readonly (readonly [string, string, Status, string])[];
+      balanced: Card;
+      approval: Card;
+    };
+    status: Record<Status, string>;
+    featuresKicker: string;
+    featuresTitle: string;
+    featuresText: string;
+    tiles: {
+      ledger: Card & { debit: string; credit: string; amount: string; balanced: string };
+      invoices: Card & { rows: readonly (readonly [string, Status, string])[]; remaining: string; remainingAmount: string };
+      aging: Card & { buckets: readonly (readonly [string, string])[] };
+      receipts: Card & { files: readonly string[]; clean: string };
+      team: Card & { members: readonly (readonly [string, string, string])[] };
+    };
     allFeatures: string;
-    principlesTitle: string;
-    principles: readonly Card[];
-    example: { caption: string; account: string; debit: string; credit: string; rows: readonly (readonly [string, string, string])[]; total: string; balanced: string };
+    flowKicker: string;
+    flowTitle: string;
+    flow: readonly Card[];
+    approval: {
+      kicker: string; title: string; text: string; bullets: readonly string[];
+      sheetTitle: string; sheetStatus: string; steps: readonly (readonly [string, string])[];
+    };
+    reports: {
+      kicker: string; title: string; text: string; bullets: readonly string[];
+      sheetTitle: string; head: readonly [string, string, string]; rows: readonly (readonly [string, string, string])[];
+      total: string; totals: readonly [string, string];
+    };
+    security: { kicker: string; title: string; text: string; items: readonly Card[] };
+    honestKicker: string;
     honestTitle: string;
     honest: readonly string[];
+    faqKicker: string;
+    faqTitle: string;
+    faq: readonly { q: string; a: string }[];
     ctaTitle: string;
     ctaText: string;
   };

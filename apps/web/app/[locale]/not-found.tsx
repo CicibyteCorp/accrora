@@ -1,3 +1,3 @@
 export default function NotFound() {
-  return <p>404</p>;
+  return <main id="main" className="content" tabIndex={-1}><p>404</p></main>;
 }

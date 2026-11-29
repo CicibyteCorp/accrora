@@ -1,0 +1,8 @@
+import { JournalDetail } from '../../../../../../../components/ledger/journal-detail.tsx';
+import { localeFrom } from '../../../../../../../lib/locale.ts';
+
+export default async function Page({ params }: { params: Promise<{ locale: string; id: string; entryId: string }> }) {
+  const locale = await localeFrom(params);
+  const p = await params;
+  return <JournalDetail locale={locale} id={p.id} entryId={p.entryId} />;
+}

@@ -40,8 +40,6 @@ a { color: var(--accent); }
 .topbar nav { display: flex; gap: var(--space); flex-wrap: wrap; }
 .brand { font-weight: 700; text-decoration: none; color: var(--text); }
 .content { max-width: 960px; margin: 0 auto; padding: calc(var(--space) * 2) var(--space); }
-.hero h1 { font-size: 2rem; margin: 0 0 8px; }
-.hero p { color: var(--muted); margin: 0 0 24px; }
 .actions { display: flex; gap: 12px; flex-wrap: wrap; }
 .button {
   display: inline-block; padding: 10px 16px; border-radius: var(--radius);
@@ -86,7 +84,8 @@ tfoot th { border-top: 2px solid var(--border); }
 .session { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--border, #ddd); }
 .badge { font-size: 0.8em; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
 
-/* Tanıtım sitesi (K80): erişilebilirlik — atlama bağlantısı, görünür odak, mobil yerleşim */
+/* Atlama bağlantısı, görünür odak ve uygulama üst çubuğu/alt bilgisi. Tanıtım ve giriş/kayıt sayfalarının
+   tasarımı app/site.css'te (yalnız .zm altında, K94); eski tanıtım sınıfları buradan kaldırıldı. */
 .skip-link {
   position: absolute; left: 8px; top: -48px; z-index: 10; padding: 8px 12px;
   background: var(--accent); color: var(--accent-text); border-radius: var(--radius); text-decoration: none;
@@ -103,42 +102,6 @@ main:focus { outline: none; }
 .topbar nav a { text-decoration: none; padding: 4px 0; }
 .topbar nav a:hover { text-decoration: underline; }
 .lang-switch { font-weight: 600; }
-.site { display: grid; gap: calc(var(--space) * 2.5); }
-.eyebrow { color: var(--accent); font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.85rem; margin: 0 0 8px; }
-.lead { font-size: 1.1rem; color: var(--text); }
-.hero { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: calc(var(--space) * 2); align-items: center; }
-.hero h1 { font-size: clamp(1.8rem, 4vw, 2.6rem); line-height: 1.15; margin: 0 0 12px; }
-.hero .lead { color: var(--muted); margin: 0 0 24px; }
-.entry-card { margin: 0; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: var(--space); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04); }
-.entry-card figcaption { font-weight: 600; margin-bottom: 8px; }
-.entry-card th[scope="row"] { font-weight: 400; }
-.entry-card tfoot th { font-weight: 600; }
-.balanced { margin: 8px 0 0; color: var(--accent); font-weight: 600; }
-.band h2 { font-size: 1.4rem; margin-bottom: var(--space); }
-.cards { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--space); }
-.cards .card h3 { font-size: 1.05rem; margin: 0 0 6px; }
-.cards .card p { margin: 0; color: var(--muted); }
-.principles { counter-reset: p; }
-.note { border-left: 4px solid var(--accent); padding: 4px 0 4px var(--space); }
-.note ul { margin: 0; padding-left: 1.2em; }
-.cta { text-align: center; padding: calc(var(--space) * 1.5); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); }
-.cta p { margin: 0 0 var(--space); }
-.page-head h1 { font-size: 2rem; margin: 0 0 8px; }
-.page-head .lead { color: var(--muted); margin: 0; }
-.doc { max-width: 760px; }
-.doc h1 { font-size: 2rem; margin: 0 0 4px; }
-.doc section { margin-top: calc(var(--space) * 1.5); scroll-margin-top: 16px; }
-.doc ul, .doc ol { padding-left: 1.3em; }
-.doc li { margin-bottom: 6px; }
-.doc-table th, .doc-table td { vertical-align: top; text-align: left; }
-.doc-table th[scope="row"] { font-weight: 600; }
-.toc { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px var(--space); }
-.toc h2 { font-size: 1rem; }
-.toc ol { margin: 0; columns: 2 220px; }
-.contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: calc(var(--space) * 1.5); align-items: start; }
-.contact-list { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 8px 16px; }
-.contact-list dt { font-weight: 600; }
-.contact-list dd { margin: 0; overflow-wrap: anywhere; }
 address { font-style: normal; }
 .legal-note { font-size: 0.9rem; }
 .site-footer { border-top: 1px solid var(--border); background: var(--surface); margin-top: calc(var(--space) * 3); padding: calc(var(--space) * 2) var(--space) var(--space); }
@@ -148,14 +111,11 @@ address { font-style: normal; }
 .site-footer address { overflow-wrap: anywhere; }
 .footer-copy { max-width: 960px; margin: var(--space) auto 0; font-size: 0.85rem; }
 @media (max-width: 760px) {
-  .hero { grid-template-columns: 1fr; }
   .site-nav { margin-right: 0; }
 }
 @media (max-width: 600px) {
   .topbar { flex-direction: row; align-items: center; gap: 8px var(--space); }
   .topbar .brand { width: 100%; }
-  .contact-list { grid-template-columns: 1fr; }
-  .contact-list dd { margin-bottom: 8px; }
 }
 
 /* "Google ile devam et" (DECISIONS K93): Google Sign-In marka kuralları — açık tema #FFFFFF zemin, #747775 kenar,

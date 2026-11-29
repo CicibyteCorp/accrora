@@ -74,6 +74,7 @@ test('dark colour scheme: the site stays light and colourful (forced light schem
         mainImage: css(main)?.backgroundImage ?? '',
         mainColor: css(main)?.color ?? '',
         h1: css(document.querySelector('h1'))!.color,
+        onHero: Boolean(document.querySelector('h1')!.closest('.zm-hero')),
       };
     });
     expect(s.scheme, path).toBe('light');
@@ -83,7 +84,8 @@ test('dark colour scheme: the site stays light and colourful (forced light schem
     expect(s.heroImage, path).toContain('rgb(4, 36, 31)');
     expect(s.mainImage, path).toContain('rgb(4, 120, 87)');
     expect(s.mainColor, path).toBe('rgb(255, 255, 255)');
-    expect(s.h1, path).toBe('rgb(255, 255, 255)');
+    // Kahramandaki başlık koyu zeminde beyaz; giriş/kayıt kartındaki başlık beyaz kartta koyu.
+    expect(s.h1, path).toBe(s.onHero ? 'rgb(255, 255, 255)' : 'rgb(13, 27, 42)');
   }
 });
 

@@ -199,6 +199,20 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/s
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 
+## Zümrüt vitrin tasarımı (dal `site-v2`)
+
+Dal: `site-v2` (2026-11-29, `m1-google-signin` `01cbe05` üzerine; `origin/main` `c78ab6c` ve `8b8c7d1` birleştirildi). Migrasyon yok. Kararlar K94–K98.
+
+- [x] Ana sayfa, özellikler, hakkında, iletişim TR/EN "Zümrüt" tasarımıyla (koyu zümrüt kahraman, örnek ürün penceresi, renkli kutucuklar, akış, dört göz ve rapor anlatımı, güvenlik, "Açık olalım", SSS, çağrı bandı) (K94)
+- [x] Yasal sayfalar aynı üst çubuk, alt bilgi ve renk diliyle; geniş ekranda yapışkan içindekiler
+- [x] Giriş, kayıt ve parola sayfaları iki sütunlu kart; Google düğmesi en üstte ve yalnız açıkken (K96)
+- [x] Uygulama ekranları `(app)` grubunda eski yerleşimle; stiller yalnız `.zm` altında
+- [x] Koyu temada açık renk düzenine sabit (K95); azaltılmış hareket; karşıtlık belirteçlerden ölçülür, degradenin en kötü noktası dahil (K97)
+- [x] Giriş yöntemleri listesi genel hız sınırından ayrı, web'de 60 sn önbellek ve son iyi değer (K98)
+- [ ] Doğrulama koşusu (birim, duman, Playwright, axe), ekran görüntüleri ve mutasyon denetimi: ağır koşular bu oturumda izin sisteminde reddedildi, ölçülmedi
+
+Önce başarısız testler `39931ae` (web `site-design.test.ts`, `providers-cache.test.ts`, yeni yollara göre `site.test.ts`/`google.test.ts`; API `google-signin.test.ts` iki yeni test; duman testi tasarım denetimleri; Playwright `site-design.spec.ts` ve `google.spec.ts` yerleşim testi): başarısız sayısı ölçülmedi (koşu izni yok).
+
 ## Google ile kayıt / giriş (dal `m1-google-signin`)
 
 Dal: `m1-google-signin` (2026-11-29, `site` `461b3fb` üzerine; sonra `origin/site` `51f7fd5` ve `origin/main` `4fe919d` birleştirildi; 2026-11-29 `main`'e birleştirildi: bağımsız doğrulama `01cbe05` üzerinde — api 469, web 36, core 47, duman testi, Playwright 33 geçti 1 atlandı, 13 saldırı denemesi ve tarayıcıda yönlendirme denemesi geçti). Migrasyon `0019_google_accounts` (tekil `(provider_id, account_id)` dizini + sosyal hesapta belirteç yasağı CHECK). Kararlar K86–K93. Testler yalnız sahte OIDC sağlayıcısıyla (`apps/api/test/helpers/fake-oidc.ts`, E2E `scripts/e2e/fake-oidc.mjs`); gerçek Google'a istek yok, `~/accrora/secrets/google.env` okunmadı ve hiçbir yere bağlanmadı.

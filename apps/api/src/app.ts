@@ -479,7 +479,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
 
   app.get('/v1/health', async () => ({ status: 'ok' as const }));
   // Oturumsuz: web giriş/kayıt sayfaları ve yasal metinler Google bölümünü buna göre gösterir (K86).
-  app.get('/v1/auth/providers', async () => ({ google: google !== null }));
+  // Web sunucusunun bütün sunucu tarafı istekleri tek adresten gelir: liste genel sınırın (300/dk) kovasını
+  // kullanmaz, kendi daha yüksek IP başına sınırı vardır (yalnız yapılandırmadan okunan ucuz yanıt; K98).
+  app.get('/v1/auth/providers', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async () => ({ google: google !== null }));
 
   // Better Auth: web /api/auth/* isteğini /auth/* olarak iletir. Better Auth'a tarayıcının
   // gördüğü adres verilir; e-postadaki bağlantılar ve çerezler doğru köke yazılır.

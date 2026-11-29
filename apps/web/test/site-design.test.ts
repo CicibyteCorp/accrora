@@ -158,8 +158,9 @@ test('both layouts show the session-aware account menu (K85) and the language sw
   }
   const siteLayout = await read('app/[locale]/(site)/layout.tsx');
   assert.match(siteLayout, /<SiteHeader\b|<ZmHeader\b/);
+  // Hesap menüsü ve dil seçici üst çubuğa yerleşimden çocuk olarak verilir (yukarıda denetlendi).
   const header = await read('components/site/header.tsx');
-  assert.match(header, /<AccountNav\b/);
+  assert.match(header, /\{children\}/);
   assert.match(header, /nav\.site/);
   const footer = await read('components/site/footer.tsx');
   assert.match(footer, /legalLinks/);
@@ -175,7 +176,8 @@ test('every site.css rule is scoped to the site design root (.zm); app screens a
   const css = await read('app/site.css');
   const sel = selectors(css);
   assert.ok(sel.length > 50, 'site.css has the design rules');
-  const bad = sel.filter((s) => !/^(\.zm\b|html:has\(\.zm\)|body:has\(\.zm\))/.test(s));
+  // `.zm` kökünün kendisi veya altı; `.zm-foo` gibi kök dışı bir sınıf kapsam sayılmaz.
+  const bad = sel.filter((s) => !/^(\.zm(?=$|[\s:[.>+~])|html:has\(\.zm\)|body:has\(\.zm\))/.test(s));
   assert.deepEqual(bad, []);
   // Uygulama ekranlarının ortak sınıfları globals.css'te kalır ve tanıtım sınıfları oradan kaldırılır.
   const globals = await read('app/globals.css');
