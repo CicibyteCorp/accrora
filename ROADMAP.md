@@ -326,3 +326,9 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] TR'de tutar biçimi (1.500,00), denetim kaydında ham işlem kodları yerine çevrilmiş adlar, "İşlem" başlığı ve rapor bölüm başlığı hizası (`app-v2-fix`)
 - [ ] Tedarikçi faturası ayrıntısı yan menüde "Satış faturaları"nı işaretliyor
 
+## Uygulama görünüm düzeltmeleri — yayın (2026-11-29)
+
+- [x] Bağımsız doğrulama `16eeefb`: core 47, web 78, api 471, duman, site 1444/1444, Playwright 83 geçti 5 atlandı; tutar biçimi metin tabanlı, API davranışı değişmedi. Kurucu ekran görüntülerini görüp yayını onayladı
+- [ ] Mutasyon denetimi yapılmadı
+- [ ] Tanıtım sitesi (`site.css`) aynı `system-ui` yazı tipi yığınını kullanıyor; değiştirilmedi
+
