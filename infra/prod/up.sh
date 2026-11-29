@@ -54,6 +54,8 @@ for svc in accrora-prod-pg accrora-prod-api accrora-prod-web accrora-prod-edge; 
   done
   echo "$svc: $st"
 done
+# Web, API'ye ulaşamazsa giriş yöntemleri sessizce gizlenir; kurulum bunu hata sayar.
+docker exec accrora-prod-web node -e "fetch(process.env.ACCRORA_API_ORIGIN+'/v1/auth/providers',{signal:AbortSignal.timeout(5000)}).then(async r=>{console.log('web → api giriş yöntemleri: '+r.status+' '+await r.text());process.exit(r.ok?0:1)},e=>{console.error('web API\'ye ulaşamıyor: '+(e.cause?.code||e.message));process.exit(1)})"
 echo "migrate: $(docker inspect -f '{{.State.Status}} exit={{.State.ExitCode}}' accrora-prod-migrate)"
 echo "clamav: $(docker inspect -f '{{.State.Health.Status}}' accrora-clamav 2>/dev/null)"
 echo "kenar: http://127.0.0.1:${ACCRORA_EDGE_PORT:-8070}  (cloudflared: accrora-prod-tunnel ağı → accrora-prod-edge:8080)"
