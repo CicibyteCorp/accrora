@@ -139,6 +139,8 @@ services:
     environment:
       <<: *app-env
       PUBLIC_WEB_URL: https://accrora.cicibyte.com
+      # Sunucu tarafı istekler (giriş yöntemleri, K86): varsayılan 127.0.0.1 burada web'in kendisidir.
+      ACCRORA_API_ORIGIN: http://accrora-prod-api:8061
     networks:
       front: { ipv4_address: 10.231.10.4 }
     cpus: 1.0
