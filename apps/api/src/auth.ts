@@ -63,6 +63,40 @@ export const googleRequest = new AsyncLocalStorage<GoogleRequestState>();
 /** 2FA eklentisinin ikinci adım çerezi (better-auth/plugins/two-factor TWO_FACTOR_COOKIE_NAME). */
 const TWO_FACTOR_COOKIE = 'two_factor';
 const TWO_FACTOR_COOKIE_MAX_AGE = 600;
+/** Girişin ikinci adımını tamamlayan uçlar ve kanıtta yazılan yöntem (K106). */
+const SECOND_FACTOR_PATHS: Readonly<Record<string, 'totp' | 'backup_code'>> = {
+  '/two-factor/verify-totp': 'totp',
+  '/two-factor/verify-backup-code': 'backup_code',
+};
+
+/** Better Auth'un veritabanı kancasına verdiği uç bağlamının burada kullanılan kısmı. */
+interface HookContext {
+  path?: string;
+  context?: {
+    session?: unknown;
+    secret: string;
+    createAuthCookie(name: string): { name: string };
+  };
+  getSignedCookie?(name: string, secret: string): Promise<string | null | false | undefined>;
+}
+
+/**
+ * Oturumun girişte ikinci adımı geçtiğinin kanıtı (K106). Better Auth 2FA eklentisi /two-factor/verify-totp ve
+ * /two-factor/verify-backup-code isteğini iki dalda işler: (a) **giriş dalı:** istekte oturum yok, imzalı `two_factor`
+ * çerezi (parola veya Google adımından sonra kurulan ikinci adım durumu) var; kod doğruysa yeni oturum açılır;
+ * (b) **kurulum dalı:** istekte zaten bir oturum var (2FA'yı açma onayı); eklenti yeni bir oturum açar ama bu oturum
+ * girişte ikinci adımdan geçmemiştir. Kanıt yalnız (a)'da yazılır: yol eşleşir, istek bağlamında oturum yoktur
+ * (eklentinin kendi dal seçimiyle aynı bilgi: ctx.context.session) ve istekte imzası doğru `two_factor` çerezi
+ * vardır. Veritabanı ayrıca oturumun yeni (≤ 2 dk) ve kullanıcının 2FA'sının açık olmasını ister (0020).
+ */
+async function markSecondFactor(db: Db, sessionId: string, ctx: HookContext | null | undefined): Promise<void> {
+  const method = ctx?.path ? SECOND_FACTOR_PATHS[ctx.path] : undefined;
+  if (!method || !ctx?.context || !ctx.getSignedCookie) return;
+  if (ctx.context.session) return;
+  const challenge = await ctx.getSignedCookie(ctx.context.createAuthCookie(TWO_FACTOR_COOKIE).name, ctx.context.secret);
+  if (!challenge) return;
+  await db.execute(sql`select app.platform_mark_second_factor(${sessionId}, ${method})`);
+}
 const OAUTH_CALLBACK_PATH = '/callback/:id';
 
 /** Better Auth'un yönlendirme hatasındaki (APIError FOUND) Location değeri. */
@@ -337,7 +371,7 @@ export function createAuth(options: AuthOptions) {
             if (state) state.releases.push(release);
             else await release();
           },
-          async after(session) {
+          async after(session, ctx) {
             await audit(db, {
               tenantId: null,
               actorUserId: session.userId,
@@ -347,6 +381,7 @@ export function createAuth(options: AuthOptions) {
               ipAddress: session.ipAddress ?? null,
               userAgent: session.userAgent ?? null,
             });
+            await markSecondFactor(db, session.id, ctx as unknown as HookContext | null);
           },
         },
       },

@@ -3,6 +3,7 @@ import { parseTrustProxy } from './client-ip.ts';
 import { googleFromEnv } from './google.ts';
 import { mailerFromEnv } from './mail.ts';
 import { scannerFromEnv } from './malware.ts';
+import { parsePlatformAdmins } from './platform.ts';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -19,6 +20,12 @@ const scanner = scannerFromEnv(process.env);
 // Google ile giriş (K86): iki değişken de varsa açık, yalnız biri varsa başlamaz, hiçbiri yoksa kapalı.
 const google = googleFromEnv(process.env);
 
+// Platform paneli (K106): yöneticiler yalnız bu değişkenden; boşsa panel kapalı. Geçersiz adres sunucuyu durdurur
+// (ileti adresi yazmaz). Değerler günlüğe yazılmaz.
+const platformAdmins = parsePlatformAdmins(process.env.ACCRORA_PLATFORM_ADMINS);
+// Yayın etiketi (compose: imaj etiketi = commit kısa özeti); biçim dışıysa gösterilmez.
+const release = /^[0-9a-f]{7,40}$/.test(process.env.ACCRORA_RELEASE ?? '') ? process.env.ACCRORA_RELEASE! : null;
+
 let app: Awaited<ReturnType<typeof buildApp>> | undefined;
 // E-posta: SMTP ayarları tam → SMTP; kısmi → başlamaz; yok → production dışında gönderim kapalı (K24).
 // ACCRORA_MAIL_OUTBOX_DIR yalnız geliştirme/uçtan uca test içindir; üretimde FileOutboxMailer kurulmaz (K49).
@@ -33,6 +40,8 @@ app = await buildApp({
   mailer,
   logger: true,
   google,
+  platformAdmins,
+  release,
   ...(trustProxy ? { trustProxy } : {}),
 });
 await app.listen({ port, host });

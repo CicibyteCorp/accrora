@@ -1,9 +1,10 @@
 // Uygulamanın yan menüsü (K100): organizasyonun içindeyken organizasyon sayfaları (eski üst alt menünün sayfalarının
-// hepsi, aynı sırayla ve başta genel bakış), her zaman organizasyonlar ve hesap güvenliği. Etkin öğe yoldan bulunur:
+// hepsi, aynı sırayla ve başta genel bakış), her zaman organizasyonlar ve hesap güvenliği; platform yöneticisine ayrı
+// "Platform" bölümü (K106). Etkin öğe yoldan bulunur:
 // sayfanın kendisi `aria-current="page"`, alt sayfası (ör. yeni kayıt, ayrıntı, düzenleme) `aria-current="true"`.
 import type { Locale, MessageKey } from '@accrora/i18n';
 
-export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security';
+export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security' | 'team' | 'pulse';
 
 export interface NavItem {
   key: string;
@@ -40,7 +41,16 @@ function mark(path: string, href: string, exactOnly: boolean): NavItem['current'
   return undefined;
 }
 
-export function appNav(locale: Locale, pathname: string): { org: NavItem[] | null; general: NavItem[] } {
+/** Platform paneli sayfaları (K106): yalnız API erişim yoklaması 200 dönen ziyaretçinin menüsünde. */
+const PLATFORM_PAGES: [key: string, path: string, label: MessageKey, icon: NavIcon][] = [
+  ['organizations', '/organizations', 'platform.nav.organizations', 'orgs'],
+  ['users', '/users', 'platform.nav.users', 'team'],
+  ['health', '/health', 'platform.nav.health', 'pulse'],
+];
+
+export function appNav(
+  locale: Locale, pathname: string, options: { platform?: boolean } = {},
+): { org: NavItem[] | null; general: NavItem[]; platform: NavItem[] | null } {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const id = orgIdFromPath(path);
   const base = id ? `/${locale}/organizations/${id}` : null;
@@ -59,5 +69,12 @@ export function appNav(locale: Locale, pathname: string): { org: NavItem[] | nul
     const current = mark(path, href, true);
     return { key, href, label, icon, ...(current ? { current } : {}) };
   });
-  return { org, general };
+  const platform = options.platform
+    ? PLATFORM_PAGES.map(([key, sub, label, icon]): NavItem => {
+      const href = `/${locale}/platform${sub}`;
+      const current = mark(path, href, true);
+      return { key, href, label, icon, ...(current ? { current } : {}) };
+    })
+    : null;
+  return { org, general, platform };
 }

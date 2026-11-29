@@ -88,6 +88,8 @@ Açık riskler:
 - M4: PDF çizimi süreç içinde ve senkron yürür; sınır 2 eşzamanlı çizim + 8 kuyruk ve 200 satırdır. Çok sayıda kullanıcıda ayrı bir işçiye taşınmalı.
 - Kimlik tabloları (`auth_*`) RLS dışında; uygulama rolü tüm kullanıcı satırlarını okuyabilir (Better Auth gereği). Kiracı verisi değildir.
 
+- Platform paneli (K106–K108, dal `platform-admin`): yöneticiler yalnız `ACCRORA_PLATFORM_ADMINS` (üretimde `platform.env`, yalnız API); erişim liste + doğrulanmış e-posta + açık 2FA + girişte ikinci adımı geçmiş oturum ister; listede olmayan herkese eksik rotayla aynı 404. Veri yalnız dar SECURITY DEFINER fonksiyonlarından, yalnız üst veri; her erişim aynı işlemde yalnız eklenen `app.platform_audit_log`'a yazılır. Kalan risk: listedeki yöneticinin 2FA'sız çalınmış oturumu yönetici olduğunu öğrenir (veri görmez); listede olmayanların platform isteklerinde genel hız sınırı yok (her istek yalnız oturum okur).
+
 ## Sır yönetimi
 
 - Sırlar depoya, günlüğe, sohbete yazılmaz.

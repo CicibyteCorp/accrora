@@ -28,12 +28,13 @@ function Items({ locale, items, labelId, label }: { locale: Locale; items: NavIt
   );
 }
 
-export function AppSideNav({ locale }: { locale: Locale }) {
+export function AppSideNav({ locale, platform = false }: { locale: Locale; platform?: boolean }) {
   const pathname = usePathname() ?? `/${locale}`;
-  const { org, general } = appNav(locale, pathname);
+  // Platform bölümü (K106) yalnız sunucu tarafındaki API yoklaması izin verdiyse (yerleşim karar verir).
+  const { org, general, platform: platformItems } = appNav(locale, pathname, { platform });
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
-  const current = [...(org ?? []), ...general].find((i) => i.current);
+  const current = [...(org ?? []), ...general, ...(platformItems ?? [])].find((i) => i.current);
 
   // Başka bir sayfaya geçilince dar ekrandaki menü kapanır.
   useEffect(() => { setOpen(false); }, [pathname]);
@@ -57,6 +58,7 @@ export function AppSideNav({ locale }: { locale: Locale }) {
       <nav id="za-side-menu" aria-label={t(locale, 'app.nav.label')} className={open ? 'za-side-nav za-open' : 'za-side-nav'}>
         {org ? <Items locale={locale} items={org} labelId="za-side-org" label={t(locale, 'app.nav.organization')} /> : null}
         <Items locale={locale} items={general} labelId="za-side-general" label={t(locale, 'app.nav.general')} />
+        {platformItems ? <Items locale={locale} items={platformItems} labelId="za-side-platform" label={t(locale, 'app.nav.platform')} /> : null}
       </nav>
     </aside>
   );

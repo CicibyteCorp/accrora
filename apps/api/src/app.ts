@@ -9,12 +9,13 @@ import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEA
 import type { GoogleSignInConfig } from './google.ts';
 import { createDb } from './db/client.ts';
 import { HttpError, sendError, withNoTransform } from './http.ts';
-import { isPlainAddress, type Mailer } from './mail.ts';
+import { isPlainAddress, SmtpMailer, type Mailer } from './mail.ts';
 import { MailService, type MailLimits } from './mail-service.ts';
 import type { MalwareScanner } from './malware.ts';
 import { RateLimiter, type AuthLimits } from './rate-limit.ts';
 import { ipBucketKey } from './client-ip.ts';
 import { registerV1 } from './routes/v1.ts';
+import { registerPlatform, type PlatformLimits } from './platform.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
 
 export interface AppOptions {
@@ -43,6 +44,11 @@ export interface AppOptions {
   authResponseFloorMs?: number;
   /** Google ile giriş (server.ts googleFromEnv); yoksa kapalı: düğme görünmez, uç noktalar 404 (K86). */
   google?: GoogleSignInConfig | null;
+  /** Platform yöneticileri (server.ts: ACCRORA_PLATFORM_ADMINS, küçük harfli); boşsa panel kapalı, rotalar yok (K106). */
+  platformAdmins?: readonly string[];
+  platformLimits?: Partial<PlatformLimits>;
+  /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
+  release?: string | null;
 }
 
 export interface RouteInfo {
@@ -651,6 +657,11 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
   });
 
+  await registerPlatform(app, {
+    db, auth, admins: options.platformAdmins ?? [], publicWebUrl, limiter, scanner: options.scanner,
+    mailConfigured: options.mailer instanceof SmtpMailer, commit: options.release ?? null,
+    ...(options.platformLimits ? { limits: options.platformLimits } : {}),
+  });
   await registerV1(app, {
     db, store: new AttachmentStore(options.attachmentsDir), quarantine: new QuarantineStore(options.quarantineDir),
     scanner: options.scanner, auth, mail, publicWebUrl, limiter,

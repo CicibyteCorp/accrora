@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import Link from 'next/link';
-import { cookies } from 'next/headers';
+import { cookies, headers } from 'next/headers';
 import { t } from '@accrora/i18n';
 import { localeFrom } from '../../../lib/locale.ts';
 import { hasSessionCookie } from '../../../lib/session-cookie.ts';
@@ -9,6 +9,7 @@ import { LanguageSwitcher } from '../../../components/language-switcher.tsx';
 import { SiteFooter } from '../../../components/site-footer.tsx';
 import { AppSideNav } from '../../../components/app/side-nav.tsx';
 import { AppMark } from '../../../components/app/icons.tsx';
+import { platform } from '../../../lib/platform.ts';
 import '../../app.css';
 
 /**
@@ -21,6 +22,9 @@ export default async function AppLayout({ children, params }: { children: ReactN
   const locale = await localeFrom(params);
   // Menü için oturum yalnız çerezin varlığından anlaşılır (K85): çerez okunur, hiçbir çerez konmaz veya yenilenmez.
   const signedIn = hasSessionCookie((await cookies()).getAll().map((c) => c.name));
+  // Platform bölümü (K106): yalnız oturum çerezi varken API'ye sorulur; 404 (panel kapalı, yönetici değil) veya hata →
+  // bölüm yok. Listedeki ama koşulu eksik yönetici de görür (açıklama ekranına gidebilsin).
+  const platformMenu = signedIn && (await platform.access(await headers())) !== null;
   return (
     <div className="za" data-palette="zumrut">
       <header className="za-top">
@@ -30,7 +34,7 @@ export default async function AppLayout({ children, params }: { children: ReactN
         </AccountNav>
       </header>
       <div className={signedIn ? 'za-shell' : 'za-shell za-shell-solo'}>
-        {signedIn && <AppSideNav locale={locale} />}
+        {signedIn && <AppSideNav locale={locale} platform={platformMenu} />}
         <main id="main" className="za-main" tabIndex={-1}>{children}</main>
       </div>
       <SiteFooter locale={locale} />

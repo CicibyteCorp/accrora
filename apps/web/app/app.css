@@ -332,6 +332,19 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
   .za .site-footer { padding: 32px 16px 20px; }
 }
 
+/* Platform paneli (K106–K108): arama formu, sayfalama, sağlık listesi ve "uygun değil" açıklaması. */
+.za .za-search { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; }
+.za .za-search label { display: grid; gap: 6px; flex: 1 1 240px; min-width: 0; }
+.za .za-pager { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.za .za-pager ul { display: flex; flex-wrap: wrap; gap: 10px 16px; list-style: none; margin: 0; padding: 0; }
+.za .za-health { display: grid; gap: 0; margin: 0; }
+.za .za-health-row { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--za-line); }
+.za .za-health-row:last-child { border-bottom: 0; }
+.za .za-health dt { font-weight: 700; color: var(--za-ink); }
+.za .za-health dd { margin: 0; color: var(--za-ink); overflow-wrap: anywhere; }
+.za .za-reasons { margin: 0; padding-left: 1.2em; display: grid; gap: 8px; color: var(--za-ink); }
+.za .za-cell-wrap { overflow-wrap: anywhere; }
+
 /* Azaltılmış hareket: animasyon, geçiş ve yumuşak kaydırma kapalı. */
 @media (prefers-reduced-motion: reduce) {
   .za *, .za *::before, .za *::after { animation: none !important; transition: none !important; }

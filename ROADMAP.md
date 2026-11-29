@@ -268,6 +268,19 @@ Dal: `fix-redirect` (2026-11-29, `main` `4fe919d` üzerine; 2026-11-29 `main`'e 
 
 Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/fixredir`): `ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/fixredir bash scripts/remote-test.sh` → core 47, i18n 6, api-client 8, web 26, api 438 — hepsi geçti; tip denetimi, `next build`, duman testi ve site duman testi 1039/1039 geçti; Playwright 21 geçti, 1 atlandı; günlüklerde belirteç yok.
 
+## Platform yönetim paneli (dal `platform-admin`)
+
+Dal: `platform-admin` (2026-11-29, `app-v2` `4aab1b4` üzerine). Kurucu onayı: şirket hesabı ve şahsi hesap platform yöneticisi; iki adresle sınırlı, organizasyon ve kullanıcı listeleri, durum ve sağlık, müşteri defterine erişim yok, 2FA zorunlu. Kararlar K106–K108, migrasyon `0020_platform_admin`.
+
+- [x] Yönetici listesi yalnız `ACCRORA_PLATFORM_ADMINS`; boşsa rotalar yok (404) ve menüde bölüm yok (K106)
+- [x] Erişim: liste + doğrulanmış e-posta + açık 2FA + girişte ikinci adımı geçmiş oturum (`app.session_second_factor`); başka herkese eksik rotayla aynı 404; listedeki ama eksik koşullu yöneticiye açıklama ekranı (yalnız Google hesabına "önce parola") (K106)
+- [x] `/tr|en/platform/organizations`, `/users`, `/health`: Zümrüt yerleşimi, ayrı "Platform" menü bölümü, arama ve sayfalama, yalnız okunur (K107)
+- [x] Dar SECURITY DEFINER fonksiyonları, mali alan yok; erişim kaydı aynı işlemde `app.platform_audit_log`'a; köken/kardeş alt alan adı reddi; yöneticiye hesap ve IP başına hız sınırı (K107, K108)
+- [x] `infra/prod/compose.yaml`: api'ye `platform.env` (`required: false`) ve `ACCRORA_RELEASE` (yalnız depoda; dosya ve yeniden kurulum koordinatörde)
+- [ ] Üretimde açmak: koordinatör `~/accrora/secrets/platform.env` dosyasını yazar ve yığını yeniden kurar
+
+Önce başarısız testler `b17d35e`: API 25 testin 20'si başarısız (5'i 404 beklediği için uygulamasız da geçer).
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma

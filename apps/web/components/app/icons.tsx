@@ -18,6 +18,7 @@ const paths = {
   scale: <path d="M12 4v16M7 20h10M5 7h14M5 7l-3 7a3 3 0 0 0 6 0zM19 7l-3 7a3 3 0 0 0 6 0z" />,
   empty: <><rect x="3" y="4" width="18" height="16" rx="3" /><path d="M3 13h5l1.5 2.5h5L16 13h5" /></>,
   team: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" /></>,
+  pulse: <path d="M3 12h4l2.5-6 4 12 2.5-6H21" />,
 } as const;
 
 /** Yan menünün her simgesi (lib/app/nav.ts NavIcon) burada tanımlıdır; tip denetimi eksik simgeyi yakalar. */

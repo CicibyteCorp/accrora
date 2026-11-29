@@ -5,7 +5,7 @@ import type { MessageKey } from '@accrora/i18n';
 
 /** g yeşil, a amber, b mavi, s nötr, r kırmızı, v mor. */
 export type Tone = 'g' | 'a' | 'b' | 's' | 'r' | 'v';
-export type StatusKind = 'entry' | 'document' | 'invoice' | 'payment' | 'account';
+export type StatusKind = 'entry' | 'document' | 'invoice' | 'payment' | 'account' | 'organization';
 
 /**
  * Taslak nötr; onay bekleyen ve iptal onayı bekleyen amber; onaylı ve kesilmiş (ödeme bekleyen) mavi; kesinleşmiş ve
@@ -25,6 +25,12 @@ export const STATUS_TONES = {
   overdue: 'r',
   active: 'g',
   archived: 's',
+  // Organizasyon yaşam döngüsü (platform paneli, K107): deneme mavi, ek süre amber, askı/iptal/silme isteği kırmızı.
+  trial: 'b',
+  grace: 'a',
+  suspended: 'r',
+  cancelled: 'r',
+  deletion_requested: 'r',
 } as const satisfies Record<string, Tone>;
 
 export function statusTone(status: string): Tone {
@@ -43,5 +49,7 @@ export function statusLabelKey(kind: StatusKind, status: string): MessageKey {
       return `inv.status.${status}` as MessageKey;
     case 'account':
       return status === 'archived' ? 'ledger.account.archived' : 'ledger.account.active';
+    case 'organization':
+      return `platform.status.${status}` as MessageKey;
   }
 }
