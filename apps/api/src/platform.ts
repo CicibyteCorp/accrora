@@ -49,7 +49,7 @@ export interface PlatformLimits {
   perIpPerMinute: number;
 }
 
-export const defaultPlatformLimits: Readonly<PlatformLimits> = Object.freeze({ perAccountPerMinute: 60, perIpPerMinute: 120 });
+export const defaultPlatformLimits: Readonly<PlatformLimits> = Object.freeze({ perAccountPerMinute: 120, perIpPerMinute: 240 });
 
 /** "Uygun değil" nedenleri, gösterim sırasıyla. */
 export const PLATFORM_REASONS = ['email_not_verified', 'password_required', 'two_factor_disabled', 'session_not_two_factor'] as const;

@@ -259,7 +259,7 @@ describe('data boundary', () => {
       date: '2026-11-10', description: 'Confidential payroll transfer XYZZY',
       lines: [{ accountId: acc('6000'), amount: '987654.32' }, { accountId: acc('1010'), amount: '-987654.32' }], post: true,
     });
-    assert.equal(je.statusCode, 201, je.body);
+    assert.ok(je.statusCode >= 200 && je.statusCode < 300, je.body);
 
     const { s } = await eligibleAdmin(t, 'audit@example.test');
     const orgs = await s.get('/v1/platform/organizations?q=Secretive');

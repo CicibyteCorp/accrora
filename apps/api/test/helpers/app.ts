@@ -68,7 +68,7 @@ export interface TestAppOptions {
   /** Platform yöneticileri (ACCRORA_PLATFORM_ADMINS yerine; yalnız example.test adresleri). */
   platformAdmins?: readonly string[];
   /** Platform paneli hız sınırları. */
-  platformLimits?: Record<string, number>;
+  platformLimits?: AppOptions['platformLimits'];
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
