@@ -150,7 +150,7 @@ test('company details are on the contact page, in the privacy policy (controller
       assert.ok(text.includes('{email}') || text.includes(c.email), `${locale}:${page} email`);
     }
   }
-  const contactPage = await readFile(new URL('../app/[locale]/contact/page.tsx', import.meta.url), 'utf8');
+  const contactPage = await readFile(new URL('../app/[locale]/(site)/contact/page.tsx', import.meta.url), 'utf8');
   for (const k of ['c.email', 'c.phoneHref', 'c.address', 'mailto:']) assert.ok(contactPage.includes(k) || contactPage.includes(k.replace('c.', 'company.')), k);
   assert.doesNotMatch(contactPage, /<form\b/, 'no contact form that sends email');
 });
@@ -195,13 +195,20 @@ test('footer legal links point to existing pages; sign-up links to terms and pri
   const { legalLinks } = await seo();
   assert.deepEqual(legalLinks, ['privacy', 'terms', 'cookies']);
   for (const slug of MARKETING.filter(Boolean)) {
-    await access(new URL(`../app/[locale]/${slug}/page.tsx`, import.meta.url));
+    await access(new URL(`../app/[locale]/(site)/${slug}/page.tsx`, import.meta.url));
   }
-  const footer = await readFile(new URL('../components/site-footer.tsx', import.meta.url), 'utf8');
-  assert.match(footer, /legalLinks/);
+  // Tanıtım sayfalarında Zümrüt alt bilgisi, uygulama ekranlarında eski alt bilgi; ikisi de yasal bağlantıları taşır.
+  for (const f of ['../components/site-footer.tsx', '../components/site/footer.tsx']) {
+    const footer = await readFile(new URL(f, import.meta.url), 'utf8');
+    assert.match(footer, /legalLinks/, f);
+  }
+  const site = await readFile(new URL('../app/[locale]/(site)/layout.tsx', import.meta.url), 'utf8');
+  assert.match(site, /<ZmFooter\b/);
+  assert.match(site, /<LanguageSwitcher\b/);
+  const app = await readFile(new URL('../app/[locale]/(app)/layout.tsx', import.meta.url), 'utf8');
+  assert.match(app, /<SiteFooter\b/);
+  assert.match(app, /<LanguageSwitcher\b/);
   const layout = await readFile(new URL('../app/[locale]/layout.tsx', import.meta.url), 'utf8');
-  assert.match(layout, /<SiteFooter\b/);
-  assert.match(layout, /<LanguageSwitcher\b/);
   assert.match(layout, /href="#main"/, 'skip link');
   const signUp = await readFile(new URL('../components/sign-up-form.tsx', import.meta.url), 'utf8');
   assert.match(signUp, /\/terms`/);
@@ -246,9 +253,11 @@ test('the account menu reads only whether the session cookie exists (both cookie
   assert.equal(hasSessionCookie(['better-auth.session_token']), true);
   assert.equal(hasSessionCookie([]), false);
   assert.equal(hasSessionCookie(['__Host-accrora.two_factor', 'session_token', 'x.session_token']), false);
-  const layout = await readFile(new URL('../app/[locale]/layout.tsx', import.meta.url), 'utf8');
-  assert.match(layout, /hasSessionCookie\(/);
-  assert.doesNotMatch(layout, /\.set\(|\.delete\(/);
+  for (const group of ['(site)', '(app)']) {
+    const layout = await readFile(new URL(`../app/[locale]/${group}/layout.tsx`, import.meta.url), 'utf8');
+    assert.match(layout, /hasSessionCookie\(/, group);
+    assert.doesNotMatch(layout, /\.set\(|\.delete\(/, group);
+  }
 });
 
 test('footer copyright line has no doubled period after "Inc." (TR and EN)', async () => {

@@ -93,6 +93,60 @@ await waitFor(prodLocal);
 await pageChecks(dev, dev, false);
 await pageChecks(prodLocal, PROD, true);
 
+// Zümrüt tasarımı (K94–K97): tanıtım, yasal ve giriş/kayıt sayfaları sitenin yerleşiminde; satır içi stil, satır içi
+// betik ve olay özniteliği yok; dış köken yok; taslağa özgü parçalar (renk seçici, "Kayıt ekranı taslağı") yok; örnek
+// veriler etiketli; Google kapalıyken (duman testinde API'de Google tanımlı değil) düğme görünmez. Uygulama ekranları
+// eski yerleşimde kalır.
+const SITE_ONLY = ['sign-in', 'sign-up', 'forgot-password', 'reset-password'];
+for (const l of locales) {
+  for (const s of [...slugs, ...SITE_ONLY]) {
+    const p = path(l, s);
+    const r = await fetch(dev + p);
+    const html = await r.text();
+    check(`${p} design status`, r.status === 200, String(r.status));
+    check(`${p} zumrut layout`, /<div class="zm" data-palette="zumrut"/.test(html));
+    check(`${p} site header`, html.includes('class="zm-head"') && !html.includes('class="topbar"'));
+    check(`${p} no inline style attribute`, !/<[a-z][^>]*\sstyle="/i.test(html), (/<[a-z][^>]*\sstyle="[^"]*"/i.exec(html) ?? [''])[0].slice(0, 160));
+    check(`${p} no event handler attribute`, !/<[a-z][^>]*\son[a-z]+="/i.test(html), (/<[a-z][^>]*\son[a-z]+="[^"]*"/i.exec(html) ?? [''])[0].slice(0, 160));
+    check(`${p} no javascript: url`, !/(href|src|action)="\s*javascript:/i.test(html));
+    const urls = [...html.matchAll(/\b(?:src|href|action|srcSet|imageSrcSet|poster|data)="([^"]+)"/gi)].map((m) => m[1]);
+    const external = urls.filter((u) => /^(https?:)?\/\//i.test(u) && !u.startsWith(dev + '/') && u !== dev);
+    check(`${p} design no external origins`, external.length === 0, external.join(' '));
+    check(`${p} stylesheets self only`, [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*>/g)].every((m) => /href="\/_next\//.test(m[0])));
+    for (const draft of ['Taslak rengi', 'Kayıt ekranı taslağı', 'Yeni kayıt sayfası böyle görünür', 'data-set=', 'class="picker"', 'aria-pressed']) {
+      check(`${p} no draft part ${draft}`, !html.includes(draft));
+    }
+    check(`${p} google button hidden when disabled`, !html.includes('google-button') && !html.includes('Google ile devam et') && !html.includes('Continue with Google') && !html.includes('/google-g.svg'));
+    if (s === '') {
+      const samples = (html.match(/data-sample=/g) ?? []).length;
+      const label = l === 'tr' ? 'Örnek veri' : 'Sample data';
+      const labels = html.split(`>${label}<`).length - 1;
+      check(`${p} mockups labelled`, samples >= 7 && labels >= samples, `${samples} mockups, ${labels} labels`);
+      for (const id of ['hero-title', 'features-title', 'flow-title', 'security-title', 'honest-title', 'faq-title', 'cta-title']) check(`${p} section ${id}`, html.includes(`id="${id}"`));
+    }
+    if (s === 'sign-in' || s === 'sign-up') {
+      check(`${p} two-column auth layout`, html.includes('class="zm-auth-card"') && html.includes('class="zm-auth-pitch"') && html.includes('class="zm-auth-form"'));
+    }
+  }
+}
+// Sitenin stil dosyaları da yalnız kendi kökünden ve dış adres içermez.
+{
+  const html = await (await fetch(`${dev}/tr`)).text();
+  const sheets = [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map((m) => m[1]);
+  check('site stylesheets found', sheets.length > 0);
+  let zm = false;
+  for (const href of sheets) {
+    const css = await (await fetch(dev + href.replace(/&amp;/g, '&'))).text();
+    check(`stylesheet ${href} no external url`, !/url\(\s*['"]?(https?:)?\/\//i.test(css) && !/@import/i.test(css));
+    if (css.includes('.zm')) zm = true;
+  }
+  check('site stylesheet has the Zümrüt rules', zm);
+}
+for (const p of ['/tr/organizations', '/en/account/security', '/tr/invitations/accept']) {
+  const html = await (await fetch(dev + p)).text();
+  check(`${p} keeps the app layout`, html.includes('class="topbar"') && !html.includes('data-palette='), p);
+}
+
 // Uygulama sayfaları üretimde de dizinlenmez; kayıt ekranı koşullara ve gizliliğe bağlanır.
 for (const p of ['/en/sign-in', '/tr/sign-up', '/en/organizations']) {
   const r = await fetch(prodLocal + p);

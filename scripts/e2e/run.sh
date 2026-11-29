@@ -3,6 +3,8 @@
 # Yalnız scripts/remote-test.sh içinden (ACCRORA_E2E=1, Playwright imajında, tek sınırlı konteyner) çalışır.
 set -euo pipefail
 db=accrora_test_e2e_$$
+# Ekran görüntüleri (site-design.spec.ts) kopyanın içine yazılır; koşudan sonra ~/accrora/ci altında kalır.
+export E2E_SHOTS_DIR=/work/shots
 export ACCRORA_MAIL_OUTBOX_DIR=/tmp/accrora-e2e-outbox ACCRORA_ATTACHMENTS_DIR=/tmp/accrora-e2e-attachments ACCRORA_QUARANTINE_DIR=/tmp/accrora-e2e-quarantine
 # Zararlı yazılım taraması gerçek protokolle: sahte clamd (EICAR → FOUND), API ClamdScanner ile bağlanır (K74).
 node /work/scripts/e2e/fake-clamd.mjs 3311 &

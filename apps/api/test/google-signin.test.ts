@@ -120,6 +120,31 @@ describe('enablement', () => {
     assert.equal(r.statusCode, 200);
     assert.deepEqual(r.json(), { google: true });
   });
+
+  // K98: web sunucusunun bütün sunucu tarafı istekleri tek adresten gelir; genel sınır (300/dk) dolunca sağlayıcı
+  // listesi 429 verirse Google düğmesi kaybolur. Liste genel sınırdan ayrı ve daha yüksek bir IP başına sınırda.
+  test('providers still answers 200 with the right value after the global limit is exhausted from one IP', { timeout: 60_000 }, async () => {
+    const s = new Session(t, nextIp());
+    let last = 0;
+    for (let i = 0; i < 301; i++) last = (await s.get('/v1/health')).statusCode;
+    assert.equal(last, 429, 'the global limit is exhausted for this address');
+    for (let i = 0; i < 20; i++) {
+      const r = await s.get('/v1/auth/providers');
+      assert.equal(r.statusCode, 200, `providers request ${i + 1}`);
+      assert.deepEqual(r.json(), { google: true });
+    }
+    // Liste isteği genel kovayı da tüketmez: başka bir uç hâlâ 429, liste hâlâ 200.
+    assert.equal((await s.get('/v1/health')).statusCode, 429);
+  });
+
+  test('providers has its own per-IP cap (600/min) that does not touch the global bucket', { timeout: 60_000 }, async () => {
+    const s = new Session(t, nextIp());
+    const codes: number[] = [];
+    for (let i = 0; i < 601; i++) codes.push((await s.get('/v1/auth/providers')).statusCode);
+    assert.equal(codes.slice(0, 600).every((c) => c === 200), true, 'the first 600 answer');
+    assert.equal(codes[600], 429, 'the 601st from one address is throttled');
+    assert.equal((await s.get('/v1/health')).statusCode, 200, 'the global bucket of this address is untouched');
+  });
 });
 
 describe('authorization request', () => {

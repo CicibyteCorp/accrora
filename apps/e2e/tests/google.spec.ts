@@ -177,3 +177,26 @@ test('legal pages describe Google sign-in and its state cookie when it is enable
   await page.goto('/tr/cookies');
   await expect(page.getByRole('rowheader', { name: 'state' })).toBeVisible();
 });
+
+// Zümrüt giriş/kayıt yerleşimi (K96): Google açıkken düğme formun en üstünde (ilk denetim), masaüstünde iki sütun
+// (solda tanıtım paneli, sağda form), mobilde tek sütun ve form önce.
+test('Google button sits at the top of the two-column sign-in and sign-up forms', async ({ page }, info) => {
+  for (const [locale, label] of [['tr', 'Google ile devam et'], ['en', 'Continue with Google']] as const) {
+    for (const path of ['sign-in', 'sign-up']) {
+      await page.goto(`/${locale}/${path}`);
+      const form = page.locator('.zm-auth-form form').first();
+      const first = form.locator('button, input, a, select, textarea').first();
+      await expect(first).toHaveAccessibleName(label);
+      await expect(first).toHaveClass(/google-button/);
+      const pitch = await page.locator('.zm-auth-pitch').boundingBox();
+      const panel = await page.locator('.zm-auth-form').boundingBox();
+      expect(pitch && panel, `${locale}/${path} both columns render`).toBeTruthy();
+      if (info.project.name === 'desktop') {
+        expect(pitch!.x + pitch!.width, 'pitch column on the left').toBeLessThanOrEqual(panel!.x + 1);
+        expect(Math.abs(pitch!.y - panel!.y), 'side by side').toBeLessThan(2);
+      } else {
+        expect(panel!.y, 'form first on mobile').toBeLessThan(pitch!.y);
+      }
+    }
+  }
+});

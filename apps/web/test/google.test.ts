@@ -43,7 +43,7 @@ test('the button is a plain top-level navigation: no Google script, popup or ifr
 
 test('sign-in and sign-up show the button only when the API reports Google as enabled', async () => {
   for (const page of ['sign-in', 'sign-up']) {
-    const src = await readFile(new URL(`../app/[locale]/${page}/page.tsx`, import.meta.url), 'utf8');
+    const src = await readFile(new URL(`../app/[locale]/(site)/${page}/page.tsx`, import.meta.url), 'utf8');
     assert.match(src, /authProviders\(\)/, page);
   }
   const lib = await readFile(new URL('../lib/auth-providers.ts', import.meta.url), 'utf8');
@@ -98,7 +98,7 @@ test('cookie notice lists the OAuth state cookie as strictly necessary, only whe
     assert.match(cookiesText, locale === 'tr' ? /kesinlikle gerekli/ : /strictly necessary/, locale);
   }
   for (const page of ['privacy', 'cookies']) {
-    const src = await readFile(new URL(`../app/[locale]/${page}/page.tsx`, import.meta.url), 'utf8');
+    const src = await readFile(new URL(`../app/[locale]/(site)/${page}/page.tsx`, import.meta.url), 'utf8');
     assert.match(src, /authProviders\(\)/, page);
   }
 });
