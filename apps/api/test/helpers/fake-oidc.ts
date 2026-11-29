@@ -20,6 +20,8 @@ export interface FakeIdentity {
   cancel?: boolean;
   /** id_token'ı bozmak için (sahte imza, yanlış alıcı/yayıncı, süresi geçmiş, yanlış nonce). */
   tamper?: 'signature' | 'audience' | 'issuer' | 'expired' | 'nonce' | 'alg-none';
+  /** Belirteç ucu bu kadar bekleyip yanıt verir (askıda kalan sağlayıcı benzetimi). */
+  tokenDelayMs?: number;
   /** id_token'a eklenecek ek talepler. */
   extra?: Record<string, unknown>;
 }
@@ -169,6 +171,7 @@ export async function startFakeOidc(options: { port?: number; clientId?: string;
           return json(res, 400, { error: 'invalid_grant', error_description: 'code_verifier' });
         }
         const idn = issued.identity;
+        if (idn.tokenDelayMs) await new Promise((r) => setTimeout(r, idn.tokenDelayMs));
         const now = Math.floor(Date.now() / 1000);
         const claims: Record<string, unknown> = {
           iss: idn.tamper === 'issuer' ? 'https://evil.example' : issuer,

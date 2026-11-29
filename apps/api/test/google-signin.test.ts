@@ -319,9 +319,8 @@ describe('sign-up and sign-in', () => {
     // Çift parametre.
     const doubled = await a.get(`${path}&state=other`);
     assert.equal(doubled.statusCode, 400, `doubled ${doubled.statusCode}`);
-    // Bilinmeyen parametre (ör. Apple'a özgü `user`, `device_id`) de 400.
-    for (const extra of ['user=%7B%22email%22%3A%22x%40y.test%22%7D', 'device_id=x', 'callbackURL=%2Fen']) {
-      assert.equal((await a.get(`${path}&${extra}`)).statusCode, 400, extra);
+    for (const dup of ['code=again', 'error=access_denied&error=x']) {
+      assert.equal((await a.get(`${path}&${dup}`)).statusCode, 400, dup);
     }
     assert.equal(hasSession(a), false);
 
@@ -337,7 +336,7 @@ describe('sign-up and sign-in', () => {
   });
 
   test('a double callback with the same code on two real connections yields at most one session', async () => {
-    await t.app.listen({ port: 0, host: '127.0.0.1' });
+    if (!t.app.server.listening) await t.app.listen({ port: 0, host: '127.0.0.1' });
     const port = (t.app.server.address() as AddressInfo).port;
     try {
       for (let round = 0; round < 3; round++) {
@@ -356,6 +355,87 @@ describe('sign-up and sign-in', () => {
       }
     } finally {
       // Test uygulaması kapanışta dinlemeyi de bırakır.
+    }
+  });
+});
+
+describe('callback parameters, redirect targets and lock pressure', () => {
+  test('unknown and provider-specific callback parameters are dropped, not refused; sign-in works', async () => {
+    const s = new Session(t, nextIp());
+    fake.next({ sub: nextSub(), email: 'params@gmail.test', email_verified: true });
+    const path = await authorize((await start(s)).json().url);
+    const extra = ['session_state=abc.def', 'iss=' + encodeURIComponent(fake.issuer), 'hd=gmail.test', 'prompt=consent', 'authuser=1',
+      'user=%7B%22email%22%3A%22evil%40x.test%22%7D', 'device_id=x', 'brand_new_param=1'].join('&');
+    const cb = await s.get(`${path}&${extra}`);
+    assert.equal(cb.statusCode, 302, cb.body);
+    assert.ok(hasSession(s), String(cb.headers.location));
+    assert.equal((await s.get('/v1/me')).json().user.email, 'params@gmail.test');
+  });
+
+  test('a dot-segment or foreign error target is refused before Google is contacted', async () => {
+    const { BAD_REDIRECTS } = await import('../../../packages/core/test/redirect-vectors.ts');
+    const vectors = [...new Set(['/en/..//evil.example', '/en/%2e%2e//evil.example', ...BAD_REDIRECTS.map((v) => v.replaceAll('https://accrora.cicibyte.com', PUBLIC_WEB_URL))])];
+    for (const field of ['callbackURL', 'newUserCallbackURL', 'errorCallbackURL']) {
+      for (const v of vectors) {
+        const s = new Session(t, nextIp());
+        const r = await start(s, { [field]: v });
+        assert.equal(r.statusCode, 400, `${field}=${JSON.stringify(v)} → ${r.statusCode}`);
+      }
+    }
+    // Geri dönüş hatası (iptal) güvenli hedefe gider; Location hiçbir zaman // ile başlamaz.
+    const s = new Session(t, nextIp());
+    const { cb } = await google(s, { sub: nextSub(), email: 'err-target@gmail.test', cancel: true });
+    const loc = String(cb.headers.location);
+    assert.ok(!loc.startsWith('//') && new URL(loc, PUBLIC_WEB_URL).origin === new URL(PUBLIC_WEB_URL).origin, loc);
+  });
+
+  test('20 concurrent callbacks all finish and another user can change the password meanwhile; no lock is left behind', { timeout: 90_000 }, async () => {
+    // Ayrı uygulama: gerçek bağlantılar 127.0.0.1'den gelir; her geri dönüş kendi istemci adresiyle (vekil başlığı),
+    // böylece hız sınırları değil kilit/havuz davranışı ölçülür.
+    const pt = await createTestApp(db, { trustProxy: ['127.0.0.1'], google: googleConfig() });
+    try {
+      await pt.app.listen({ port: 0, host: '127.0.0.1' });
+      const port = (pt.app.server.address() as AddressInfo).port;
+      const other = await signUp(pt, 'pressure-other@x.test');
+      const flows = [];
+      for (let i = 0; i < 20; i++) {
+        const s = new Session(pt, nextIp());
+        fake.next({ sub: nextSub(), email: `pressure-${i}@gmail.test`, email_verified: true });
+        const r = await s.post('/auth/sign-in/social', START);
+        flows.push({ s, path: await authorize(r.json().url) });
+      }
+      const deadline = <T>(p: Promise<T>, ms: number, label: string) => Promise.race([p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${label} did not finish in ${ms} ms`)), ms))]);
+      const calls = flows.map(({ s, path }) => fetch(`http://127.0.0.1:${port}${path}`, { redirect: 'manual', headers: { cookie: s.cookie, 'x-forwarded-for': s.ip } }));
+      const change = other.post('/auth/change-password', { currentPassword: PASSWORD, newPassword: 'pressure password changed 2026' });
+      const results = await deadline(Promise.all(calls), 30_000, 'callbacks');
+      const ok = results.filter((r) => r.headers.getSetCookie().some((c) => /session_token=[^;]+/.test(c) && !/max-age=0/i.test(c)));
+      assert.equal(ok.length, 20, `${ok.length}/20 callbacks opened a session: ${results.map((r) => r.headers.get('location')).filter((l) => l && /error/.test(l)).slice(0, 3).join(' | ')}`);
+      const changed = await deadline(change, 30_000, 'change-password');
+      assert.equal(changed.statusCode, 200, changed.body);
+      const locks = await db.owner.query(`select count(*)::int as n from pg_locks where locktype = 'advisory' and database = (select oid from pg_database where datname = current_database())`);
+      assert.equal(locks.rows[0].n, 0, 'no advisory lock is left held');
+    } finally {
+      // Asılı bir havuz testi sonsuza dek tutmasın.
+      await Promise.race([pt.close(), new Promise((r) => setTimeout(r, 10_000))]);
+    }
+  });
+
+  test('a hung token endpoint times out, the user sees an error and nothing is left locked', { timeout: 60_000 }, async () => {
+    const slow = await createTestApp(db, { google: { ...googleConfig(), httpTimeoutMs: 1000 } });
+    try {
+      const s = new Session(slow, nextIp());
+      fake.next({ sub: nextSub(), email: 'slow@gmail.test', email_verified: true, tokenDelayMs: 4000 });
+      const r = await s.post('/auth/sign-in/social', START);
+      const path = await authorize(r.json().url);
+      const t0 = Date.now();
+      const cb = await s.get(path);
+      assert.ok(Date.now() - t0 < 3500, `took ${Date.now() - t0} ms`);
+      assert.ok(errorOf(new URL(String(cb.headers.location), PUBLIC_WEB_URL).href), String(cb.headers.location));
+      assert.equal(hasSession(s), false);
+      const locks = await db.owner.query(`select count(*)::int as n from pg_locks where locktype = 'advisory' and database = (select oid from pg_database where datname = current_database())`);
+      assert.equal(locks.rows[0].n, 0);
+    } finally {
+      await slow.close();
     }
   });
 });
