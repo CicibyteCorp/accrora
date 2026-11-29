@@ -209,7 +209,9 @@ Dal: `site-v2` (2026-11-29, `m1-google-signin` `01cbe05` üzerine; `origin/main`
 - [x] Uygulama ekranları `(app)` grubunda eski yerleşimle; stiller yalnız `.zm` altında
 - [x] Koyu temada açık renk düzenine sabit (K95); azaltılmış hareket; karşıtlık belirteçlerden ölçülür, degradenin en kötü noktası dahil (K97)
 - [x] Giriş yöntemleri listesi genel hız sınırından ayrı, web'de 60 sn önbellek ve son iyi değer (K98)
-- [ ] Doğrulama koşusu (birim, duman, Playwright, axe), ekran görüntüleri ve mutasyon denetimi: ağır koşular bu oturumda izin sisteminde reddedildi, ölçülmedi
+- [x] 2026-11-29 bağımsız doğrulama `ff1b129` üzerinde (commit iletisindeki "henüz doğrulanmadı" notu bununla geçersiz): core 47, i18n 6, api-client 8, web 54, api 471, site duman 1400/1400, Playwright 56 geçti 2 atlandı; masaüstü/mobil ve açık/koyu temada axe ihlali, konsol/CSP hatası, yatay taşma ve dış istek yok; yasal metinler değişmedi. Kurucu ekran görüntülerini görüp yayını onayladı
+- [ ] Mutasyon denetimi yapılmadı
+- [ ] Küçük görsel kusur: alt bilgideki ayırıcı çizgi geniş ekranda sağda kısa kalıyor
 
 Önce başarısız testler `39931ae` (web `site-design.test.ts`, `providers-cache.test.ts`, yeni yollara göre `site.test.ts`/`google.test.ts`; API `google-signin.test.ts` iki yeni test; duman testi tasarım denetimleri; Playwright `site-design.spec.ts` ve `google.spec.ts` yerleşim testi): başarısız sayısı ölçülmedi (koşu izni yok).
 
