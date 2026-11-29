@@ -8,12 +8,13 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { createHmac } from 'node:crypto';
-import { readdir, readFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const outbox = process.env.ACCRORA_MAIL_OUTBOX_DIR ?? '/tmp/accrora-e2e-outbox';
 const BASE = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8060';
 const PASSWORD = 'support flow password 2026';
+const shots = process.env.E2E_SHOTS_DIR ?? 'test-results/shots';
 // 1x1 PNG
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
@@ -149,6 +150,7 @@ test('ticket with attachment, admin reply and internal note, unread badge, user 
   // 3. Kullanıcı: rozet, yanıt, iç not görünmez.
   await page.goto('/en/organizations');
   await expect(page.locator('header .za-support-link .za-count')).toHaveText('1');
+  await expect(page.locator('header .za-support-link')).toHaveAccessibleName('Support, 1 unread updates');
   await axe(page, 'badge', found);
   await page.goto(`/en/support/${ticketId}`);
   await expect(page.getByText('Thanks! Which browser do you use?')).toBeVisible();
@@ -177,6 +179,17 @@ test('ticket with attachment, admin reply and internal note, unread badge, user 
     await expect(page.locator('#za-side-menu')).toContainText('Support & feedback');
     await axe(page, 'mobile menu open', found);
   }
+  // Ekran görüntüleri: masaüstü TR, mobil EN (kullanıcının talep sayfası ve destek kuyruğu).
+  const shotLocale = project === 'mobile' ? 'en' : 'tr';
+  await mkdir(shots, { recursive: true });
+  await page.goto(`/${shotLocale}/support/${ticketId}`);
+  await expect(page.locator('[data-status="resolved"]').first()).toBeVisible();
+  await page.screenshot({ path: join(shots, `support-ticket-${shotLocale}-${project}.png`), fullPage: true });
+  // Yönetici bağlamı ayrı açıldı: projenin görüntü alanıyla çekilir.
+  await adminPage.setViewportSize(page.viewportSize()!);
+  await adminPage.goto(`/${shotLocale}/platform/support`);
+  await expect(adminPage.getByRole('link', { name: title })).toBeVisible();
+  await adminPage.screenshot({ path: join(shots, `support-queue-${shotLocale}-${project}.png`), fullPage: true });
   await adminPage.context().close();
   console.log(`axe support ${project}: ${found.length} violations`);
   for (const f of found) console.log(`axe violation ${f}`);

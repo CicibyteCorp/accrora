@@ -38,7 +38,10 @@ test('the layout shows a visible support link with the unread badge in the top b
   assert.match(layout, /support\.unread\(/);
   const link = await read('components/app/support-link.tsx');
   assert.match(link, /supportNewTicketHref|\/support/);
-  assert.match(link, /aria-label/);
+  // Okunmamış sayısı ekran okuyucuya metinle söylenir; ad görünür metinden (aria-label yok, ad/metin ayrışmaz).
+  assert.match(link, /support\.link\.unread/);
+  assert.match(link, /za-vh/);
+  assert.doesNotMatch(link, /aria-label/);
 });
 
 test('new ticket pre-fill: type and rule reference only from the strict lists; the origin page only when safe', T, async () => {
