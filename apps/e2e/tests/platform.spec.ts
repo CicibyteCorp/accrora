@@ -117,7 +117,9 @@ test('listed admin: explanation until this session passed 2FA, then the panel re
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await page.getByLabel('6-digit code from your authenticator app').fill(totp(secret));
   await page.getByRole('button', { name: 'Verify', exact: true }).click();
-  await page.waitForURL(/\/en\/platform\/organizations/);
+  // Giriş adresi ?next=… içerdiği için yol tam eşlenir (aksi hâlde kod adımı bitmeden geçilir).
+  await page.waitForURL((u) => u.pathname === '/en/platform/organizations');
+  await expect(page.getByRole('heading', { level: 1, name: 'Organizations' })).toBeVisible();
 
   for (const [path, heading] of [
     ['/en/platform/organizations', 'Organizations'], ['/en/platform/users', 'Users'], ['/en/platform/health', 'System health'],
