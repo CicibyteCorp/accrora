@@ -3,7 +3,8 @@
 //  - koyu tema öykünmesinde site açık ve renkli kalır (color-scheme: light, beyaz zemin, zümrüt degrade)
 //  - azaltılmış hareket isteğinde animasyon ve geçişler kapalı
 //  - axe-core (WCAG 2.0/2.1 A ve AA): tanıtım, yasal, giriş, kayıt ve parola sayfaları, açık ve koyu tema
-//  - uygulama ekranları eski yerleşimde (üst çubuk, site tasarımı yok)
+//  - uygulama ekranları kendi Zümrüt yerleşiminde (K99: yan menü, site tasarımı yok); ayrıntısı app-design.spec.ts
+//  - alt bilgi ayırıcısı 1920 px'te kabın tamamı kadar (K104)
 //  - ekran görüntüleri: ana sayfa ve kayıt, masaüstü/mobil, açık/koyu (E2E_SHOTS_DIR)
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
@@ -89,6 +90,26 @@ test('dark colour scheme: the site stays light and colourful (forced light schem
   }
 });
 
+// Alt bilgideki ayırıcı çizgi geniş ekranda kabın tamamı kadar: globals.css'in eski `.footer-copy` genişlik sınırı
+// (960 px) sitede çizgiyi kısa kesiyordu (koordinatör bulgusu, K104).
+test('footer divider spans the full footer container on wide screens (1920 px)', async ({ page }, info) => {
+  test.skip(info.project.name === 'mobile', 'wide desktop viewport');
+  await page.setViewportSize({ width: 1920, height: 1080 });
+  for (const path of ['/tr', '/en/features', '/tr/privacy', '/en/sign-in']) {
+    await page.goto(path);
+    const m = await page.locator('.zm-foot .zm-copy').evaluate((el) => {
+      const wrap = el.closest('.zm-wrap')!;
+      const r = el.getBoundingClientRect();
+      const w = wrap.getBoundingClientRect();
+      const ws = getComputedStyle(wrap);
+      return { left: r.left, right: r.right, cLeft: w.left + parseFloat(ws.paddingLeft), cRight: w.right - parseFloat(ws.paddingRight), border: getComputedStyle(el).borderTopStyle };
+    });
+    expect(m.border, path).toBe('solid');
+    expect(Math.abs(m.left - m.cLeft), `${path} left edge`).toBeLessThanOrEqual(1);
+    expect(Math.abs(m.right - m.cRight), `${path} right edge`).toBeLessThanOrEqual(1);
+  }
+});
+
 test('reduced motion: animations and transitions are off; otherwise the cards float', async ({ page }) => {
   await page.goto('/tr');
   expect(await page.locator('.zm-float').first().evaluate((el) => getComputedStyle(el).animationName)).toBe('zm-bob');
@@ -153,7 +174,7 @@ async function verificationLink(email: string): Promise<string> {
   throw new Error(`no verification mail for ${email}`);
 }
 
-test('app screens keep the app layout (top bar, no site design) and still work', async ({ page }, info) => {
+test('app screens use the app design (side menu, no site design) and still work', async ({ page }, info) => {
   const email = `design-${info.project.name}-${Date.now()}@example.test`;
   const api = page.request;
   expect((await api.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Design Person' } })).ok()).toBe(true);
@@ -165,10 +186,14 @@ test('app screens keep the app layout (top bar, no site design) and still work',
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/en\/organizations/);
   await expect(page.getByRole('heading', { name: 'Your organizations' })).toBeVisible();
+  // Uygulama ekranları kendi Zümrüt yerleşiminde (K99): koyu üst çubuk, yan menü, sitenin `.zm` kapsamı yok.
   for (const path of ['/en/organizations', '/tr/account/security']) {
     await page.goto(path);
-    await expect(page.locator('header.topbar')).toBeVisible();
+    await expect(page.locator('.za[data-palette="zumrut"]')).toHaveCount(1);
+    await expect(page.locator('header.za-top')).toBeVisible();
+    await expect(page.locator('#za-side-menu')).toHaveCount(1);
     await expect(page.locator('.zm')).toHaveCount(0);
+    await expect(page.locator('header.topbar')).toHaveCount(0);
     await expect(page.locator('footer.site-footer')).toBeVisible();
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);
@@ -180,10 +205,10 @@ test('app screens keep the app layout (top bar, no site design) and still work',
   await page.getByRole('contentinfo').getByRole('link', { name: 'Features' }).click();
   await expect(page).toHaveURL(/\/en\/features$/);
   await expect(page.locator('.zm[data-palette="zumrut"]')).toHaveCount(1);
-  await expect(page.locator('header.topbar')).toHaveCount(0);
+  await expect(page.locator('.za')).toHaveCount(0);
   await page.getByRole('navigation', { name: 'Account', exact: true }).getByRole('link', { name: 'Organizations', exact: true }).click();
   await expect(page).toHaveURL(/\/en\/organizations$/);
-  await expect(page.locator('header.topbar')).toBeVisible();
+  await expect(page.locator('.za[data-palette="zumrut"]')).toHaveCount(1);
   await expect(page.locator('.zm')).toHaveCount(0);
 });
 

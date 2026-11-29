@@ -1,5 +1,6 @@
 // "Zümrüt" vitrin tasarımı (DECISIONS K94–K97): tanıtım ve giriş/kayıt sayfaları (site) grubunda, kendi yerleşimiyle
-// ve yalnız `.zm` kapsamındaki stillerle (app/site.css); uygulama ekranları (app) grubunda eski yerleşimle kalır.
+// ve yalnız `.zm` kapsamındaki stillerle (app/site.css); uygulama ekranları (app) grubunda kendi `.za` yerleşimiyle (K99,
+// test/app-design.test.ts).
 // Burada: dosya yerleşimi, stil kapsamı, satır içi stil/betik yokluğu, dış kaynak yokluğu, taslağa özgü parçaların
 // (renk seçici, "Kayıt ekranı taslağı") yokluğu, örnek veri etiketi, koyu tema ve azaltılmış hareket kuralları ve
 // CSS belirteçlerinden hesaplanan metin karşıtlığı (degradenin en kötü noktası dahil). Tarayıcıda yatay taşma, koyu
@@ -133,7 +134,8 @@ test('marketing and auth pages live in the (site) group; app screens in the (app
   assert.match(siteLayout, /import '\.\.\/\.\.\/site\.css'/, 'site styles are loaded only by the site layout');
   assert.match(siteLayout, /id="main"/);
   const appLayout = await read('app/[locale]/(app)/layout.tsx');
-  assert.match(appLayout, /className="topbar"/, 'app screens keep the app top bar');
+  // Uygulama ekranları kendi Zümrüt yerleşimindedir (K99, app/app.css, `.za`); sitenin `.zm` kapsamını ve site.css'i kullanmaz.
+  assert.match(appLayout, /className="za"/, 'app screens use the app design root');
   assert.doesNotMatch(appLayout, /\bzm\b|site\.css/, 'app layout does not use the site design');
   assert.match(appLayout, /id="main"/);
   const root = await read('app/[locale]/layout.tsx');
@@ -265,6 +267,17 @@ test('site pages force a light colour scheme in dark mode and turn off motion wh
   assert.match(reduce, /scroll-behavior:\s*auto/);
   // Google düğmesi açık zeminde açık temalı kalır (K93 renkleri; site açık temaya sabit).
   assert.match(css, /\.zm \.google-button\s*\{[^}]*#ffffff/i);
+});
+
+// ---------- Alt bilgi ayırıcısı (K104) ----------
+
+test('the site footer divider is not limited by the old app footer width (spans the container)', T, async () => {
+  const css = await read('app/site.css');
+  const body = ruleBody(css, '.zm .zm-copy');
+  assert.match(body, /border-top:/);
+  assert.match(body, /max-width:\s*none/, 'globals .footer-copy max-width (960px) is lifted inside the site');
+  assert.match(body, /margin-left:\s*0/);
+  assert.match(body, /margin-right:\s*0/);
 });
 
 // ---------- Karşıtlık ölçümü ----------

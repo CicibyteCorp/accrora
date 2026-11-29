@@ -28,8 +28,19 @@ async function verificationLink(email: string): Promise<string> {
 test.describe.configure({ mode: 'serial' });
 const session: { cookies: Cookie[] } = { cookies: [] };
 
+/**
+ * Yan menüden bir sayfaya gider (K99). Dar ekranda menü daraltılmıştır: önce "Menü" düğmesiyle açılır (hidrasyon
+ * bitene kadar tıklama yinelenir), sonra bağlantıya tıklanır.
+ */
 async function openNav(page: Page, name: string) {
-  await page.getByRole('link', { name, exact: true }).first().click();
+  const toggle = page.getByRole('button', { name: 'Menü', exact: true });
+  if (await toggle.isVisible()) {
+    await expect(async () => {
+      if ((await toggle.getAttribute('aria-expanded')) !== 'true') await toggle.click();
+      await expect(toggle).toHaveAttribute('aria-expanded', 'true', { timeout: 1_000 });
+    }).toPass();
+  }
+  await page.getByRole('navigation', { name: 'Uygulama menüsü', exact: true }).getByRole('link', { name, exact: true }).click();
 }
 
 test('register, organize, record an expense with a receipt, see it in the ledger and reports, export CSV', async ({ page }, info) => {
@@ -130,7 +141,7 @@ async function organize(page: Page, orgName: string): Promise<string> {
   await expect(page).toHaveURL(/\/tr\/organizations\/[0-9a-f-]{36}$/);
   const orgUrl = page.url();
   // Bağlantıyla gidilir (sayfa hidrasyonu tamamlanmış olur), düğme etkinleşmeden tıklanmaz.
-  await page.getByRole('link', { name: 'Hesap planı', exact: true }).first().click();
+  await openNav(page, 'Hesap planı');
   const apply = page.getByRole('button', { name: 'Şablonu uygula' });
   await expect(apply).toBeDisabled();
   await page.locator('select').first().selectOption('simple');

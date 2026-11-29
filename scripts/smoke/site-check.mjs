@@ -96,7 +96,7 @@ await pageChecks(prodLocal, PROD, true);
 // Zümrüt tasarımı (K94–K97): tanıtım, yasal ve giriş/kayıt sayfaları sitenin yerleşiminde; satır içi stil, satır içi
 // betik ve olay özniteliği yok; dış köken yok; taslağa özgü parçalar (renk seçici, "Kayıt ekranı taslağı") yok; örnek
 // veriler etiketli; Google kapalıyken (duman testinde API'de Google tanımlı değil) düğme görünmez. Uygulama ekranları
-// eski yerleşimde kalır.
+// kendi `.za` yerleşiminde (K99).
 const SITE_ONLY = ['sign-in', 'sign-up', 'forgot-password', 'reset-password'];
 for (const l of locales) {
   for (const s of [...slugs, ...SITE_ONLY]) {
@@ -142,9 +142,37 @@ for (const l of locales) {
   }
   check('site stylesheet has the Zümrüt rules', zm);
 }
-for (const p of ['/tr/organizations', '/en/account/security', '/tr/invitations/accept']) {
-  const html = await (await fetch(dev + p)).text();
-  check(`${p} keeps the app layout`, html.includes('class="topbar"') && !html.includes('data-palette='), p);
+// Uygulama ekranları kendi Zümrüt yerleşiminde (K99): `.za` kökü, koyu üst çubuk; sitenin `.zm` kökü ve eski üst çubuk yok;
+// satır içi stil, olay özniteliği ve dış köken yok. Oturumsuz istekte yan menü çizilmez (K85: çerez yok).
+const fakeOrg = '00000000-0000-4000-8000-000000000000';
+for (const p of ['/tr/organizations', '/en/account/security', '/tr/invitations/accept', `/en/organizations/${fakeOrg}`, `/tr/organizations/${fakeOrg}/journal`, `/en/organizations/${fakeOrg}/reports`]) {
+  const r = await fetch(dev + p);
+  const html = await r.text();
+  check(`${p} app status`, r.status === 200, String(r.status));
+  check(`${p} app design layout`, /<div class="za" data-palette="zumrut"/.test(html) && html.includes('class="za-top"'), p);
+  check(`${p} no site design or old top bar`, !html.includes('class="zm"') && !html.includes('class="topbar"'), p);
+  check(`${p} no side menu without a session`, !html.includes('id="za-side-menu"'), p);
+  check(`${p} app no inline style attribute`, !/<[a-z][^>]*\sstyle="/i.test(html), (/<[a-z][^>]*\sstyle="[^"]*"/i.exec(html) ?? [''])[0].slice(0, 160));
+  check(`${p} app no event handler attribute`, !/<[a-z][^>]*\son[a-z]+="/i.test(html));
+  const urls = [...html.matchAll(/\b(?:src|href|action|srcSet|imageSrcSet|poster|data)="([^"]+)"/gi)].map((m) => m[1]);
+  check(`${p} app no external origins`, urls.every((u) => !/^(https?:)?\/\//i.test(u) || u.startsWith(dev + '/')), urls.join(' '));
+}
+// Oturum çerezi varken (geçersiz değer: yan menü yalnız çerezin varlığına bakar, K85) yan menü çizilir; etkin sayfa işaretli.
+{
+  const html = await (await fetch(`${dev}/en/organizations/${fakeOrg}/journal`, { headers: { cookie: 'better-auth.session_token=smoke-not-a-session' } })).text();
+  check('app side menu with a session cookie', html.includes('id="za-side-menu"') && html.includes('aria-controls="za-side-menu"'));
+  check('app side menu marks the active page', new RegExp(`href="/en/organizations/${fakeOrg}/journal"[^>]*aria-current="page"|aria-current="page"[^>]*href="/en/organizations/${fakeOrg}/journal"`).test(html));
+}
+// Uygulamanın stil dosyası da yalnız kendi kökünden ve dış adres içermez.
+{
+  const html = await (await fetch(`${dev}/en/account/security`)).text();
+  let za = false;
+  for (const href of [...html.matchAll(/<link\b[^>]*rel="stylesheet"[^>]*href="([^"]+)"/g)].map((m) => m[1])) {
+    const css = await (await fetch(dev + href.replace(/&amp;/g, '&'))).text();
+    check(`app stylesheet ${href} no external url`, !/url\(\s*['"]?(https?:)?\/\//i.test(css) && !/@import/i.test(css));
+    if (css.includes('.za')) za = true;
+  }
+  check('app stylesheet has the Zümrüt app rules', za);
 }
 
 // Uygulama sayfaları üretimde de dizinlenmez; kayıt ekranı koşullara ve gizliliğe bağlanır.
