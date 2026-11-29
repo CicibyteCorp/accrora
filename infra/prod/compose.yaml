@@ -96,9 +96,11 @@ services:
     working_dir: /work/apps/api
     command: ["node", "src/server.ts"]
     # smtp.env yalnız bu konteynere verilir (K24, K76); içeriği betiklerce okunmaz.
+    # google.env de yalnız buraya verilir (K86); dosya yoksa Google ile giriş kapalı kalır.
     env_file:
       - { path: "${ACCRORA_SECRETS}/prod.env", required: true }
       - { path: "${ACCRORA_SECRETS}/smtp.env", required: true }
+      - { path: "${ACCRORA_SECRETS}/google.env", required: false }
     environment:
       <<: *app-env
       HOST: 0.0.0.0
