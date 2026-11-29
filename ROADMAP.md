@@ -145,7 +145,7 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner): 33 zorlamanı
 
 ## Yayın hazırlığı — üretim engelleri (dal `web-launch`)
 
-Dal: `web-launch` (2026-11-29, `main` = `f328f3a` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve birleştirir). Migrasyon `0017_rate_limits` (yeni tablo ve fonksiyon `app` şemasında; 0000–0016 değişmedi). Kararlar K70–K77, K41 güncellendi.
+Dal: `web-launch` (2026-11-29, `main` = `f328f3a` üzerine; 2026-11-29 `main`'e birleştirildi: kurucunun gece yetkisiyle, bağımsız doğrulama `1a270fe` üzerinde — api 430, duman testi, Playwright 12/12, 13 saldırı denemesinin 12'si; kalan: iki adımlı doğrulamada çok sayıda bekleyen girişle paralel denemede 23 kod denetleniyor, sıralı sınır 10, SECURITY'de düşük risk). Migrasyon `0017_rate_limits` (yeni tablo ve fonksiyon `app` şemasında; 0000–0016 değişmedi). Kararlar K70–K77, K41 güncellendi.
 
 - [x] Vekil arkasında istemci adresi ve IP/hesap başına sınırlar, K50 kalıntı riski (K70, K71) — önce başarısız `2b726eb` (10/17)
 - [x] Üretimde `__Host-` çerezleri; API ve web güvenlik başlıkları, nonce'lu sıkı CSP, HSTS yalnız https (K73) — önce başarısız `31d23f3` (10/11)
