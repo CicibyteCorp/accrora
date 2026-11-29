@@ -29,6 +29,7 @@ interface Seed {
   empty: string;
   invoice: string;
   draftInvoice: string;
+  bill: string;
   entry: string;
   cash: string;
 }
@@ -84,6 +85,12 @@ async function ensureSeed(page: Page, project: string): Promise<Seed> {
   const draftInvoice = (await call<{ id: string }>(page, 'POST', `/v1/organizations/${org}/invoices`, {
     kind: 'sales', contactId: customer, issueDate: '2026-11-02', dueDate: '2026-12-31', lines: [line('100.00')],
   })).id;
+  // Taslak tedarikçi faturası: kesinleşmediği için borç yaşlandırmasında açık kalem oluşturmaz (kartlar değişmez).
+  const vendor = (await call<{ id: string }>(page, 'POST', `/v1/organizations/${org}/contacts`, { kind: 'vendor', name: 'Card Vendor' })).id;
+  const bill = (await call<{ id: string }>(page, 'POST', `/v1/organizations/${org}/invoices`, {
+    kind: 'bill', supplierReference: 'TF-1', contactId: vendor, issueDate: '2026-11-03', dueDate: '2026-12-03',
+    lines: [{ description: 'Hosting', accountId: acc('6000'), quantity: 1, unitPrice: '75.00' }],
+  })).id;
   const entry = (await call<{ id: string }>(page, 'POST', `/v1/organizations/${org}/journal-entries`, {
     date: '2026-11-10', description: 'Software subscription paid from the bank account with a long description to test wrapping',
     lines: [{ accountId: acc('6000'), amount: '300.00' }, { accountId: acc('1010'), amount: '-300.00' }], post: true,
@@ -91,9 +98,22 @@ async function ensureSeed(page: Page, project: string): Promise<Seed> {
   await call(page, 'POST', `/v1/organizations/${org}/journal-entries`, {
     date: '2026-11-11', description: 'Draft entry', lines: [{ accountId: acc('6000'), amount: '50.00' }, { accountId: acc('1010'), amount: '-50.00' }],
   });
-  seed = { cookies: await page.context().cookies(), org, empty, invoice, draftInvoice, entry, cash: acc('1010') };
+  seed = { cookies: await page.context().cookies(), org, empty, invoice, draftInvoice, bill, entry, cash: acc('1010') };
   return seed;
 }
+
+/**
+ * Ekranda gösterilen tutar (K106): API'nin ondalık metni dile göre gruplanır (TR 1.500,00, EN 1,500.00). Testteki bu
+ * bağımsız, metin tabanlı uygulama ekranın biçimlendiricisini (apps/web/lib/app/format.ts) dışarıdan doğrular.
+ */
+function fmt(value: string, locale: 'tr' | 'en'): string {
+  const m = /^(-?)(\d+)(?:\.(\d+))?$/.exec(value);
+  if (!m) return value;
+  const [group, decimal] = locale === 'tr' ? ['.', ','] : [',', '.'];
+  const int = m[2]!.replace(/\B(?=(\d{3})+(?!\d))/g, group);
+  return `${m[1]}${int}${m[3] !== undefined ? decimal + m[3] : ''}`;
+}
+const en = (v: string) => fmt(v, 'en');
 
 /** Sayfa istemci tarafında veriyi yükleyip başlığı çizene kadar bekler. */
 async function open(page: Page, path: string) {
@@ -117,6 +137,10 @@ test('side menu on every app screen, the active page marked with aria-current', 
     [`${o}/invoices`, `${o}/invoices`, 'page'],
     [`${o}/invoices/${s.invoice}`, `${o}/invoices`, 'true'],
     [`${o}/bills`, `${o}/bills`, 'page'],
+    // Tedarikçi faturasının ayrıntısı ve yeni tedarikçi faturası /invoices yolunda; menüde "Tedarikçi faturaları" (K109).
+    [`${o}/invoices/${s.bill}`, `${o}/bills`, 'true'],
+    [`${o}/invoices/new?kind=bill`, `${o}/bills`, 'true'],
+    [`${o}/invoices/new?kind=sales`, `${o}/invoices`, 'true'],
     [`${o}/documents`, `${o}/documents`, 'page'],
     [`${o}/contacts`, `${o}/contacts`, 'page'],
     [`${o}/accounts/${s.cash}`, `${o}/accounts`, 'true'],
@@ -274,7 +298,7 @@ test('summary cards equal the API data on a seeded organization; no cards withou
   await open(page, o);
   await expect(card('members')).toHaveText(String(members.length));
   await expect(card('receivable')).toBeVisible();
-  expect(await norm('receivable')).toBe(`${ar.totals.total} ${ar.currency}`);
+  expect(await norm('receivable')).toBe(`${en(ar.totals.total)} ${ar.currency}`);
   expect(ar.totals.total).toBe('1500.00');
   await expect(card('payable')).toHaveCount(0);
   await expect(card('invitations')).toHaveCount(0);
@@ -285,14 +309,14 @@ test('summary cards equal the API data on a seeded organization; no cards withou
   await expect(card('count')).toHaveText(String(sales.length));
   await expect(card('overdue')).toHaveText(String(sales.filter((i) => i.overdue).length));
   await expect(card('draft')).toHaveText(String(sales.filter((i) => i.status === 'draft').length));
-  expect(await norm('open')).toBe(`${ar.totals.total} ${ar.currency}`);
+  expect(await norm('open')).toBe(`${en(ar.totals.total)} ${ar.currency}`);
 
   const inv = await call<{ total: string; paid: string; open: string; currency: string }>(page, 'GET', `/v1/organizations/${s.org}/invoices/${s.invoice}`);
   await open(page, `${o}/invoices/${s.invoice}`);
-  expect(await norm('total')).toBe(`${inv.total} ${inv.currency}`);
-  expect(await norm('paid')).toBe(`${inv.paid} ${inv.currency}`);
-  expect(await norm('open')).toBe(`${inv.open} ${inv.currency}`);
-  await expect(page.getByTestId('inv-open')).toHaveText(inv.open);
+  expect(await norm('total')).toBe(`${en(inv.total)} ${inv.currency}`);
+  expect(await norm('paid')).toBe(`${en(inv.paid)} ${inv.currency}`);
+  expect(await norm('open')).toBe(`${en(inv.open)} ${inv.currency}`);
+  await expect(page.getByTestId('inv-open')).toHaveText(en(inv.open));
 
   const entries = await call<{ status: string }[]>(page, 'GET', `/v1/organizations/${s.org}/journal-entries`);
   await open(page, `${o}/journal`);
@@ -304,17 +328,17 @@ test('summary cards equal the API data on a seeded organization; no cards withou
   await open(page, `${o}/reports`);
   await page.getByTestId('report-from').fill('2026-01-01');
   await page.getByTestId('report-to').fill('2026-12-31');
-  await expect(page.getByTestId('net-income')).toHaveText(is.netIncome);
-  expect(await norm('income')).toBe(`${is.totalIncome} ${is.currency}`);
-  expect(await norm('expenses')).toBe(`${is.totalExpenses} ${is.currency}`);
-  expect(await norm('net')).toBe(`${is.netIncome} ${is.currency}`);
+  await expect(page.getByTestId('net-income')).toHaveText(en(is.netIncome));
+  expect(await norm('income')).toBe(`${en(is.totalIncome)} ${is.currency}`);
+  expect(await norm('expenses')).toBe(`${en(is.totalExpenses)} ${is.currency}`);
+  expect(await norm('net')).toBe(`${en(is.netIncome)} ${is.currency}`);
 
   await open(page, `${o}/aging`);
   await page.getByTestId('aging-asof').fill(today());
-  await expect(page.getByTestId('aging-total')).toHaveText(ar.totals.total);
-  expect(await norm('total')).toBe(`${ar.totals.total} ${ar.currency}`);
-  expect(await norm('current')).toBe(`${ar.totals.current} ${ar.currency}`);
-  expect(await norm('over90')).toBe(`${ar.totals.days_over_90} ${ar.currency}`);
+  await expect(page.getByTestId('aging-total')).toHaveText(en(ar.totals.total));
+  expect(await norm('total')).toBe(`${en(ar.totals.total)} ${ar.currency}`);
+  expect(await norm('current')).toBe(`${en(ar.totals.current)} ${ar.currency}`);
+  expect(await norm('over90')).toBe(`${en(ar.totals.days_over_90)} ${ar.currency}`);
 
   // Boş organizasyon: yalnız ekip kartı; listelerde kart yok, boş durum ekranı var.
   const e = `/en/organizations/${s.empty}`;
@@ -400,6 +424,109 @@ test('focus is visible on the dark top bar, the side menu and the content', asyn
     if (f.side) inSide++;
   }
   expect(inSide).toBeGreaterThan(3);
+});
+
+// ---------- Görsel düzeltmeler (K106–K108) ----------
+
+test('amounts are shown in the locale format (TR 1.500,00, EN 1,500.00); inputs keep the raw value', async ({ page }, info) => {
+  const s = await ensureSeed(page, info.project.name);
+  type Aging = { currency: string; totals: { total: string } };
+  const ar = await call<Aging>(page, 'GET', `/v1/organizations/${s.org}/reports/ar-aging?asOf=${today()}`);
+  const card = (key: string) => page.locator(`[data-card="${key}"] .za-card-value`);
+  await open(page, `/tr/organizations/${s.org}`);
+  await expect(card('receivable')).toHaveText(`${fmt(ar.totals.total, 'tr')} ${ar.currency}`);
+  expect(fmt(ar.totals.total, 'tr')).toBe('1.500,00');
+  await open(page, `/en/organizations/${s.org}`);
+  await expect(card('receivable')).toHaveText(`1,500.00 ${ar.currency}`);
+
+  const inv = await call<{ total: string; open: string; currency: string }>(page, 'GET', `/v1/organizations/${s.org}/invoices/${s.invoice}`);
+  await open(page, `/tr/organizations/${s.org}/invoices/${s.invoice}`);
+  await expect(page.getByTestId('inv-total')).toHaveText(`${fmt(inv.total, 'tr')} ${inv.currency}`);
+  await expect(page.getByTestId('inv-total')).toHaveText('2.000,00 TRY');
+  await expect(page.getByTestId('inv-open')).toHaveText('1.500,00');
+  await expect(page.getByTestId('pay-amount')).toHaveValue(inv.open, { timeout: 5_000 });
+  await expect(page.getByTestId('pay-amount')).toHaveValue('1500.00');
+
+  await open(page, `/tr/organizations/${s.org}/journal/${s.entry}`);
+  await expect(page.getByRole('cell', { name: '300,00', exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: '300.00', exact: true })).toHaveCount(0);
+
+  const is = await call<{ netIncome: string }>(page, 'GET', `/v1/organizations/${s.org}/reports/income-statement?from=2026-01-01&to=2026-12-31`);
+  await open(page, `/tr/organizations/${s.org}/reports`);
+  await page.getByTestId('report-from').fill('2026-01-01');
+  await page.getByTestId('report-to').fill('2026-12-31');
+  await expect(page.getByTestId('net-income')).toHaveText(fmt(is.netIncome, 'tr'));
+});
+
+test('audit log shows translated action names (TR and EN), not raw codes', async ({ page }, info) => {
+  const s = await ensureSeed(page, info.project.name);
+  await open(page, `/tr/organizations/${s.org}`);
+  await expect(page.locator('[data-action="organization.created"]')).toHaveText('Organizasyon oluşturuldu');
+  await expect(page.locator('[data-action="journal.created"]').first()).toHaveText('Yevmiye kaydı oluşturuldu');
+  const raw = await page.locator('[data-action]').evaluateAll((els) => els.filter((e) => /^[a-z_]+\.[a-z_]+$/.test(e.textContent?.trim() ?? '')).map((e) => e.textContent));
+  expect(raw).toEqual([]);
+  await open(page, `/en/organizations/${s.org}`);
+  await expect(page.locator('[data-action="organization.created"]')).toHaveText('Organization created');
+  await expect(page.locator('[data-action="journal.created"]').first()).toHaveText('Journal entry created');
+});
+
+test('table headers are not force-uppercased and align with their columns; report section headings are left-aligned', async ({ page }, info) => {
+  test.setTimeout(180_000);
+  const s = await ensureSeed(page, info.project.name);
+  const o = `/tr/organizations/${s.org}`;
+  const check = () => page.evaluate(() => {
+    const side = (v: string) => (v === 'right' || v === 'end' ? 'right' : v === 'center' ? 'center' : 'left');
+    const out: string[] = [];
+    for (const table of document.querySelectorAll('.za-main table')) {
+      const head = table.querySelector('thead tr');
+      const row = table.querySelector('tbody tr');
+      if (!head) continue;
+      const ths = [...head.children] as HTMLElement[];
+      for (const th of ths) {
+        const st = getComputedStyle(th);
+        if (st.textTransform !== 'none') out.push(`${th.textContent}: text-transform ${st.textTransform}`);
+        if (st.fontVariantCaps !== 'normal') out.push(`${th.textContent}: font-variant-caps ${st.fontVariantCaps}`);
+      }
+      if (!row || ths.some((th) => (th as HTMLTableCellElement).colSpan > 1)) continue;
+      const cells = [...row.children] as HTMLElement[];
+      if (cells.length !== ths.length) continue;
+      ths.forEach((th, i) => {
+        const a = side(getComputedStyle(th).textAlign);
+        const b = side(getComputedStyle(cells[i]!).textAlign);
+        if (a !== b) out.push(`${th.textContent}: header ${a}, cells ${b}`);
+      });
+    }
+    return out;
+  });
+  const problems: string[] = [];
+  for (const path of [o, `${o}/journal`, `${o}/journal/${s.entry}`, `${o}/invoices`, `${o}/invoices/${s.invoice}`, `${o}/accounts`, `${o}/accounts/${s.cash}`, `${o}/aging`, `${o}/contacts`]) {
+    await open(page, path);
+    problems.push(...(await check()).map((p) => `${path}: ${p}`));
+  }
+  // Denetim kaydının "İşlem" başlığı: büyük harfe zorlanmaz, hücrelerle aynı (sol) hizada.
+  await open(page, o);
+  const islem = page.locator('th', { hasText: 'İşlem' });
+  await expect(islem).toHaveCount(1);
+  expect(await islem.evaluate((el) => [getComputedStyle(el).textTransform, getComputedStyle(el).textAlign])).toEqual(['none', 'left']);
+  // Raporlar: bölüm başlıkları sola, tutarlar sağa.
+  await open(page, `${o}/reports`);
+  await page.getByTestId('report-from').fill('2026-01-01');
+  await page.getByTestId('report-to').fill('2026-12-31');
+  await expect(page.getByTestId('net-income')).toBeVisible();
+  for (const tab of ['income-statement', 'balance-sheet', 'trial-balance', 'general-ledger']) {
+    await page.getByTestId(`tab-${tab}`).click();
+    await page.waitForLoadState('networkidle');
+    problems.push(...(await check()).map((p) => `reports ${tab}: ${p}`));
+    const sections = await page.locator('[data-testid="report-body"] th[colspan]').evaluateAll((els) => els
+      .filter((el) => !el.querySelector('.num'))
+      .map((el) => `${el.textContent}: ${getComputedStyle(el).textAlign}`));
+    expect(sections.length, tab).toBeGreaterThan(0);
+    for (const sct of sections) expect(sct, tab).toMatch(/: (left|start)$/);
+    const amounts = await page.locator('[data-testid="report-body"] td:has(> .num), [data-testid="report-body"] th:has(> .num)').evaluateAll((els) => els.map((el) => getComputedStyle(el).textAlign));
+    expect(amounts.length, tab).toBeGreaterThan(0);
+    for (const a of amounts) expect(a, tab).toMatch(/^(right|end)$/);
+  }
+  expect(problems).toEqual([]);
 });
 
 // Uygulamanın alt bilgisindeki ayırıcı da geniş ekranda alt bilgi kabının tamamı kadar (K104).

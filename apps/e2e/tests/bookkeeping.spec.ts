@@ -110,16 +110,16 @@ test('register, organize, record an expense with a receipt, see it in the ledger
   await page.getByTestId('doc-journal').click();
   await expect(page.getByRole('heading', { level: 1 })).toContainText('#1');
   await expect(page.getByRole('cell', { name: '6050 Bulut ve barındırma' })).toBeVisible();
-  await expect(page.getByRole('cell', { name: '1250.50' }).first()).toBeVisible();
+  await expect(page.getByRole('cell', { name: '1.250,50' }).first()).toBeVisible();
 
   // Raporlar
   await page.goto(`${orgUrl}/reports`);
   await page.getByTestId('report-from').fill('2026-01-01');
   await page.getByTestId('report-to').fill('2026-12-31');
-  await expect(page.getByTestId('net-income')).toHaveText('-1250.50');
+  await expect(page.getByTestId('net-income')).toHaveText('-1.250,50');
   await page.getByTestId('tab-balance-sheet').click();
   await page.getByTestId('report-asof').fill('2026-12-31');
-  await expect(page.getByTestId('total-assets')).toHaveText('-1250.50');
+  await expect(page.getByTestId('total-assets')).toHaveText('-1.250,50');
   await expect(page.getByTestId('unbalanced')).toHaveCount(0);
 
   // Dışa aktarma
@@ -190,7 +190,7 @@ test('issue a sales invoice, download its PDF, record a partial receipt and see 
   await page.getByTestId('inv-save').click();
   await expect(page.getByTestId('inv-status')).toContainText('Taslak');
   await expect(page.getByTestId('inv-number')).toHaveText('Numara kesilince verilir');
-  await expect(page.getByTestId('inv-total')).toContainText('2400.00');
+  await expect(page.getByTestId('inv-total')).toContainText('2.400,00');
 
   // Kes: numara burada verilir
   await page.getByTestId('inv-issue').click();
@@ -203,21 +203,22 @@ test('issue a sales invoice, download its PDF, record a partial receipt and see 
   const bytes = await readFile((await pdf.path())!);
   expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
 
+  // Ekranda tutarlar Türkçe biçimde (K106); indirilen CSV ve API ham ondalık metni kullanır (aşağıda).
   // Kısmi tahsilat (yalnız kayıt)
   await page.getByTestId('pay-amount').fill('1000');
   await page.getByTestId('pay-account').selectOption({ label: '1010 Banka hesabı' });
   await page.getByTestId('pay-save').click();
   await expect(page.getByTestId('inv-status')).toContainText('Kısmen ödendi');
-  await expect(page.getByTestId('inv-open')).toHaveText('1400.00');
-  await expect(page.getByTestId('inv-payments')).toContainText('1000.00');
+  await expect(page.getByTestId('inv-open')).toHaveText('1.400,00');
+  await expect(page.getByTestId('inv-payments')).toContainText('1.000,00');
 
   // Yaşlandırma: 2026-12-31 itibarıyla 46 gün → 31–60; defterle fark yok
   await page.goto(`${orgUrl}/aging`);
   await page.getByTestId('aging-asof').fill('2026-12-31');
-  await expect(page.getByTestId('aging-days_31_60')).toHaveText('1400.00');
-  await expect(page.getByTestId('aging-total')).toHaveText('1400.00');
-  await expect(page.getByTestId('aging-ledger')).toHaveText('1400.00');
-  await expect(page.getByTestId('aging-difference')).toHaveText('0.00');
+  await expect(page.getByTestId('aging-days_31_60')).toHaveText('1.400,00');
+  await expect(page.getByTestId('aging-total')).toHaveText('1.400,00');
+  await expect(page.getByTestId('aging-ledger')).toHaveText('1.400,00');
+  await expect(page.getByTestId('aging-difference')).toHaveText('0,00');
   await expect(page.getByTestId('aging-inconsistent')).toHaveCount(0);
   const [csv] = await Promise.all([page.waitForEvent('download'), page.getByTestId('aging-csv').click()]);
   expect(csv.suggestedFilename()).toBe('ar-aging-2026-12-31.csv');
