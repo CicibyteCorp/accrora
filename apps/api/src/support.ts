@@ -180,9 +180,18 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
       return r.rows[0]!.r;
     }));
 
-  // Birleştirme ara adımı: K113'e uyarlanmadı (kimlikler adres gibi kullanılıyor; sonraki commit düzeltir).
+  // Adres gönderim anında kimlikten çözülür (adres değiştiyse yenisine); bilinmeyen kimlik satır döndürmez, hiç gitmez.
   const notifyAdmins = async (ticketId: string) => {
-    for (const to of adminIds) mail.enqueue('support', supportAdminMail('tr', { to, url: `${publicWebUrl}/tr/platform/support/${ticketId}` }));
+    if (adminIds.length === 0) return;
+    try {
+      const r = await db.execute<{ email: string }>(sql`select email from auth_user
+        where id in (${sql.join(adminIds.map((id) => sql`${id}`), sql`, `)}) and email_verified = true`);
+      for (const { email } of r.rows) {
+        mail.enqueue('support', supportAdminMail('tr', { to: email, url: `${publicWebUrl}/tr/platform/support/${ticketId}` }));
+      }
+    } catch (err) {
+      app.log.error({ err }, 'support admin notification lookup failed');
+    }
   };
   const notifyUser = (ticketId: string, to: unknown, locale: unknown) => {
     if (typeof to !== 'string' || !to) return;

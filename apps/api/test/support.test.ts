@@ -331,7 +331,7 @@ describe('conversation and internal notes', () => {
     try {
       await c.query('begin');
       await c.query(`select set_config('app.user_id', $1, true)`, [await userId('forge@example.test')]);
-      await assert.rejects(c.query(`insert into app.support_message (ticket_id, author_kind, visibility, body) values ($1, 'support', 'internal', 'x')`, [id]), /permission denied/);
+      await assert.rejects(c.query(`insert into app.support_message (ticket_id, author_kind, internal, body) values ($1, 'support', true, 'x')`, [id]), /permission denied/);
     } finally {
       await c.query('rollback');
       c.release();
@@ -519,7 +519,8 @@ describe('mail notifications', () => {
 
   test('support mails use their own pool and recipient limit; identity mails still go out when it is full', async () => {
     const limitedIds = [UNKNOWN_ID];
-    const limited = await createTestApp(db, { platformAdminIds: limitedIds, mailLimits: { supportRecipientPerHour: 2, supportRecipientPerDay: 3 } });
+    const limited = await createTestApp(db, { platformAdminIds: limitedIds, mailLimits: { supportRecipientPerHour: 2, supportRecipientPerDay: 3, globalPerHour: 100_000, globalPerDay: 100_000 } });
+    // Genel sınır veritabanındaki bütün gönderimleri sayar (bu dosya çok e-posta üretir); burada ölçülen alıcı kovasıdır.
     lists.set(limited, { ids: limitedIds, emails: new Set(['spool@example.test']) });
     try {
       const pooled = await eligibleAdmin(limited, 'spool@example.test');
@@ -597,7 +598,9 @@ describe('platform queue (K110 gate, audit)', () => {
     const planned = (await admin.s.get('/v1/platform/support?status=planned&type=bug')).json();
     assert.deepEqual(planned.items.map((x: { id: string }) => x.id).filter((x: string) => x === b), [b]);
     assert.ok(planned.items.every((x: { status: string; type: string }) => x.status === 'planned' && x.type === 'bug'));
-    assert.deepEqual(keysDeep(planned).filter((k) => LEDGER_KEY.test(k)), []);
+    // Üst düzey yalnız sayfalama (total = talep sayısı); talep satırlarında mali alan yok.
+    assert.deepEqual(Object.keys(planned).sort(), ['items', 'page', 'pageSize', 'total']);
+    assert.deepEqual(keysDeep(planned.items).filter((k) => LEDGER_KEY.test(k)), []);
     for (const q of ['type=praise', 'status=open', 'page=0', 'pageSize=51', 'extra=1']) {
       assert.equal((await admin.s.get(`/v1/platform/support?${q}`)).statusCode, 400, q);
     }
