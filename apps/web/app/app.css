@@ -109,7 +109,7 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
 .za .za-logo { display: inline-flex; align-items: center; gap: 10px; font-weight: 800; font-size: 1.2rem; color: var(--za-on-dark); text-decoration: none; margin-right: auto; }
 .za .za-mark {
   width: 34px; height: 34px; border-radius: 11px; display: inline-grid; place-items: center; flex: none;
-  background: linear-gradient(135deg, var(--za-a), var(--za-b)); color: #fff; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+  background: linear-gradient(135deg, var(--za-a), var(--za-b)); color: var(--za-on-dark); box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 .za .za-mark .za-i { stroke-width: 2.2; }
 .za .za-account { display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 8px 20px; }
@@ -273,7 +273,7 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
   display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; align-items: center; padding: 16px 18px;
   background: var(--za-paper); border: 1px solid var(--za-line); border-radius: var(--za-r); min-width: 0;
 }
-.za .za-org-ic { grid-row: span 2; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: #fff; background: linear-gradient(135deg, var(--za-k1a), var(--za-k1b)); }
+.za .za-org-ic { grid-row: span 2; width: 44px; height: 44px; border-radius: 13px; display: grid; place-items: center; color: var(--za-on-dark); background: linear-gradient(135deg, var(--za-k1a), var(--za-k1b)); }
 .za .za-org a { font-weight: 800; font-size: 1.05rem; overflow-wrap: anywhere; }
 .za .za-org .muted { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 0.9rem; }
 

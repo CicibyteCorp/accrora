@@ -266,6 +266,22 @@ test('app text contrast from the CSS tokens is at least 4.5:1, including the wor
   for (const [name, ratio] of results) console.log(`contrast ${name}: ${ratio.toFixed(2)}`);
 });
 
+test('every text colour in app.css comes from a measured token (axe cannot check text on gradients)', T, async () => {
+  // Mutasyon bulgusu: yan menüdeki etiket rengi düz bir değerle düşük karşıtlığa çekildiğinde axe yakalamadı (degrade
+  // zeminli metni "incelenmeli" sayar). Bu yüzden .za içindeki her `color:` yukarıda ölçülen --za-* belirteçlerinden biri.
+  const src = stripComments(await read('app/app.css'));
+  const bad: string[] = [];
+  for (const m of src.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const sel = m[1]!.trim();
+    if (/^(html|body):has\(\.za\)/.test(sel)) continue;
+    for (const d of m[2]!.matchAll(/(?:^|[;\s])color:\s*([^;]+)/g)) {
+      const v = d[1]!.trim();
+      if (!/^(var\(--za-[a-z0-9-]+\)|inherit|currentColor)$/.test(v)) bad.push(`${sel}: color ${v}`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
 // ---------- Yan menü ----------
 
 test('side menu items and the active item (aria-current) follow the path', T, async () => {
