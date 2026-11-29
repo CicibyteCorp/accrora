@@ -250,3 +250,15 @@ test('the account menu reads only whether the session cookie exists (both cookie
   assert.match(layout, /hasSessionCookie\(/);
   assert.doesNotMatch(layout, /\.set\(|\.delete\(/);
 });
+
+test('footer copyright line has no doubled period after "Inc." (TR and EN)', async () => {
+  const { copyrightLine, company: info } = await company();
+  for (const locale of locales) {
+    const line = copyrightLine(locale, 2026);
+    assert.doesNotMatch(line, /\.\./, `${locale}: ${line}`);
+    assert.ok(line.includes(info.name), `${locale}: company name kept`);
+    assert.match(line, /^© 2026 CiciByte Technology, Inc\. \S/, locale);
+  }
+  const footer = await readFile(new URL('../components/site-footer.tsx', import.meta.url), 'utf8');
+  assert.match(footer, /copyrightLine\(/);
+});
