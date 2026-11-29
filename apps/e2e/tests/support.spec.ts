@@ -87,6 +87,29 @@ async function noOverflow(page: Page, label: string) {
   expect(overflow, `${label}: no horizontal page scroll`).toBeLessThanOrEqual(0);
 }
 
+/**
+ * 375 px'te tablo okunur mu: hiçbir hücre 64 px'ten dar değil, kullanıcı hücresi (varsa) en çok ~3 satır (harf harf
+ * kırılma yok), sayfada yatay kaydırma yok.
+ */
+async function narrowReadable(page: Page, path: string, label: string, userColumn: number | null) {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(path);
+  await expect(page.locator('main table tbody tr').first()).toBeVisible();
+  const cells = await page.locator('main table tbody td').evaluateAll((tds) => tds.map((td) => {
+    const r = td.getBoundingClientRect();
+    const cs = getComputedStyle(td);
+    const line = parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5;
+    const padding = parseFloat(cs.paddingTop) + parseFloat(cs.paddingBottom);
+    return { width: r.width, lines: (r.height - padding) / line, column: (td as HTMLTableCellElement).cellIndex + 1 };
+  }));
+  expect(cells.length, `${label}: rows`).toBeGreaterThan(0);
+  for (const c of cells) expect(c.width, `${label}: column ${c.column} width`).toBeGreaterThanOrEqual(64);
+  if (userColumn !== null) {
+    for (const c of cells.filter((x) => x.column === userColumn)) expect(c.lines, `${label}: user cell lines`).toBeLessThanOrEqual(3.5);
+  }
+  await noOverflow(page, label);
+}
+
 test('ticket with attachment, admin reply and internal note, unread badge, user reply, admin resolves (axe 0)', async ({ page, browser }, info) => {
   test.setTimeout(300_000);
   const found: string[] = [];
@@ -179,6 +202,12 @@ test('ticket with attachment, admin reply and internal note, unread badge, user 
     await expect(page.locator('#za-side-menu')).toContainText('Support & feedback');
     await axe(page, 'mobile menu open', found);
   }
+  // Dar ekran (375 px), TR ve EN: kuyruk ve kullanıcının talep listesi okunur.
+  for (const loc of ['tr', 'en']) {
+    await narrowReadable(adminPage, `/${loc}/platform/support`, `queue ${loc} 375`, 5);
+    await narrowReadable(page, `/${loc}/support`, `my tickets ${loc} 375`, null);
+  }
+  await page.setViewportSize(info.project.use.viewport ?? { width: 1280, height: 720 });
   // Ekran görüntüleri: masaüstü TR, mobil EN (kullanıcının talep sayfası ve destek kuyruğu).
   const shotLocale = project === 'mobile' ? 'en' : 'tr';
   await mkdir(shots, { recursive: true });
