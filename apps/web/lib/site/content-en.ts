@@ -284,6 +284,24 @@ export const en: SiteContent = {
         ],
       },
       {
+        id: 'google-sign-in',
+        heading: 'Sign-in with Google',
+        requires: 'google',
+        body: [
+          'If you use “Continue with Google”, Google authenticates you (Google Ireland Limited for users in the European Economic Area and Switzerland, Google LLC for everyone else). For this sign-in step Google is an independent controller and Google’s own privacy policy applies: https://policies.google.com/privacy. Our pages load no Google script; your browser goes to Google’s sign-in page and comes back.',
+          {
+            list: [
+              'The only data we receive from Google: your name, your email address, whether Google has verified that email address, and your Google account ID (the “sub” identifier).',
+              'We use them to create or find your account and to sign you in (legal basis: performance of a contract; GDPR Art. 6(1)(b), KVKK Art. 5(2)(c)). Only an email address verified by Google is accepted.',
+              'Your profile picture is not stored. Google access, refresh and ID tokens are not stored.',
+              'We ask Google only for the basic sign-in permissions (openid, email, profile); we have no access to Gmail, Drive, contacts or any other Google data, and no offline access is requested.',
+              'Your Google account ID is kept with your account for as long as the account exists, so that we recognise you at the next sign-in.',
+              'During the sign-in a short-lived, strictly necessary cookie (state) links Google’s answer to your browser; see the cookie notice.',
+            ],
+          },
+        ],
+      },
+      {
         id: 'transfers',
         heading: '6. International transfers',
         body: [
@@ -452,6 +470,7 @@ export const en: SiteContent = {
     cookieTable: [
       { name: 'session_token', purpose: 'Remembers that you are signed in (session).', duration: '7 days; renewed while you use it, removed when you sign out' },
       { name: 'two_factor', purpose: 'If two-factor authentication is on, remembers the first step of sign-in until the second step is completed.', duration: '10 minutes' },
+      { name: 'state', requires: 'google', purpose: 'Only during sign-in with Google: links Google’s answer to this browser, so that a sign-in started elsewhere cannot be completed here (CSRF protection).', duration: '5 minutes; deleted when you come back from Google' },
     ],
   },
 };

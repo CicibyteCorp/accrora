@@ -1,6 +1,6 @@
 import Link from 'next/link';
 import { t, type Locale } from '@accrora/i18n';
-import { company } from '../lib/site/company.ts';
+import { company, copyrightLine } from '../lib/site/company.ts';
 import { legalLinks } from '../lib/site/seo.ts';
 
 const legalKey = { privacy: 'footer.privacy', terms: 'footer.terms', cookies: 'footer.cookies' } as const;
@@ -37,7 +37,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
           </address>
         </section>
       </div>
-      <p className="muted footer-copy">{t(locale, 'footer.copyright', { year: new Date().getFullYear(), company: company.name })}</p>
+      <p className="muted footer-copy">{copyrightLine(locale, new Date().getFullYear())}</p>
     </footer>
   );
 }

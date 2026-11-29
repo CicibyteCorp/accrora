@@ -243,9 +243,13 @@ describe('role permissions inside a tenant', () => {
 });
 
 describe('unauthenticated access', () => {
-  test('is refused everywhere under /v1 except health', async () => {
+  test('is refused everywhere under /v1 except health and the sign-in providers list', async () => {
     const anon = new Session(t, nextIp());
-    for (const route of registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/') && r.url !== '/v1/health')) {
+    // Oturumsuz yalnız iki uç: sağlık ve hangi giriş yöntemlerinin açık olduğu (K86; yalnız { google: boolean }).
+    const providers = await anon.get('/v1/auth/providers');
+    assert.equal(providers.statusCode, 200);
+    assert.deepEqual(Object.keys(providers.json()), ['google']);
+    for (const route of registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/') && r.url !== '/v1/health' && r.url !== '/v1/auth/providers')) {
       const url = route.url.replace(':id', orgA).replace(':userId', 'x').replace(':invitationId', carolInvitationId)
         .replace(':accountId', ledgerIds.account).replace(':entryId', ledgerIds.entry)
         .replace(':contactId', ledgerIds.contact)

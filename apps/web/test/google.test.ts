@@ -1,4 +1,4 @@
-// Google ile giriş — web tarafı (DECISIONS K85–K92): marka kurallarına uygun düğme (yerel "G" SVG, onaylı metin),
+// Google ile giriş — web tarafı (DECISIONS K86–K93): marka kurallarına uygun düğme (yerel "G" SVG, onaylı metin),
 // tam sayfa yönlendirme, hata kodlarının çevirisi, yasal metinlerde Google bölümü ve durum çerezi (yalnız açıkken).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

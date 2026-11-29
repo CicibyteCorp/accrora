@@ -1,6 +1,10 @@
 // Kimlik doğrulama: Better Auth (kendi sunucumuzda, kendi veritabanımızda).
 // Organizasyon/üyelik/rol Better Auth eklentisiyle değil, kendi modülümüzle yönetilir (DECISIONS.md K20).
-import { betterAuth } from 'better-auth';
+import { AsyncLocalStorage } from 'node:async_hooks';
+import { betterAuth, type BetterAuthPlugin } from 'better-auth';
+import { APIError, createAuthMiddleware } from 'better-auth/api';
+import { deleteSessionCookie } from 'better-auth/cookies';
+import { generateRandomString } from 'better-auth/crypto';
 import { sql } from 'drizzle-orm';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins/two-factor';
@@ -9,6 +13,8 @@ import { isLocale, negotiateLocale, type Locale } from '@accrora/i18n';
 import type { Db } from './db/client.ts';
 import * as schema from './db/schema.ts';
 import { audit } from './audit.ts';
+import { googleProvider, type GoogleClaims, type GoogleSignInConfig } from './google.ts';
+import { isPlainAddress } from './mail.ts';
 import { resetMail, verificationMail } from './mail-content.ts';
 import type { MailService } from './mail-service.ts';
 
@@ -36,6 +42,114 @@ export interface AuthOptions {
   log: FastifyBaseLogger;
   publicWebUrl: string;
   secret: string;
+  /** Google ile giriş; yoksa kapalı (K86). */
+  google?: GoogleSignInConfig | null;
+  /**
+   * Kullanıcı başına parola kilidini (app.ts withPasswordLock ile aynı anahtar) dener; alınırsa bırakma işlevi,
+   * doluysa null. Google geri dönüşünde oturum açılırken tutulur: eşzamanlı parola sıfırlamasıyla yarışmaz (K90).
+   */
+  tryUserLock?: (userId: string) => Promise<(() => Promise<void>) | null>;
+}
+
+/** Google geri dönüşü isteğinin bağlamı (app.ts doldurur): doğrulanmış e-posta ve tutulan kullanıcı kilitleri. */
+export interface GoogleRequestState {
+  email?: string;
+  releases: (() => Promise<void>)[];
+}
+export const googleRequest = new AsyncLocalStorage<GoogleRequestState>();
+
+/** 2FA eklentisinin ikinci adım çerezi (better-auth/plugins/two-factor TWO_FACTOR_COOKIE_NAME). */
+const TWO_FACTOR_COOKIE = 'two_factor';
+const TWO_FACTOR_COOKIE_MAX_AGE = 600;
+const OAUTH_CALLBACK_PATH = '/callback/:id';
+
+/** Better Auth'un yönlendirme hatasındaki (APIError FOUND) Location değeri. */
+function locationOf(returned: unknown): string | undefined {
+  const headers = (returned as { headers?: unknown } | undefined)?.headers;
+  if (!headers) return undefined;
+  if (headers instanceof Headers) return headers.get('location') ?? undefined;
+  const h = headers as Record<string, string | undefined>;
+  return h.location ?? h.Location;
+}
+
+/**
+ * Google geri dönüşünü sıkılaştıran eklenti:
+ *  - sağlayıcı listesi yalnız bizim Google sağlayıcımız (google.ts);
+ *  - **2FA atlanamaz (K89):** Better Auth sosyal girişte 2FA'yı kendisi zorlamaz. Geri dönüş 2FA'lı bir
+ *    kullanıcıya oturum açtıysa oturum silinir, çerezi geçersiz kılınır ve 2FA eklentisinin ikinci adım durumu
+ *    (two_factor çerezi + doğrulama kaydı) kurulur; kullanıcı web giriş sayfasının kod adımına yönlenir;
+ *  - denetim kayıtları: Google ile giriş ve reddedilen bağlama.
+ */
+function googlePlugin(options: { db: Db; publicWebUrl: string; google: GoogleSignInConfig }): BetterAuthPlugin {
+  const { db, publicWebUrl } = options;
+  const provider = googleProvider(options.google, (claims: GoogleClaims) => {
+    const state = googleRequest.getStore();
+    if (state && typeof claims.email === 'string') state.email = claims.email.toLowerCase();
+  });
+  return {
+    id: 'accrora-google',
+    init() {
+      return { context: { socialProviders: [provider as never] } };
+    },
+    hooks: {
+      after: [{
+        matcher: (ctx) => ctx.path === OAUTH_CALLBACK_PATH,
+        handler: createAuthMiddleware(async (ctx) => {
+          const data = ctx.context.newSession;
+          const location = locationOf(ctx.context.returned);
+          if (!data) {
+            const error = location ? new URL(location, publicWebUrl).searchParams.get('error') : null;
+            const email = googleRequest.getStore()?.email;
+            if (error === 'account_not_linked' && email) {
+              const u = await db.execute<{ id: string }>(sql`select id from auth_user where email = ${email}`);
+              if (u.rows[0]) {
+                await audit(db, { tenantId: null, actorUserId: null, action: 'auth.google_link_refused', targetType: 'user', targetId: u.rows[0].id, metadata: { reason: 'local_email_unverified' } });
+              }
+            }
+            return;
+          }
+          const user = data.user as typeof data.user & { twoFactorEnabled?: boolean | null };
+          const twoFactor = user.twoFactorEnabled === true;
+          await audit(db, {
+            tenantId: null, actorUserId: user.id, action: 'auth.google_signed_in', targetType: 'user', targetId: user.id,
+            metadata: { twoFactor: twoFactor ? 'required' : 'not_enabled' },
+            ipAddress: data.session.ipAddress ?? null, userAgent: data.session.userAgent ?? null,
+          });
+          if (!twoFactor) return;
+          // Oturum açılmaz: 2FA eklentisinin e-posta/parola girişindeki ikinci adımın aynısı kurulur.
+          deleteSessionCookie(ctx, true);
+          await ctx.context.internalAdapter.deleteSession(data.session.token);
+          ctx.context.setNewSession(null);
+          const cookie = ctx.context.createAuthCookie(TWO_FACTOR_COOKIE, { maxAge: TWO_FACTOR_COOKIE_MAX_AGE });
+          const identifier = `2fa-${generateRandomString(20)}`;
+          const expiresAt = new Date(Date.now() + TWO_FACTOR_COOKIE_MAX_AGE * 1000);
+          await ctx.context.internalAdapter.createVerificationValue({ value: user.id, identifier, expiresAt });
+          await ctx.context.internalAdapter.createVerificationValue({ value: '0', identifier: `2fa-attempts-${identifier}`, expiresAt });
+          await ctx.setSignedCookie(cookie.name, identifier, ctx.context.secret, cookie.attributes);
+          // İkinci adımdan sonra gidilecek yer: Better Auth'un yönlendireceği site içi yol.
+          let next = '/tr/organizations';
+          if (location) {
+            const target = new URL(location, publicWebUrl);
+            if (target.origin === new URL(publicWebUrl).origin) next = `${target.pathname}${target.search}`;
+          }
+          const locale = next.split('/')[1] === 'en' ? 'en' : 'tr';
+          throw ctx.redirect(`${publicWebUrl}/${locale}/sign-in?twoFactor=1&next=${encodeURIComponent(next)}`);
+        }),
+      }],
+    },
+  };
+}
+
+/** Google kimliğinin kabul kuralları (K88): yalnız doğrulanmış, düz ASCII, küçük harfli adres. */
+async function validateGoogleUser(
+  { user, source }: { user: { email?: string | null; emailVerified?: unknown }; source: { method: string; action: string; oauth?: { providerId: string } | undefined } },
+): Promise<{ error: string; errorDescription?: string } | void> {
+  if (source.method !== 'oauth') return;
+  if (source.oauth?.providerId !== 'google') return { error: 'provider_not_allowed' };
+  if (user.emailVerified !== true) return { error: 'email_not_verified', errorDescription: 'the Google email address is not verified' };
+  if (source.action === 'sign-in') return;
+  const email = user.email ?? '';
+  if (!isPlainAddress(email) || email !== email.toLowerCase()) return { error: 'invalid_email', errorDescription: 'this email address cannot be used' };
 }
 
 /** Better Auth günlük iletilerinden e-posta adresleri ve bağlantılar maskelenir; ek bağımsız değişkenler yazılmaz. */
@@ -64,6 +178,15 @@ function mailLocale(request: Request | undefined): Locale {
 export function createAuth(options: AuthOptions) {
   const { db, mail, log, publicWebUrl } = options;
   const secure = publicWebUrl.startsWith('https://');
+  const google = options.google ?? null;
+  const tryUserLock = options.tryUserLock;
+  const tokenFields = ['accessToken', 'refreshToken', 'idToken', 'accessTokenExpiresAt', 'refreshTokenExpiresAt'] as const;
+  /** Google'ın belirteçleri saklanmaz (K87): sosyal hesap satırında belirteç alanları her zaman boş. */
+  const withoutTokens = <T extends Record<string, unknown>>(data: T, all: boolean): T => {
+    const out: Record<string, unknown> = { ...data };
+    for (const f of tokenFields) if (all || f in out) out[f] = null;
+    return out as T;
+  };
 
   return betterAuth({
     appName: 'Accrora',
@@ -104,7 +227,8 @@ export function createAuth(options: AuthOptions) {
         if (request?.headers.get(MAIL_SUPPRESS_HEADER) === '1') return;
         const locale = mailLocale(request);
         const url = `${publicWebUrl}/${locale}/reset-password#token=${encodeURIComponent(token)}`;
-        mail.enqueue('password_reset', resetMail(locale, { to: user.email, name: user.name, url }));
+        // Google açıkken iletide yalnız Google ile giren hesaplar için bir satır daha (herkese aynı ileti; K91).
+        mail.enqueue('password_reset', resetMail(locale, { to: user.email, name: user.name, url, google: !!google }));
       },
       async onPasswordReset({ user }) {
         await invalidateResetTokens(db, user.id);
@@ -124,6 +248,16 @@ export function createAuth(options: AuthOptions) {
         mail.enqueue('verification', verificationMail(locale, { to: user.email, name: user.name, url }));
       },
     },
+    // Google ile giriş (K86–K93): yalnız doğrulanmış e-posta; bağlama yalnız iki tarafta da doğrulanmış aynı
+    // adresle (requireLocalEmailVerified, varsayılan); bağlı hesapta her girişte belirteç yazılmaz.
+    user: { validateUserInfo: validateGoogleUser },
+    account: {
+      updateAccountOnSignIn: false,
+      accountLinking: { enabled: true, requireLocalEmailVerified: true, allowDifferentEmails: false, updateUserInfoOnLink: false },
+    },
+    // Durumu çözülemeyen geri dönüş hataları (ör. durum yok) Better Auth'un kendi hata sayfasına değil web giriş
+    // sayfasına gider; web dil önekini ekler.
+    onAPIError: { errorURL: `${publicWebUrl}/sign-in?google=error` },
     session: {
       expiresIn: 60 * 60 * 24 * 7,
       updateAge: 60 * 60 * 24,
@@ -143,6 +277,8 @@ export function createAuth(options: AuthOptions) {
         '/reset-password': { window: 60, max: 5 },
         '/reset-password/*': { window: 60, max: 5 },
         '/two-factor/*': { window: 60, max: 5 },
+        '/sign-in/social': { window: 60, max: 10 },
+        '/callback/*': { window: 60, max: 10 },
       },
     },
     // https kökte (üretim) tüm kimlik çerezleri `__Host-` önekli: Secure, Path=/, Domain yok (K73). Better Auth
@@ -154,8 +290,31 @@ export function createAuth(options: AuthOptions) {
       ipAddress: { ipAddressHeaders: [CLIENT_IP_HEADER] },
       defaultCookieAttributes: { httpOnly: true, sameSite: 'lax', secure, path: '/' },
     },
-    plugins: [twoFactor({ issuer: 'Accrora' })],
+    // Sıra önemli: Google eklentisinin geri dönüş kancası 2FA eklentisinden bağımsızdır (2FA eklentisi yalnız
+    // /sign-in/email gibi yolları eşler).
+    plugins: [twoFactor({ issuer: 'Accrora' }), ...(google ? [googlePlugin({ db, publicWebUrl, google })] : [])],
     databaseHooks: {
+      account: {
+        create: {
+          async before(account) {
+            return { data: withoutTokens(account, account.providerId !== 'credential') };
+          },
+          async after(account) {
+            if (account.providerId !== 'google') return;
+            const others = await db.execute<{ n: number }>(sql`select count(*)::int as n from auth_account where user_id = ${account.userId} and id <> ${account.id}`);
+            const linked = (others.rows[0]?.n ?? 0) > 0;
+            await audit(db, {
+              tenantId: null, actorUserId: account.userId, action: linked ? 'auth.google_linked' : 'auth.google_signed_up',
+              targetType: 'user', targetId: account.userId, metadata: { provider: 'google' },
+            });
+          },
+        },
+        update: {
+          async before(data) {
+            return { data: withoutTokens(data, false) };
+          },
+        },
+      },
       user: {
         create: {
           async after(user) {
@@ -165,6 +324,17 @@ export function createAuth(options: AuthOptions) {
       },
       session: {
         create: {
+          // Google geri dönüşünde oturum, kullanıcının parola kilidi tutularak açılır; kilit isteğin sonunda bırakılır
+          // (app.ts). Aynı anda süren bir parola sıfırlaması varsa giriş reddedilir: sıfırlamanın kapattığı
+          // oturumların arasından yeni bir oturum sızamaz (K90).
+          async before(session, ctx) {
+            if (ctx?.path !== OAUTH_CALLBACK_PATH || !tryUserLock) return;
+            const state = googleRequest.getStore();
+            const release = await tryUserLock(session.userId);
+            if (!release) throw new APIError('CONFLICT', { code: 'concurrent_change', message: 'another password change is in progress; retry' });
+            if (state) state.releases.push(release);
+            else await release();
+          },
           async after(session) {
             await audit(db, {
               tenantId: null,

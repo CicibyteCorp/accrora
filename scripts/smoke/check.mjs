@@ -32,6 +32,11 @@ for (const page of ['accounts', 'journal', 'journal/new', 'ledger-settings']) {
   out.push([`page ${page}`, r.status]);
 }
 out.push(['ledger api anon', (await fetch(base + `/api/v1/organizations/${fakeOrg}/journal-entries`)).status]);
+// K86: Google ile giriş yapılandırılmamış: sağlayıcı listesi kapalı, sosyal uçlar 404, sayfada düğme yok.
+out.push(['providers', await (await fetch(base + '/api/v1/auth/providers')).text()]);
+out.push(['google start off', (await fetch(base + '/api/auth/sign-in/social', { method: 'POST', headers: h, body: JSON.stringify({ provider: 'google' }) })).status]);
+out.push(['google callback off', (await fetch(base + '/api/auth/callback/google?code=x&state=y', { redirect: 'manual' })).status]);
+out.push(['google button off', /Google ile devam et/.test(await (await fetch(base + '/tr/sign-in')).text())]);
 for (const o of out) console.log(...o);
 // Beklenen değerler: biri tutmazsa duman testi başarısız olur.
 const expected = {
@@ -56,6 +61,10 @@ const expected = {
   'page forgot-password': 200,
   'page reset-password': 200,
   'encoded v1 path anon': 401,
+  providers: '{"google":false}',
+  'google start off': 404,
+  'google callback off': 404,
+  'google button off': false,
 };
 let failed = 0;
 for (const [name, value] of out) {

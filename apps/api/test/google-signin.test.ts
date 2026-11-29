@@ -1,4 +1,4 @@
-// Google ile kayıt / giriş (DECISIONS K85–K92). Gerçek Google'a hiçbir istek gitmez: sahte OIDC sağlayıcısı
+// Google ile kayıt / giriş (DECISIONS K86–K93). Gerçek Google'a hiçbir istek gitmez: sahte OIDC sağlayıcısı
 // (helpers/fake-oidc.ts) 127.0.0.1'de çalışır, id_token'ları bir test anahtarıyla imzalar.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,7 +59,9 @@ async function google(s: Session, identity: FakeIdentity, body: Record<string, u
   assert.equal(r.statusCode, 200, r.body);
   const callbackPath = await authorize(r.json().url);
   const cb = await s.get(callbackPath);
-  return { cb, callbackPath, location: String(cb.headers.location ?? '') };
+  // Better Auth site içi yolu göreli yazar; tarayıcı onu geri dönüşün kökenine (web kökeni) göre çözer.
+  const raw = cb.headers.location;
+  return { cb, callbackPath, location: raw === undefined ? '' : new URL(String(raw), PUBLIC_WEB_URL).href };
 }
 
 const hasSession = (s: Session) => /session_token=/.test(s.cookie);
@@ -352,6 +354,25 @@ describe('sign-up and sign-in', () => {
   });
 });
 
+describe('database guarantees (0019)', () => {
+  test('the database refuses provider tokens on social accounts and a second owner of one Google account', async () => {
+    const s = new Session(t, nextIp());
+    const sub = nextSub();
+    await google(s, { sub, email: 'db-guard@gmail.test', email_verified: true });
+    const u = await userByEmail('db-guard@gmail.test');
+    const other = await signUp(t, 'db-guard-other@x.test');
+    const otherId = (await other.get('/v1/me')).json().user.id;
+    const insert = (id: string, userId: string, accountId: string, token: string | null) => db.owner.query(
+      `insert into auth_account (id, account_id, provider_id, user_id, access_token, created_at, updated_at) values ($1, $2, 'google', $3, $4, now(), now())`,
+      [id, accountId, userId, token]);
+    await assert.rejects(insert('acc-guard-1', otherId, sub, null), (e: { code?: string }) => e.code === '23505', 'one Google account, one user');
+    await assert.rejects(insert('acc-guard-2', otherId, nextSub(), 'ya29.token'), (e: { code?: string }) => e.code === '23514', 'no stored token');
+    await assert.rejects(db.owner.query(`update auth_account set refresh_token = 'x' where user_id = $1 and provider_id = 'google'`, [u.id]), (e: { code?: string }) => e.code === '23514');
+    // Parola hesabı etkilenmez.
+    assert.equal((await db.owner.query(`select count(*)::int as n from auth_account where provider_id = 'credential' and password is not null`)).rows[0].n > 0, true);
+  });
+});
+
 describe('linking and account pre-hijacking', () => {
   test('an unverified password account with the same email is not linked; the attacker gains nothing', async () => {
     const attacker = new Session(t, nextIp());
@@ -438,10 +459,10 @@ describe('two-factor authentication cannot be bypassed', () => {
     const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
     assert.equal((await s.post('/auth/two-factor/verify-totp', { code: totp(secret) })).statusCode, 200);
     const u = await userByEmail('tfa-google@x.test');
-    const before = await sessionCount(u.id);
 
     const sub = nextSub();
     for (let i = 0; i < 2; i++) {
+      const before = await sessionCount(u.id);
       // İlk sefer bağlama, ikinci sefer bağlı hesapla giriş.
       const g = new Session(t, nextIp());
       const { cb, callbackPath, location } = await google(g, { sub, email: 'tfa-google@x.test', email_verified: true });

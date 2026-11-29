@@ -33,7 +33,7 @@ export function AcceptInvitation({ locale }: { locale: Locale }) {
           {t(locale, 'invite.accept.signInFirst')}{' '}
           <Link href={`/${locale}/sign-in?next=${encodeURIComponent(here)}`}>{t(locale, 'nav.signIn')}</Link>
           {' · '}
-          <Link href={`/${locale}/sign-up`}>{t(locale, 'nav.signUp')}</Link>
+          <Link href={`/${locale}/sign-up?next=${encodeURIComponent(here)}`}>{t(locale, 'nav.signUp')}</Link>
         </p>
       ) : (
         <button className="button primary" type="button" onClick={() => void onAccept()} disabled={!token}>

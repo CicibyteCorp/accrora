@@ -91,7 +91,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
   app.addHook('preHandler', async (request) => {
     const route = request.routeOptions.url;
-    if (!route?.startsWith('/v1/') || route === '/v1/health') return;
+    // Oturumsuz uçlar: sağlık ve hangi giriş yöntemlerinin açık olduğu (Google, K86).
+    if (!route?.startsWith('/v1/') || route === '/v1/health' || route === '/v1/auth/providers') return;
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
     if (!session) throw new HttpError(401, 'unauthenticated', 'sign in required');
     request.accroraUser = {

@@ -4,10 +4,14 @@ import type { FeatureId } from './features.ts';
 /** Paragraf, madde listesi veya tablo. */
 export type Block = string | { list: readonly string[] } | { table: { head: readonly string[]; rows: readonly (readonly string[])[] } };
 
+/** Yalnız bir giriş yöntemi açıkken gösterilen içerik (ör. Google ile giriş; lib/site/providers.ts süzer). */
+export type Requirement = 'google';
+
 export interface Section {
   id: string;
   heading: string;
   body: readonly Block[];
+  requires?: Requirement;
 }
 
 export interface DocPage {
@@ -17,6 +21,13 @@ export interface DocPage {
   updated: string;
   intro: readonly string[];
   sections: readonly Section[];
+}
+
+export interface CookieRow {
+  name: string;
+  purpose: string;
+  duration: string;
+  requires?: Requirement;
 }
 
 export interface Card {
@@ -69,5 +80,5 @@ export interface SiteContent {
   };
   privacy: DocPage;
   terms: DocPage;
-  cookies: DocPage & { cookieTable: readonly { name: string; purpose: string; duration: string }[]; tableHead: readonly [string, string, string] };
+  cookies: DocPage & { cookieTable: readonly CookieRow[]; tableHead: readonly [string, string, string] };
 }

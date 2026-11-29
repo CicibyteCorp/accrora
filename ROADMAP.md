@@ -199,6 +199,27 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/s
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 
+## Google ile kayıt / giriş (dal `m1-google-signin`)
+
+Dal: `m1-google-signin` (2026-11-29, `site` `461b3fb` üzerine; sonra `origin/site` `51f7fd5` ve `origin/main` `4fe919d` birleştirildi; `main`'e birleştirilmedi — inceleme oturumu doğrular ve birleştirir). Migrasyon `0019_google_accounts` (tekil `(provider_id, account_id)` dizini + sosyal hesapta belirteç yasağı CHECK). Kararlar K86–K93. Testler yalnız sahte OIDC sağlayıcısıyla (`apps/api/test/helpers/fake-oidc.ts`, E2E `scripts/e2e/fake-oidc.mjs`); gerçek Google'a istek yok, `~/accrora/secrets/google.env` okunmadı ve hiçbir yere bağlanmadı.
+
+- [x] Açma/kapama: iki değişken birlikte açar, biri eksikse sunucu başlamaz, ikisi de yoksa uçlar 404 ve düğme yok; `GET /v1/auth/providers` (K86)
+- [x] Kendi Google sağlayıcımız: yalnız `openid email profile`, PKCE S256, state, nonce, id_token JWKS/iss/aud/azp/exp/iat/nonce denetimi; Google belirteçleri ve fotoğraf saklanmaz (K87)
+- [x] Yalnız doğrulanmış e-posta, küçük harf, ASCII dışı/benzer harfli adres reddi, ad temizliği; doğrulanmamış parola hesabına bağlama reddi (ön ele geçirme), doğrulanmış hesaba aynı adresle örtük bağlama, bağlı hesap `sub` ile (K88)
+- [x] 2FA atlanamaz: geri dönüşte oturum silinir, ikinci adım kurulur (K89)
+- [x] Çift geri dönüş / sıfırlamayla yarış: state kilidi, kullanıcı parola kilidi (K90)
+- [x] Yalnız Google ile giren hesap: sıfırlama parola belirler, yanıt ve ileti herkese aynı (K91)
+- [x] Sınırlar (K78 kovası), kapalı bağlama/belirteç uçları, `%`/`//` yolları, geri dönüş parametre listesi, günlükte code/state maskeli, denetim kayıtları (K92)
+- [x] Web TR/EN: marka kurallarına uygun düğme (yerel "G" SVG), tam sayfa yönlendirme, hata durumları (iptal, doğrulanmamış, bağlama reddi), davetten gelen kayıt; gizlilik politikasında Google bölümü ve çerez bildiriminde `state` çerezi yalnız Google açıkken (K93, koordinatör eki)
+- [x] Alt bilgide "Inc.." çift noktası düzeltildi (TR/EN; koordinatör eki)
+- [ ] **Kurucu/koordinatör işi (bu dalda yapılmadı):** Google onay ekranının yayımlanması, gerçek kullanıcılar, `google.env`'in hazırlık/üretim API'sine bağlanması ve gerçek hesapla deneme. Kayıtlı yönlendirme adresleri: `https://accrora.cicibyte.com/api/auth/callback/google`, `http://127.0.0.1:8060/api/auth/callback/google`, `http://localhost:8060/api/auth/callback/google`
+- [ ] Hazırlık/üretimde 0019 migrasyonu: inceleme oturumunun yayınıyla (migrate konteyneri uygular; mevcut satırlar yalnız `credential`, çakışma beklenmez)
+
+Önce başarısız testler `15267b5`: API `google-signin.test.ts` 25 testin 23'ü, web `google.test.ts` + `site.test.ts` çerez testi 20 testin 8'i, Playwright `google.spec.ts` 10 testin 10'u (masaüstü + mobil). Alt bilgi `9b92c23`: web `site.test.ts` 16 testin 1'i.
+
+Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/google`):
+`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/google bash scripts/remote-test.sh` → core 43, i18n 6, api-client 8, web 34, api 458 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti (Google kapalıyken sağlayıcı listesi, 404 uçlar, düğme yok); site duman testi 1039/1039; Playwright 33 geçti, 1 atlandı (Google 10/10); API/web günlüklerinde belirteç, code veya state yok.
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma

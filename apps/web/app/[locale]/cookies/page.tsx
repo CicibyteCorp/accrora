@@ -2,6 +2,8 @@ import { localeFrom } from '../../../lib/locale.ts';
 import { siteContent } from '../../../lib/site/content.ts';
 import { marketingMetadata } from '../../../lib/site/metadata.ts';
 import { BlockView } from '../../../components/site-doc.tsx';
+import { authProviders } from '../../../lib/auth-providers.ts';
+import { cookieRows } from '../../../lib/site/providers.ts';
 
 export async function generateMetadata({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await localeFrom(params);
@@ -15,6 +17,8 @@ export default async function Cookies({ params }: { params: Promise<{ locale: st
   const s = siteContent[locale];
   const c = s.cookies;
   const [list, ...rest] = c.sections;
+  // Google ile girişin durum çerezi yalnız Google açıkken listelenir (K93).
+  const rows = cookieRows(c.cookieTable, await authProviders());
   return (
     <article className="doc">
       <header className="doc-head">
@@ -30,7 +34,7 @@ export default async function Cookies({ params }: { params: Promise<{ locale: st
             <table className="doc-table">
               <thead><tr>{c.tableHead.map((h) => <th key={h} scope="col">{h}</th>)}</tr></thead>
               <tbody>
-                {c.cookieTable.map((k) => (
+                {rows.map((k) => (
                   <tr key={k.name}><th scope="row"><code>{k.name}</code></th><td>{k.purpose}</td><td>{k.duration}</td></tr>
                 ))}
               </tbody>

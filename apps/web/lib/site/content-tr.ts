@@ -284,6 +284,24 @@ export const tr: SiteContent = {
         ],
       },
       {
+        id: 'google-sign-in',
+        heading: 'Google ile giriş',
+        requires: 'google',
+        body: [
+          '“Google ile devam et” seçeneğini kullanırsanız kimliğinizi Google doğrular (Avrupa Ekonomik Alanı ve İsviçre’deki kullanıcılar için Google Ireland Limited, diğerleri için Google LLC). Bu giriş adımı için Google bağımsız veri sorumlusudur ve Google’ın kendi gizlilik politikası geçerlidir: https://policies.google.com/privacy. Sayfalarımız Google betiği yüklemez; tarayıcınız Google’ın giriş sayfasına gider ve geri döner.',
+          {
+            list: [
+              'Google’dan aldığımız veriler yalnız şunlardır: adınız, e-posta adresiniz, bu adresin Google tarafından doğrulanıp doğrulanmadığı ve Google hesap kimliğiniz (“sub” tanımlayıcısı).',
+              'Bunları hesabınızı açmak veya bulmak ve sizi giriş yaptırmak için kullanırız (hukuki sebep: sözleşmenin ifası; KVKK m. 5/2-c, GDPR m. 6/1-b). Yalnız Google’ın doğruladığı e-posta adresi kabul edilir.',
+              'Google hesabınızdaki profil fotoğrafı saklanmaz. Google’ın erişim, yenileme ve kimlik belirteçleri saklanmaz.',
+              'Google’dan yalnız temel giriş izinlerini (openid, email, profile) isteriz; Gmail, Drive, kişiler veya başka bir Google verisine erişimimiz yoktur, çevrimdışı erişim istenmez.',
+              'Google hesap kimliğiniz, bir sonraki girişte sizi tanımak için hesabınız durdukça hesabınızla birlikte saklanır.',
+              'Giriş sırasında kısa ömürlü, kesinlikle gerekli bir çerez (state) Google’ın yanıtını tarayıcınıza bağlar; ayrıntı çerez bildiriminde.',
+            ],
+          },
+        ],
+      },
+      {
         id: 'transfers',
         heading: '6. Yurt dışına aktarım',
         body: [
@@ -452,6 +470,7 @@ export const tr: SiteContent = {
     cookieTable: [
       { name: 'session_token', purpose: 'Giriş yaptığınızı hatırlar (oturum).', duration: '7 gün; kullandıkça yenilenir, çıkışta silinir' },
       { name: 'two_factor', purpose: 'İki adımlı doğrulama açıksa, girişin ikinci adımı tamamlanana kadar ilk adımı hatırlar.', duration: '10 dakika' },
+      { name: 'state', requires: 'google', purpose: 'Yalnız Google ile girişte: Google’ın yanıtını bu tarayıcıya bağlar; başka yerde başlatılmış bir girişin burada tamamlanmasını önler (CSRF koruması).', duration: '5 dakika; Google’dan dönünce silinir' },
     ],
   },
 };

@@ -157,3 +157,22 @@ address { font-style: normal; }
   .contact-list { grid-template-columns: 1fr; }
   .contact-list dd { margin-bottom: 8px; }
 }
+
+/* "Google ile devam et" (DECISIONS K93): Google Sign-In marka kuralları — açık tema #FFFFFF zemin, #747775 kenar,
+   #1F1F1F yazı; koyu tema #131314 zemin, #8E918F kenar, #E3E3E3 yazı; 40 px yükseklik, 12 px iç boşluk, "G" 20 px ve
+   yazıyla arasında 10 px. Yazı tipi Roboto (yüklenmez; cihazda varsa), yoksa sistem yazı tipi. */
+.google-button {
+  display: inline-flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 40px; padding: 0 12px; width: 100%;
+  background: #ffffff; color: #1f1f1f; border: 1px solid #747775; border-radius: 4px;
+  font-family: Roboto, system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+  font-size: 14px; font-weight: 500; line-height: 20px; letter-spacing: 0.25px; cursor: pointer;
+}
+.google-button img { width: 20px; height: 20px; flex: none; }
+.google-button:disabled { opacity: 0.6; cursor: default; }
+.google-button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (prefers-color-scheme: dark) {
+  .google-button { background: #131314; color: #e3e3e3; border-color: #8e918f; }
+}
+.or-divider { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; }
+.or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }

@@ -1,12 +1,18 @@
 'use client';
 import { useState, type FormEvent } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { GoogleButton } from './google-button.tsx';
 import { ResendVerification } from './resend-verification.tsx';
 import { SpamNote } from './spam-note.tsx';
 
-export function SignUpForm({ locale }: { locale: Locale }) {
+export function SignUpForm({ locale, google = false }: { locale: Locale; google?: boolean }) {
+  const params = useSearchParams();
+  // Davetten gelindiyse Google ile kayıttan sonra davet sayfasına dönülür (yalnız site içi yol).
+  const nextParam = params.get('next');
+  const next = nextParam && nextParam.startsWith(`/${locale}/`) && !nextParam.startsWith('//') ? nextParam : undefined;
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -39,6 +45,12 @@ export function SignUpForm({ locale }: { locale: Locale }) {
   }
   return (
     <form className="stack card" onSubmit={onSubmit}>
+      {google && (
+        <>
+          <GoogleButton locale={locale} {...(next ? { next } : {})} onError={(key) => setError(t(locale, key))} />
+          <p className="or-divider" aria-hidden="true">{t(locale, 'auth.google.or')}</p>
+        </>
+      )}
       <label>
         {t(locale, 'auth.name')}
         <input name="name" autoComplete="name" required maxLength={200} />

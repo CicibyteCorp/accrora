@@ -1,5 +1,6 @@
 import { buildApp } from './app.ts';
 import { parseTrustProxy } from './client-ip.ts';
+import { googleFromEnv } from './google.ts';
 import { mailerFromEnv } from './mail.ts';
 import { scannerFromEnv } from './malware.ts';
 
@@ -15,6 +16,8 @@ const host = process.env.HOST ?? '127.0.0.1';
 const trustProxy = parseTrustProxy(process.env.TRUST_PROXY);
 // Zararlı yazılım taraması (K74): production'da CLAMD_HOST zorunlu; kapatma yalnız açık NODE_ENV=test/development ile.
 const scanner = scannerFromEnv(process.env);
+// Google ile giriş (K86): iki değişken de varsa açık, yalnız biri varsa başlamaz, hiçbiri yoksa kapalı.
+const google = googleFromEnv(process.env);
 
 let app: Awaited<ReturnType<typeof buildApp>> | undefined;
 // E-posta: SMTP ayarları tam → SMTP; kısmi → başlamaz; yok → production dışında gönderim kapalı (K24).
@@ -29,6 +32,7 @@ app = await buildApp({
   scanner,
   mailer,
   logger: true,
+  google,
   ...(trustProxy ? { trustProxy } : {}),
 });
 await app.listen({ port, host });

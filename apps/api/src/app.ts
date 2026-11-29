@@ -3,7 +3,9 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
 import { fromNodeHeaders } from 'better-auth/node';
-import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, invalidateResetTokens } from './auth.ts';
+import { negotiateLocale } from '@accrora/i18n';
+import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, googleRequest, invalidateResetTokens, type GoogleRequestState } from './auth.ts';
+import type { GoogleSignInConfig } from './google.ts';
 import { createDb } from './db/client.ts';
 import { HttpError, sendError, withNoTransform } from './http.ts';
 import { isPlainAddress, type Mailer } from './mail.ts';
@@ -38,6 +40,8 @@ export interface AppOptions {
   mailLimits?: Partial<MailLimits>;
   /** Hesabın varlığını süreden belli etmemek için parola sıfırlama ve doğrulama yeniden gönderme yanıtlarının en kısa süresi. */
   authResponseFloorMs?: number;
+  /** Google ile giriş (server.ts googleFromEnv); yoksa kapalı: düğme görünmez, uç noktalar 404 (K86). */
+  google?: GoogleSignInConfig | null;
 }
 
 export interface RouteInfo {
@@ -98,17 +102,38 @@ export function redactRequestUrl(url: string): string {
     } catch {
       name = key;
     }
-    return isAuth || /token/i.test(name) ? `${key}=[redacted]` : pair;
+    return isAuth || /token/i.test(name) || OAUTH_QUERY_SECRETS.test(name) ? `${key}=[redacted]` : pair;
   });
   return `${outPath}?${pairs.join('&')}`;
 }
+
+/** Her yolda maskelenen OAuth sorgu değerleri (Google geri dönüşünün code/state'i, K92). */
+const OAUTH_QUERY_SECRETS = /^(code|state|nonce|code_verifier|code_challenge)$/i;
 
 /** Better Auth gövdesinde ve sorgusunda yönlendirme taşıyan alanlar. */
 const REDIRECT_FIELDS = ['callbackURL', 'redirectTo', 'newUserCallbackURL', 'errorCallbackURL'] as const;
 /** Yanıt süresi en az `authResponseFloorMs` olan, hesabın varlığını sızdırabilecek kimlik uç noktaları. */
 const FLOORED_AUTH_PATHS = new Set([`${AUTH_BASE_PATH}/request-password-reset`, `${AUTH_BASE_PATH}/send-verification-email`]);
 /** Better Auth uçları: ham oturum belirteci döndürür veya ister; yerine /v1/me/sessions (K75). */
-const BLOCKED_AUTH_ENDPOINTS = new Set(['/list-sessions', '/revoke-session']);
+const BLOCKED_AUTH_ENDPOINTS = new Set(['/list-sessions', '/revoke-session',
+  // Sosyal hesap bağlama/çözme ve sağlayıcı belirteci uçları kapalı (K92): bağlama yalnız Google ile girişte, kendi
+  // kurallarımızla; Google belirteçleri saklanmadığı için belirteç/hesap bilgisi uçlarının işi yok.
+  '/link-social', '/unlink-account', '/get-access-token', '/refresh-token', '/account-info', '/list-accounts']);
+/** /sign-in/social gövdesinde izin verilen alanlar: kapsam, ek parametre, id_token, giriş ipucu kabul edilmez. */
+const SOCIAL_FIELDS = new Set(['provider', 'callbackURL', 'newUserCallbackURL', 'errorCallbackURL', 'disableRedirect']);
+/** Google geri dönüşünde izin verilen sorgu parametreleri (her biri en çok bir kez). */
+const CALLBACK_PARAMS = new Set(['code', 'state', 'error', 'error_description', 'error_uri', 'scope', 'authuser', 'prompt', 'hd', 'iss']);
+
+/** Aynı adlı çerez birden çok kez yazıldıysa (ör. oturum çerezi önce yazılıp sonra silindiyse) yalnız sonuncusu gider. */
+export function lastCookieWins(cookies: string[]): string[] {
+  const byName = new Map<string, string>();
+  for (const c of cookies) {
+    const name = c.slice(0, Math.max(0, c.indexOf('='))).trim();
+    byName.delete(name);
+    byName.set(name, c);
+  }
+  return [...byName.values()];
+}
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
@@ -261,7 +286,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const mail = new MailService({ db, mailer: options.mailer, log: app.log, ...(options.mailLimits ? { limits: options.mailLimits } : {}) });
   mailRegistry.set(app, mail);
   // Parola işlemleri için kullanıcı başına oturum kilidi: ayrı küçük havuz (ana havuzu tıkayıp kilitlenmesin).
-  const lockPool = new pg.Pool({ connectionString: options.databaseUrl, max: 4, application_name: 'accrora-api-locks' });
+  const lockPool = new pg.Pool({ connectionString: options.databaseUrl, max: 8, application_name: 'accrora-api-locks' });
   app.addHook('onClose', async () => {
     // Arka planda bekleyen gönderimler bitmeden veritabanı havuzu kapanmaz.
     await mail.idle();
@@ -290,7 +315,32 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       client.release();
     }
   }
-  const auth = createAuth({ db, mail, log: app.log, publicWebUrl, secret: options.authSecret });
+  /** Danışma kilidini bekleme olmadan dener: alınırsa bırakma işlevi, doluysa null. */
+  async function tryLock(key: string): Promise<(() => Promise<void>) | null> {
+    const client = await lockPool.connect();
+    try {
+      const got = await client.query<{ ok: boolean }>(`select pg_try_advisory_lock(hashtextextended($1, 0)) as ok`, [key]);
+      if (!got.rows[0]?.ok) {
+        client.release();
+        return null;
+      }
+    } catch (error) {
+      client.release();
+      throw error;
+    }
+    return async () => {
+      try {
+        await client.query(`select pg_advisory_unlock(hashtextextended($1, 0))`, [key]);
+      } finally {
+        client.release();
+      }
+    };
+  }
+  const google = options.google ?? null;
+  const auth = createAuth({
+    db, mail, log: app.log, publicWebUrl, secret: options.authSecret, google,
+    tryUserLock: (userId) => tryLock(`accrora.password:${userId}`),
+  });
   const floorMs = options.authResponseFloorMs ?? 300;
   const limiter = new RateLimiter(db, options.authLimits);
 
@@ -371,6 +421,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   app.get('/v1/health', async () => ({ status: 'ok' as const }));
+  // Oturumsuz: web giriş/kayıt sayfaları ve yasal metinler Google bölümünü buna göre gösterir (K86).
+  app.get('/v1/auth/providers', async () => ({ google: google !== null }));
 
   // Better Auth: web /api/auth/* isteğini /auth/* olarak iletir. Better Auth'a tarayıcının
   // gördüğü adres verilir; e-postadaki bağlantılar ve çerezler doğru köke yazılır.
@@ -382,8 +434,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       const url = new URL(`${publicWebUrl}${PUBLIC_API_PREFIX}${request.url}`);
       if (!url.pathname.startsWith(`${AUTH_BASE_PATH}/`)) return sendError(reply, 404, 'not_found', 'not found');
       // Ham oturum belirteci döndüren / isteyen uçlar dışarı kapalı: liste ve iptal /v1/me/sessions'ta (K75).
-      const authEndpoint = url.pathname.slice(AUTH_BASE_PATH.length).replace(/\/+$/, '').toLowerCase();
+      const rawEndpoint = url.pathname.slice(AUTH_BASE_PATH.length);
+      // Yüzde kodlu veya çift bölülü kimlik yolu kabul edilmez: aşağıdaki uç noktaya özgü denetimler (Google,
+      // giriş sınırı, sıfırlama kilidi) Better Auth'un yönlendiricisiyle aynı yolu görmeli (K92).
+      if (rawEndpoint.includes('%') || rawEndpoint.includes('//')) return sendError(reply, 404, 'not_found', 'not found');
+      const authEndpoint = rawEndpoint.replace(/\/+$/, '').toLowerCase();
       if (BLOCKED_AUTH_ENDPOINTS.has(authEndpoint)) return sendError(reply, 404, 'not_found', 'not found');
+      const isSocial = authEndpoint === '/sign-in/social';
+      const isCallback = authEndpoint === '/callback' || authEndpoint.startsWith('/callback/');
+      // Google kapalıyken sosyal uçlar yoktur; açıkken geri dönüş yalnız GET /callback/google.
+      if ((isSocial || isCallback) && !google) return sendError(reply, 404, 'not_found', 'not found');
+      if (isCallback && (request.method !== 'GET' || authEndpoint !== '/callback/google')) return sendError(reply, 404, 'not_found', 'not found');
       // Köken (K45): durum değiştiren her kimlik isteği yalnız web kökeninden; kardeş alt alan adı da reddedilir.
       // Better Auth çerezsiz isteklerde kökeni denetlemediği için (ör. parola sıfırlama isteği) burada zorlanır.
       if (request.method !== 'GET' && request.headers.origin !== allowedOrigin) {
@@ -401,13 +462,28 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
           locale ??= target.pathname.split('/')[1];
         }
       }
+      // Google girişini başlatma: yalnız sabit alanlar, sorgu dizesi yok (kapsam/parametre/id_token enjeksiyonu yok).
+      if (isSocial) {
+        const fields = body ? Object.keys(body) : [];
+        if (url.search || !body || fields.some((f) => !SOCIAL_FIELDS.has(f)) || body.provider !== 'google'
+          || ('disableRedirect' in body && typeof body.disableRedirect !== 'boolean')) {
+          return sendError(reply, 400, 'invalid_request', 'invalid request');
+        }
+      }
+      // Geri dönüş: bilinen parametreler, her biri bir kez.
+      if (isCallback) {
+        const keys = [...url.searchParams.keys()];
+        if (keys.some((k) => !CALLBACK_PARAMS.has(k)) || new Set(keys).size !== keys.length) {
+          return sendError(reply, 400, 'invalid_request', 'invalid request');
+        }
+      }
       // E-posta alanı: tek, düz, en çok 254 karakterlik adres (başlık enjeksiyonu ve aşırı uzunluk burada durur).
       if (body && 'email' in body && !isPlainAddress(body.email)) {
         return sendError(reply, 400, 'invalid_request', 'invalid email address');
       }
       // IP ve hesap başına kalıcı sınırlar (K71): e-posta tetikleyen uçlarda tek adres tür havuzunu tüketemez (K50).
       const accountEmail = typeof body?.email === 'string' ? body.email : undefined;
-      const limit = request.method === 'POST' ? await limiter.beforeAuth(authEndpoint, request.ip, accountEmail) : 'ok';
+      const limit = request.method === 'POST' || isCallback ? await limiter.beforeAuth(authEndpoint, request.ip, accountEmail) : 'ok';
       if (limit === 'limited') return sendError(reply, 429, 'rate_limited', 'too many requests');
       // Giriş: hak parola denetiminden önce atomik ayrılır, başarılı yanıtta geri verilir (K79).
       let signInSlots: string[] | null = [];
@@ -442,13 +518,35 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         passwordUser = (await auth.api.getSession({ headers: fromNodeHeaders(request.headers) }))?.user.id;
         if (!passwordUser) return sendError(reply, 401, 'unauthenticated', 'sign in required');
       }
-      const response = await withPasswordLock(passwordUser, async () => {
+      // Aynı Google durumuyla (state) eşzamanlı ikinci geri dönüş beklemeden reddedilir: kod bir kez değiş tokuş
+      // edilir, en çok bir oturum açılır (K90). Sıradaki tekrar, durum kaydı silindiği için Better Auth'ta düşer.
+      let releaseState: (() => Promise<void>) | null = null;
+      if (isCallback) {
+        const state = url.searchParams.get('state');
+        if (state) {
+          releaseState = await tryLock(`accrora.oauth-state:${state}`);
+          if (!releaseState) {
+            const locale = negotiateLocale(request.headers['accept-language']);
+            return reply.status(302).header('location', `${publicWebUrl}/${locale}/sign-in?google=error&error=concurrent_change`).send();
+          }
+        }
+      }
+      const googleState: GoogleRequestState = { releases: [] };
+      const run = () => withPasswordLock(passwordUser, async () => {
         const res = await auth.handler(new Request(url, init));
         if (passwordUser && res.status === 200 && endpoint === `${AUTH_BASE_PATH}/change-password`) {
           await invalidateResetTokens(db, passwordUser);
         }
         return res;
       });
+      let response: Awaited<ReturnType<typeof run>>;
+      try {
+        response = isCallback ? await googleRequest.run(googleState, run) : await run();
+      } finally {
+        // Geri dönüşte oturum açılırken alınan kullanıcı kilitleri ve durum kilidi yanıt hazır olunca bırakılır.
+        for (const release of googleState.releases) await release();
+        if (releaseState) await releaseState();
+      }
       if (response === 'busy') return sendError(reply, 409, 'concurrent_change', 'another password change is in progress; retry');
       // Yalnız yanlış parola (401) hakkı tüketir; diğer her yanıtta ayrılan hak geri verilir.
       if (signInSlots.length && response.status !== 401) await limiter.releaseSignIn(signInSlots);
@@ -466,7 +564,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       response.headers.forEach((value, key) => {
         if (key !== 'set-cookie') reply.header(key, value);
       });
-      const cookies = response.headers.getSetCookie();
+      const cookies = lastCookieWins(response.headers.getSetCookie());
       if (cookies.length) reply.header('set-cookie', cookies);
       return reply.send(response.body ? await response.text() : null);
     },

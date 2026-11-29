@@ -200,3 +200,12 @@ test('signed-in user: only the strictly necessary session cookie, app links stil
   await expect(page).toHaveURL(/\/en\/sign-in$/);
   await expectMenu(page, 'en', false);
 });
+
+test('footer copyright line has no doubled period (TR and EN)', async ({ page }) => {
+  for (const locale of ['tr', 'en']) {
+    await page.goto(`/${locale}`);
+    const line = await page.locator('footer .footer-copy').innerText();
+    expect(line).toContain('CiciByte Technology, Inc.');
+    expect(line).not.toContain('..');
+  }
+});

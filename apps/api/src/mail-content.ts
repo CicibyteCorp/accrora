@@ -42,7 +42,7 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-type BodyKey = 'mail.verify.body' | 'mail.invite.body' | 'mail.reset.body';
+type BodyKey = 'mail.verify.body' | 'mail.invite.body' | 'mail.reset.body' | 'mail.reset.bodyGoogle';
 type SubjectKey = 'mail.verify.subject' | 'mail.invite.subject' | 'mail.reset.subject';
 
 function compose(
@@ -78,8 +78,12 @@ export function verificationMail(locale: Locale, p: { to: string; name: string; 
   return compose(locale, p.to, 'mail.verify.subject', 'mail.verify.body', { name: neutralizeUserText(p.name) }, p.url);
 }
 
-export function resetMail(locale: Locale, p: { to: string; name: string; url: string }): Mail {
-  return compose(locale, p.to, 'mail.reset.subject', 'mail.reset.body', { name: neutralizeUserText(p.name) }, p.url);
+/**
+ * Parola sıfırlama. Google ile giriş açıkken ileti, yalnız Google ile giren hesaplarda bağlantının bir parola da
+ * belirlediğini söyler; ileti hesabın türüne göre değişmez (K91: yanıt ve ileti herkese aynı).
+ */
+export function resetMail(locale: Locale, p: { to: string; name: string; url: string; google?: boolean }): Mail {
+  return compose(locale, p.to, 'mail.reset.subject', p.google ? 'mail.reset.bodyGoogle' : 'mail.reset.body', { name: neutralizeUserText(p.name) }, p.url);
 }
 
 export function invitationMail(

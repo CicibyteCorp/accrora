@@ -4,6 +4,8 @@ import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { googleErrorKey } from '../lib/google-errors.ts';
+import { GoogleButton } from './google-button.tsx';
 import { ResendVerification } from './resend-verification.tsx';
 
 function safeNext(value: string | null, locale: Locale): string {
@@ -11,11 +13,15 @@ function safeNext(value: string | null, locale: Locale): string {
   return value && value.startsWith(`/${locale}/`) && !value.startsWith('//') ? value : `/${locale}/organizations`;
 }
 
-export function SignInForm({ locale }: { locale: Locale }) {
+export function SignInForm({ locale, google = false }: { locale: Locale; google?: boolean }) {
   const router = useRouter();
   const params = useSearchParams();
-  const [mfa, setMfa] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  // Google ile girişte 2FA'lı kullanıcı API'den doğrudan kod adımına gelir (?twoFactor=1, K89).
+  const viaGoogle2fa = params.get('twoFactor') === '1';
+  const [mfa, setMfa] = useState(viaGoogle2fa);
+  // Google geri dönüşünün hata kodu (?error=…): yalnız bilinen dört durum, gerisi genel ileti; kod yazdırılmaz.
+  const googleError = params.get('google') === 'error' ? googleErrorKey(params.get('error')) ?? 'auth.google.error.generic' : null;
+  const [error, setError] = useState<string | null>(googleError ? t(locale, googleError) : null);
   const [busy, setBusy] = useState(false);
   const [unverified, setUnverified] = useState<string | null>(null);
   const next = safeNext(params.get('next'), locale);
@@ -63,6 +69,7 @@ export function SignInForm({ locale }: { locale: Locale }) {
       {mfa ? (
         <form className="stack card" onSubmit={onTotp}>
           <h2>{t(locale, 'auth.mfa.title')}</h2>
+          {viaGoogle2fa && <p role="status">{t(locale, 'auth.google.twoFactor')}</p>}
           <label>
             {t(locale, 'auth.mfa.code')}
             <input name="code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" required />
@@ -72,6 +79,12 @@ export function SignInForm({ locale }: { locale: Locale }) {
         </form>
       ) : (
         <form className="stack card" onSubmit={onSignIn}>
+          {google && (
+            <>
+              <GoogleButton locale={locale} next={next} onError={(key) => setError(t(locale, key))} />
+              <p className="or-divider" aria-hidden="true">{t(locale, 'auth.google.or')}</p>
+            </>
+          )}
           <label>
             {t(locale, 'auth.email')}
             <input name="email" type="email" autoComplete="email" required />
@@ -84,7 +97,7 @@ export function SignInForm({ locale }: { locale: Locale }) {
           {unverified && <ResendVerification locale={locale} email={unverified} />}
           <button className="button primary" type="submit" disabled={busy}>{t(locale, 'auth.submitSignIn')}</button>
           <Link href={`/${locale}/forgot-password`}>{t(locale, 'auth.forgot.link')}</Link>
-          <Link href={`/${locale}/sign-up`}>{t(locale, 'auth.noAccount')}</Link>
+          <Link href={params.get('next') ? `/${locale}/sign-up?next=${encodeURIComponent(next)}` : `/${locale}/sign-up`}>{t(locale, 'auth.noAccount')}</Link>
         </form>
       )}
     </div>

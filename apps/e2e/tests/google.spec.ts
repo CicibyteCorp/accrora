@@ -107,7 +107,12 @@ test('sign up with Google: top-level redirect, lands signed in with only the ses
   expect(w.external).toEqual([]);
 });
 
-test('error states: cancelled, unverified email, link refused (TR and EN)', async ({ page }, info) => {
+/** Hazırlık istekleri ayrı bir istemci adresinden: projelerin kayıt sınırı kovasını (K71) tüketmez. */
+function setupContext(browser: import('@playwright/test').Browser, info: import('@playwright/test').TestInfo, n: number) {
+  return browser.newContext({ baseURL: BASE, extraHTTPHeaders: { 'x-forwarded-for': `198.51.100.${n + (info.project.name === 'mobile' ? 1 : 0)}` } });
+}
+
+test('error states: cancelled, unverified email, link refused (TR and EN)', async ({ page, browser }, info) => {
   const w = watch(page);
   await nextIdentity(page.request, { email: `cancel-${info.project.name}@gmail.test`, cancel: true });
   await page.goto('/en/sign-in');
@@ -123,8 +128,10 @@ test('error states: cancelled, unverified email, link refused (TR and EN)', asyn
 
   // Aynı adresle doğrulanmamış parola hesabı: bağlanmaz.
   const email = `pending-${info.project.name}-${Date.now()}@example.test`;
-  const r = await page.request.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Pending' } });
+  const setup = await setupContext(browser, info, 21);
+  const r = await setup.request.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Pending' } });
   expect(r.ok()).toBe(true);
+  await setup.close();
   await nextIdentity(page.request, { email });
   await page.goto('/en/sign-in');
   await page.getByRole('button', { name: 'Continue with Google' }).click();
@@ -137,7 +144,7 @@ test('error states: cancelled, unverified email, link refused (TR and EN)', asyn
 test('two-factor user signing in with Google must enter the code', async ({ page, browser }, info) => {
   const email = `g-2fa-${info.project.name}-${Date.now()}@example.test`;
   // Parolalı, doğrulanmış, 2FA'lı hesap (API üzerinden, aynı köken).
-  const setup = await browser.newContext({ baseURL: BASE });
+  const setup = await setupContext(browser, info, 31);
   const api = setup.request;
   expect((await api.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Two Factor' } })).ok()).toBe(true);
   const link = new URL(await verificationLink(email));

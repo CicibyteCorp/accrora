@@ -28,6 +28,11 @@ export interface AuthLimits {
   /** Davet ve davet yeniden gönderme: IP başına (gönderen/organizasyon sınırları K50'de). */
   invitePerIpHour: number;
   invitePerIpDay: number;
+  /** Google ile girişi başlatma (POST /sign-in/social) ve geri dönüş (GET /callback/google): IP başına (K78 kovası). */
+  googleStartPerIpHour: number;
+  googleStartPerIpDay: number;
+  googleCallbackPerIpHour: number;
+  googleCallbackPerIpDay: number;
 }
 
 export const defaultAuthLimits: Readonly<AuthLimits> = Object.freeze({
@@ -45,6 +50,10 @@ export const defaultAuthLimits: Readonly<AuthLimits> = Object.freeze({
   signInFailureWindowSeconds: 15 * 60,
   invitePerIpHour: 20,
   invitePerIpDay: 60,
+  googleStartPerIpHour: 30,
+  googleStartPerIpDay: 100,
+  googleCallbackPerIpHour: 30,
+  googleCallbackPerIpDay: 100,
 });
 
 const HOUR = 3600;
@@ -153,6 +162,11 @@ export class RateLimiter {
     switch (endpoint) {
       case '/sign-up/email':
         return ipOk(await this.takeIp('sign-up', ip, l.signUpPerIpHour, l.signUpPerIpDay));
+      // Google ile kayıt da yeni hesap açar; kayıt kovasından ayrı tutulur, e-posta göndermez (K50 havuzlarına dokunmaz).
+      case '/sign-in/social':
+        return ipOk(await this.takeIp('google-start', ip, l.googleStartPerIpHour, l.googleStartPerIpDay));
+      case '/callback/google':
+        return ipOk(await this.takeIp('google-callback', ip, l.googleCallbackPerIpHour, l.googleCallbackPerIpDay));
       case '/send-verification-email': {
         if (!(await this.takeIp('verification', ip, l.verificationPerIpHour, l.verificationPerIpDay))) return 'limited';
         if (account !== undefined && !(await this.take('verification:account', account, HOUR, l.verificationPerAccountHour))) return 'silent';

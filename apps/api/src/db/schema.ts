@@ -69,7 +69,12 @@ export const authAccount = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (t) => [index('auth_account_user_id_idx').on(t.userId)],
+  (t) => [
+    index('auth_account_user_id_idx').on(t.userId),
+    // 0019: bir sağlayıcı hesabı tek kullanıcıya; sosyal hesapta sağlayıcı belirteci saklanmaz (K87).
+    uniqueIndex('auth_account_provider_account_uq').on(t.providerId, t.accountId),
+    check('auth_account_no_provider_tokens', sql`${t.providerId} = 'credential' OR (${t.accessToken} IS NULL AND ${t.refreshToken} IS NULL AND ${t.idToken} IS NULL AND ${t.accessTokenExpiresAt} IS NULL AND ${t.refreshTokenExpiresAt} IS NULL)`),
+  ],
 );
 
 export const authVerification = pgTable(
