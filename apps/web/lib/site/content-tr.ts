@@ -168,7 +168,7 @@ export const tr: SiteContent = {
         id: 'data',
         heading: 'Verileriniz',
         body: [
-          'Uygulama ve veritabanı kendi işlettiğimiz sunucuda çalışır. E-postalar kendi posta sunucumuzdan gönderilir. Verileriniz dış yapay zekâ hizmetlerine gönderilmez.',
+          'Uygulama ve veritabanı kendi işlettiğimiz sunucuda çalışır. E-postalar bizim işlettiğimiz, Hostinger’dan kiralanan bir sanal sunucuda barındırılan posta sunucusundan gönderilir. Verileriniz dış yapay zekâ hizmetlerine gönderilmez.',
           'Ayrıntılar için gizlilik politikamıza bakabilirsiniz.',
         ],
       },
@@ -273,7 +273,7 @@ export const tr: SiteContent = {
           {
             list: [
               'Barındırma: uygulama, veritabanı, yüklenen dosyalar ve yedekler kendi işlettiğimiz sunucuda tutulur; bunun için bir bulut barındırma sağlayıcısı kullanmıyoruz.',
-              'E-posta: doğrulama, davet ve parola sıfırlama e-postaları kendi işlettiğimiz posta sunucusundan gönderilir. E-posta alıcının posta sağlayıcısına iletilir.',
+              'E-posta: doğrulama, davet ve parola sıfırlama e-postaları bizim işlettiğimiz posta sunucusundan gönderilir. Bu sunucu Hostinger’dan kiralanan bir sanal sunucuda (KVM) barındırılır; Hostinger barındırma sağlayıcısı olarak alıcı adresini ve e-posta içeriğini bu sunucuda işler. E-posta alıcının posta sağlayıcısına iletilir.',
               'Cloudflare, Inc. (ABD): tarayıcınız ile sunucumuz arasındaki trafik Cloudflare ağı ve tüneli üzerinden taşınır. Şifreli bağlantı Cloudflare’de sonlandığı için Cloudflare iletim sırasında istekleri ve IP adresi gibi bağlantı bilgilerini işler. Cloudflare’i yalnız ağ vekili ve tünel olarak kullanıyoruz.',
               'Zararlı yazılım taraması kendi sunucumuzdaki ClamAV ile yapılır; dosyalar dışarı gönderilmez.',
               'Dış yapay zekâ hizmeti kullanılmaz; verileriniz bu tür bir hizmete gönderilmez.',
@@ -287,7 +287,7 @@ export const tr: SiteContent = {
         id: 'transfers',
         heading: '6. Yurt dışına aktarım',
         body: [
-          `Veri sorumlusu ${c.name} Amerika Birleşik Devletleri’nde kuruludur ve trafik Cloudflare’in uluslararası ağı üzerinden taşınır. Bu nedenle kişisel verileriniz Türkiye ve Avrupa Ekonomik Alanı dışına aktarılabilir. Aktarımlar hizmetin sunulması için gereklidir; KVKK m. 9 ve GDPR m. 44 ve devamındaki şartlara uygun güvenceleri sağlamak için çalışıyoruz. Sorularınız için bize yazabilirsiniz.`,
+          `Veri sorumlusu ${c.name} Amerika Birleşik Devletleri’nde kuruludur, trafik Cloudflare’in uluslararası ağı üzerinden taşınır ve posta sunucusu Hostinger’ın sunucusunda barındırılır; bu sunucu yurt dışında olabilir. Bu nedenle kişisel verileriniz Türkiye ve Avrupa Ekonomik Alanı dışına aktarılabilir. Aktarımlar hizmetin sunulması için gereklidir; KVKK m. 9 ve GDPR m. 44 ve devamındaki şartlara uygun güvenceleri sağlamak için çalışıyoruz. Sorularınız için bize yazabilirsiniz.`,
         ],
       },
       {

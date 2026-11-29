@@ -168,7 +168,7 @@ export const en: SiteContent = {
         id: 'data',
         heading: 'Your data',
         body: [
-          'The application and its database run on a server we operate ourselves. Emails are sent from our own mail server. Your data is not sent to external AI services.',
+          'The application and its database run on a server we operate ourselves. Emails are sent from a mail server we operate, hosted on a virtual server rented from Hostinger. Your data is not sent to external AI services.',
           'See our privacy policy for details.',
         ],
       },
@@ -273,7 +273,7 @@ export const en: SiteContent = {
           {
             list: [
               'Hosting: the application, database, uploaded files and backups are kept on a server we operate ourselves; we do not use a cloud hosting provider for this.',
-              'Email: verification, invitation and password reset emails are sent from a mail server we operate ourselves. The email is delivered to the recipient’s mail provider.',
+              'Email: verification, invitation and password reset emails are sent from a mail server we operate. That server is hosted on a virtual server (KVM) rented from Hostinger; as hosting provider, Hostinger processes the recipient address and the email content on that server. The email is delivered to the recipient’s mail provider.',
               'Cloudflare, Inc. (US): traffic between your browser and our server passes through Cloudflare’s network and tunnel. Because the encrypted connection terminates at Cloudflare, Cloudflare processes requests and connection data such as your IP address in transit. We use Cloudflare only as a network proxy and tunnel.',
               'Malware scanning runs with ClamAV on our own server; files are not sent elsewhere.',
               'No external AI service is used; your data is not sent to such a service.',
@@ -287,7 +287,7 @@ export const en: SiteContent = {
         id: 'transfers',
         heading: '6. International transfers',
         body: [
-          `The controller, ${c.name}, is established in the United States, and traffic passes through Cloudflare’s international network. Your personal data may therefore be transferred outside Türkiye and the European Economic Area. These transfers are necessary to provide the service; we are working to put safeguards in place that meet GDPR Art. 44 et seq. and KVKK Art. 9. Write to us if you have questions.`,
+          `The controller, ${c.name}, is established in the United States, traffic passes through Cloudflare’s international network, and the mail server is hosted on a Hostinger server that may be located abroad. Your personal data may therefore be transferred outside Türkiye and the European Economic Area. These transfers are necessary to provide the service; we are working to put safeguards in place that meet GDPR Art. 44 et seq. and KVKK Art. 9. Write to us if you have questions.`,
         ],
       },
       {

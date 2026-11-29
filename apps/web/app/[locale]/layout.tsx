@@ -1,9 +1,11 @@
 import type { ReactNode } from 'react';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import { cookies } from 'next/headers';
 import { t } from '@accrora/i18n';
 import { localeFrom } from '../../lib/locale.ts';
 import { isIndexable, siteOrigin } from '../../lib/site/seo.ts';
+import { hasSessionCookie } from '../../lib/session-cookie.ts';
 import { SignOutButton } from '../../components/sign-out-button.tsx';
 import { LanguageSwitcher } from '../../components/language-switcher.tsx';
 import { SiteFooter } from '../../components/site-footer.tsx';
@@ -34,6 +36,8 @@ export default async function LocaleLayout({
   params: Promise<{ locale: string }>;
 }) {
   const locale = await localeFrom(params);
+  // Menü için oturum yalnız çerezin varlığından anlaşılır (K85): çerez okunur, hiçbir çerez konmaz veya yenilenmez.
+  const signedIn = hasSessionCookie((await cookies()).getAll().map((c) => c.name));
   return (
     <html lang={locale}>
       <body>
@@ -52,10 +56,18 @@ export default async function LocaleLayout({
             <Link href={`/${locale}/contact`}>{t(locale, 'nav.contact')}</Link>
           </nav>
           <nav aria-label={t(locale, 'nav.account')} className="account-nav">
-            <Link href={`/${locale}/organizations`}>{t(locale, 'nav.organizations')}</Link>
-            <Link href={`/${locale}/account/security`}>{t(locale, 'nav.security')}</Link>
-            <Link href={`/${locale}/sign-in`}>{t(locale, 'nav.signIn')}</Link>
-            <SignOutButton locale={locale} />
+            {signedIn ? (
+              <>
+                <Link href={`/${locale}/organizations`}>{t(locale, 'nav.organizations')}</Link>
+                <Link href={`/${locale}/account/security`}>{t(locale, 'nav.security')}</Link>
+                <SignOutButton locale={locale} />
+              </>
+            ) : (
+              <>
+                <Link href={`/${locale}/sign-in`}>{t(locale, 'nav.signIn')}</Link>
+                <Link href={`/${locale}/sign-up`}>{t(locale, 'nav.signUp')}</Link>
+              </>
+            )}
             <LanguageSwitcher locale={locale} />
           </nav>
         </header>

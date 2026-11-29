@@ -42,6 +42,7 @@ export function SignInForm({ locale }: { locale: Locale }) {
     }
     if (result.data?.twoFactorRedirect) return setMfa(true);
     router.push(next);
+    router.refresh();
   }
 
   async function onTotp(event: FormEvent<HTMLFormElement>) {
@@ -53,6 +54,7 @@ export function SignInForm({ locale }: { locale: Locale }) {
     setBusy(false);
     if (!result.ok) return fail(result.status === 401 ? 401 : result.status);
     router.push(next);
+    router.refresh();
   }
 
   return (
