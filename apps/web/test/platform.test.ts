@@ -1,5 +1,5 @@
 // Platform paneli web tarafı (DECISIONS K106–K108): menüde ayrı "Platform" bölümü yalnız API erişim yoklaması 200
-// dönerse; panel kapalıyken (ACCRORA_PLATFORM_ADMINS boş) veya yönetici değilken bölüm yok ve sayfalar 404. Yoklama
+// dönerse; panel kapalıyken (ACCRORA_PLATFORM_ADMIN_IDS boş) veya yönetici değilken bölüm yok ve sayfalar 404. Yoklama
 // yalnız oturum çerezini ve tarayıcı adını iletir, önbelleğe almaz. Üretim yığını: API platform.env dosyasını
 // isteğe bağlı okur (dosya yoksa panel kapalı).
 import { test } from 'node:test';

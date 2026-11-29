@@ -1,9 +1,11 @@
 // Platform yönetim paneli (DECISIONS K106–K108): yalnız okunur organizasyon ve kullanıcı listeleri, sistem sağlığı.
 //
-// Yönetici listesi YALNIZ sunucu ortam değişkeninden (ACCRORA_PLATFORM_ADMINS; üretimde ~/accrora/secrets/platform.env).
+// Yönetici listesi YALNIZ sunucu ortam değişkeninden: ACCRORA_PLATFORM_ADMIN_IDS, hesap kimlikleri (auth_user.id; üretimde
+// ~/accrora/secrets/platform.env). E-posta hiçbir şeyi yetkilendirmez (K109): listedeki bir adrese henüz hesap
+// açılmamışsa saldırgan o adresle önce kayıt olup sahibin doğrulama tıklamasıyla hesabı ele geçirebilirdi.
 // Liste boşsa hiçbir platform rotası kaydedilmez: her yol eksik rota gibi 404, web menüsünde bölüm yok.
 //
-// Erişim koşulu (hepsi): oturumun e-postası listede (küçük harfe çevrilmiş, yalnız düz ASCII), e-posta doğrulanmış,
+// Erişim koşulu (hepsi): oturumun hesap kimliği listede (tam eşleşme), e-posta doğrulanmış,
 // 2FA açık ve **bu oturum ikinci adımı geçmiş** (app.session_second_factor; auth.ts girişte 2FA adımı tamamlanınca
 // yazar). Listede olmayan herkes, oturumsuz dahil, eksik rotayla birebir aynı 404'ü alır (401/403 yok; başlıklar da
 // aynı: Fastify'ın genel hız sınırı bu rotalarda kapalı, kendi sınırı yalnız listedeki yöneticiye uygulanır). Yalnız
@@ -23,21 +25,25 @@ import type { Auth } from './auth.ts';
 import type { Db } from './db/client.ts';
 import { migrationsFolder } from './db/migrate.ts';
 import { HttpError, parse, sendError } from './http.ts';
-import { isPlainAddress } from './mail.ts';
 import type { MalwareScanner } from './malware.ts';
 import { ipBucketKey } from './client-ip.ts';
 import type { RateLimiter } from './rate-limit.ts';
 
-/** Ortam değişkeni: virgülle ayrılmış adresler; boş veya tanımsız → panel kapalı. Geçersiz giriş sunucuyu durdurur. */
-export function parsePlatformAdmins(value: string | undefined): string[] {
+/** Better Auth hesap kimliği biçimi (rastgele, harf/rakam; `-` ve `_` de kabul). E-posta adresi kimlik değildir. */
+const ACCOUNT_ID = /^[A-Za-z0-9_-]{16,128}$/;
+
+/**
+ * Ortam değişkeni: virgülle ayrılmış hesap kimlikleri; boş veya tanımsız → panel kapalı. Biçimi bozuk giriş (e-posta
+ * dahil) sunucuyu durdurur: yanlış yazılmış bir liste sessizce kimseyi veya başkasını yetkilendirmez. İleti değeri
+ * yazmaz, yalnız sırasını. Bilinmeyen (hiçbir hesaba ait olmayan) kimlik kimseyi yetkilendirmez.
+ */
+export function parsePlatformAdminIds(value: string | undefined): string[] {
   if (value === undefined) return [];
   const out: string[] = [];
   const entries = value.split(',').map((s) => s.trim()).filter(Boolean);
   entries.forEach((entry, i) => {
-    // Hata iletisi değeri yazmaz (adresler günlüğe düşmez), yalnız sırasını.
-    if (!isPlainAddress(entry)) throw new Error(`ACCRORA_PLATFORM_ADMINS: entry ${i + 1} is not a plain ASCII email address`);
-    const email = entry.toLowerCase();
-    if (!out.includes(email)) out.push(email);
+    if (!ACCOUNT_ID.test(entry)) throw new Error(`ACCRORA_PLATFORM_ADMIN_IDS: entry ${i + 1} is not an account id`);
+    if (!out.includes(entry)) out.push(entry);
   });
   return out;
 }
@@ -58,7 +64,8 @@ export type PlatformReason = (typeof PLATFORM_REASONS)[number];
 export interface PlatformOptions {
   db: Db;
   auth: Auth;
-  admins: readonly string[];
+  /** Hesap kimlikleri. Dizi istek anında okunur (testler hesap açıldıkça ekler); sunucu donmuş dizi verir. */
+  adminIds: readonly string[];
   publicWebUrl: string;
   limiter: RateLimiter;
   limits?: Partial<PlatformLimits>;
@@ -112,10 +119,12 @@ async function apiVersion(): Promise<string> {
 }
 
 export async function registerPlatform(app: FastifyInstance, options: PlatformOptions): Promise<void> {
-  // Aynı kural (küçük harf, yalnız düz ASCII) doğrudan verilen listeye de uygulanır.
-  const admins = new Set(parsePlatformAdmins(options.admins.join(',')));
+  // Aynı biçim kuralı doğrudan verilen listeye de uygulanır (bozuksa başlamaz).
+  parsePlatformAdminIds(options.adminIds.join(','));
+  const adminIds = options.adminIds;
   // Panel kapalı: hiçbir rota yok (eksik rota 404'ü, ek başlık yok).
-  if (admins.size === 0) return;
+  if (adminIds.length === 0) return;
+  const isAdmin = (id: string) => ACCOUNT_ID.test(id) && adminIds.includes(id);
   const { db, auth, limiter } = options;
   const limits = { ...defaultPlatformLimits, ...options.limits };
   const allowedOrigin = new URL(options.publicWebUrl).origin;
@@ -135,9 +144,8 @@ export async function registerPlatform(app: FastifyInstance, options: PlatformOp
     if (site !== undefined && site !== 'same-origin' && site !== 'none') return null;
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
     if (!session) return null;
-    const email = session.user.email;
-    if (!isPlainAddress(email) || !admins.has(email.toLowerCase())) return null;
     const userId = session.user.id;
+    if (!isAdmin(userId)) return null;
     if (!(await limiter.take('platform:account:m', userId, MINUTE, limits.perAccountPerMinute))) return 'limited';
     if (!(await limiter.take('platform:ip:m', ipBucketKey(request.ip), MINUTE, limits.perIpPerMinute))) return 'limited';
     const twoFactorEnabled = (session.user as { twoFactorEnabled?: boolean | null }).twoFactorEnabled === true;

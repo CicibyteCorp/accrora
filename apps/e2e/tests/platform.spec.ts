@@ -1,5 +1,6 @@
-// Platform yönetim paneli (DECISIONS K106–K108), masaüstü ve mobil. scripts/e2e/run.sh API'yi
-// ACCRORA_PLATFORM_ADMINS=padmin-desktop@example.test,padmin-mobile@example.test ile başlatır (yalnız test adresi).
+// Platform yönetim paneli (DECISIONS K106–K109), masaüstü ve mobil. scripts/e2e/run.sh iki yönetici hesabını sabit
+// kimlikle önceden açar (padmin-<proje>@example.test, doğrulanmış, 2FA kapalı) ve API'yi ACCRORA_PLATFORM_ADMIN_IDS ile
+// bu kimliklerle başlatır (yöneticiler e-postayla değil hesap kimliğiyle; K109).
 //  - yönetici olmayan ve oturumsuz ziyaretçi: /platform sayfaları 404, menüde Platform bölümü yok
 //  - listedeki yönetici 2FA'sız: açıklama ekranı ("uygun değil"), veri yok
 //  - 2FA açıldıktan sonra aynı oturum: yine açıklama (bu oturum ikinci adımı geçmedi)
@@ -83,7 +84,8 @@ test('outsiders: platform pages are 404 and the menu has no Platform section', a
 test('listed admin: explanation until this session passed 2FA, then the panel renders (TR/EN), axe 0 violations', async ({ page }, info) => {
   test.setTimeout(240_000);
   const email = `padmin-${info.project.name}@example.test`;
-  await register(page, email);
+  // Hesap run.sh'te açıldı (kimlik listede): yalnız giriş.
+  expect((await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
   const found: string[] = [];
   // CSP değişmedi: satır içi stil/betik yok, ihlal iletisi de yok.
   const violations: string[] = [];

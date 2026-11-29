@@ -270,14 +270,15 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/f
 
 ## Platform yönetim paneli (dal `platform-admin`)
 
-Dal: `platform-admin` (2026-11-29, `app-v2` `4aab1b4` üzerine). Kurucu onayı: şirket hesabı ve şahsi hesap platform yöneticisi; iki adresle sınırlı, organizasyon ve kullanıcı listeleri, durum ve sağlık, müşteri defterine erişim yok, 2FA zorunlu. Kararlar K106–K108, migrasyon `0020_platform_admin`.
+Dal: `platform-admin` (2026-11-29, `app-v2` `4aab1b4` üzerine). Kurucu onayı: şirket hesabı ve şahsi hesap platform yöneticisi; iki adresle sınırlı, organizasyon ve kullanıcı listeleri, durum ve sağlık, müşteri defterine erişim yok, 2FA zorunlu. Kararlar K106–K109, migrasyon `0020_platform_admin`.
 
 - [x] Yönetici listesi yalnız `ACCRORA_PLATFORM_ADMINS`; boşsa rotalar yok (404) ve menüde bölüm yok (K106)
 - [x] Erişim: liste + doğrulanmış e-posta + açık 2FA + girişte ikinci adımı geçmiş oturum (`app.session_second_factor`); başka herkese eksik rotayla aynı 404; listedeki ama eksik koşullu yöneticiye açıklama ekranı (yalnız Google hesabına "önce parola") (K106)
 - [x] `/tr|en/platform/organizations`, `/users`, `/health`: Zümrüt yerleşimi, ayrı "Platform" menü bölümü, arama ve sayfalama, yalnız okunur (K107)
 - [x] Dar SECURITY DEFINER fonksiyonları, mali alan yok; erişim kaydı aynı işlemde `app.platform_audit_log`'a; köken/kardeş alt alan adı reddi; yöneticiye hesap ve IP başına hız sınırı (K107, K108)
 - [x] `infra/prod/compose.yaml`: api'ye `platform.env` (`required: false`) ve `ACCRORA_RELEASE` (yalnız depoda; dosya ve yeniden kurulum koordinatörde)
-- [ ] Üretimde açmak: koordinatör `~/accrora/secrets/platform.env` dosyasını yazar ve yığını yeniden kurar
+- [x] İnceleme bulgusu (orta): e-postayla tanımlı listede önceden kayıtla adres ele geçirme → yöneticiler hesap kimliğiyle, `ACCRORA_PLATFORM_ADMIN_IDS` (K109)
+- [ ] Üretimde açmak: kurucu hesapların kendisine ait olduğunu doğrular; koordinatör `~/accrora/secrets/platform.env` dosyasına `ACCRORA_PLATFORM_ADMIN_IDS` yazar ve yığını yeniden kurar
 
 Önce başarısız testler `b17d35e`: API 25 testin 20'si başarısız (5'i 404 beklediği için uygulamasız da geçer); web birim 5 testin 5'i başarısız. Playwright önce-başarısız koşusu yapılmadı.
 

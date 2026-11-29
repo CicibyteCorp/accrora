@@ -44,8 +44,8 @@ export interface AppOptions {
   authResponseFloorMs?: number;
   /** Google ile giriş (server.ts googleFromEnv); yoksa kapalı: düğme görünmez, uç noktalar 404 (K86). */
   google?: GoogleSignInConfig | null;
-  /** Platform yöneticileri (server.ts: ACCRORA_PLATFORM_ADMINS, küçük harfli); boşsa panel kapalı, rotalar yok (K106). */
-  platformAdmins?: readonly string[];
+  /** Platform yöneticilerinin hesap kimlikleri (server.ts: ACCRORA_PLATFORM_ADMIN_IDS); boşsa panel kapalı (K106, K109). */
+  platformAdminIds?: readonly string[];
   platformLimits?: Partial<PlatformLimits>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
   release?: string | null;
@@ -658,7 +658,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   await registerPlatform(app, {
-    db, auth, admins: options.platformAdmins ?? [], publicWebUrl, limiter, scanner: options.scanner,
+    db, auth, adminIds: options.platformAdminIds ?? [], publicWebUrl, limiter, scanner: options.scanner,
     mailConfigured: options.mailer instanceof SmtpMailer, commit: options.release ?? null,
     ...(options.platformLimits ? { limits: options.platformLimits } : {}),
   });
