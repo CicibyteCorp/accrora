@@ -322,3 +322,10 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] Kategori ve tedarikçi önerisi, fiş okuma (OCR)
 - [ ] Rapor açıklamaları, anomali ve mükerrer uyarısı
 - [ ] PROJECT.md §7 korumalarının tamamı; müşteri verisini dış modele göndermek **kurucu onayı** ister
+
+## Zümrüt uygulama ekranları — yayın (2026-11-29)
+
+- [x] Bağımsız doğrulama `4aab1b4`: core 47, i18n 6, api-client 8, web 69, api 471, duman, site 1444/1444, Playwright 77 geçti 5 atlandı; sunucu davranışı, yetki ve migrasyon değişmedi. Kurucu ekran görüntülerini görüp yayını onayladı
+- [ ] TR'de tutar biçimi (1.500,00), denetim kaydında ham işlem kodları yerine çevrilmiş adlar, "İşlem" başlığı ve rapor bölüm başlığı hizası (`app-v2-fix`)
+- [ ] Tedarikçi faturası ayrıntısı yan menüde "Satış faturaları"nı işaretliyor
+
