@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { FastifyInstance, InjectOptions } from 'fastify';
-import { buildApp, mailServiceOf } from '../../src/app.ts';
+import { buildApp, mailServiceOf, type AppOptions } from '../../src/app.ts';
 import { MailDeliveryError, MemoryMailer, type Mail, type Mailer } from '../../src/mail.ts';
 import type { MailLimits } from '../../src/mail-service.ts';
 import type { AuthLimits } from '../../src/rate-limit.ts';
@@ -63,6 +63,8 @@ export interface TestAppOptions {
   /** Bellek içi test tarayıcısı yerine (ör. sahte clamd'ye bağlı ClamdScanner). */
   scanner?: { scan(data: Buffer): Promise<{ clean: true } | { clean: false; signature: string }> };
   publicWebUrl?: string;
+  /** Google ile giriş (yalnız sahte OIDC sağlayıcısıyla; helpers/fake-oidc.ts). */
+  google?: AppOptions['google'];
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -84,6 +86,7 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
     ...(options.trustProxy ? { trustProxy: options.trustProxy } : {}),
     ...(options.authLimits ? { authLimits: options.authLimits } : {}),
     ...(options.mailLimits ? { mailLimits: options.mailLimits } : {}),
+    ...(options.google ? { google: options.google } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {
