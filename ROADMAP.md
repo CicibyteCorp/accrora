@@ -201,7 +201,7 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra sil
 
 ## Acil düzeltme: açık yönlendirme (dal `fix-redirect`)
 
-Dal: `fix-redirect` (2026-11-29, `main` `4fe919d` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve yayınlar). Migrasyon yok. Canlı bulgu: `GET /api/auth/verify-email?token=invalid&callbackURL=%2Fen%2F..%2F%2Fexample.com%2Fx` → `Location: //example.com/x` (`%2e%2e`, `%252e%252e` aynı); K52 denetimi Better Auth'un yol normalleştirmesinden önce çalışıyordu.
+Dal: `fix-redirect` (2026-11-29, `main` `4fe919d` üzerine; 2026-11-29 `main`'e birleştirildi ve yayınlandı: bağımsız doğrulama `6e7b968` üzerinde — api 438, duman testi, Playwright 21 geçti 1 atlandı, 200.000 rastgele değer ve 4.539 istekte site dışına çıkan yok). Migrasyon yok. Canlı bulgu: `GET /api/auth/verify-email?token=invalid&callbackURL=%2Fen%2F..%2F%2Fexample.com%2Fx` → `Location: //example.com/x` (`%2e%2e`, `%252e%252e` aynı); K52 denetimi Better Auth'un yol normalleştirmesinden önce çalışıyordu.
 
 - [x] Tek kural `@accrora/core` `safeRedirectPath`: her yönlendirme alanı, gövde ve sorgu; aynı köken, `/tr/` veya `/en/` öneki; nokta bölümü (her kodlamada, en çok 4 çözüm), `//`, ters bölü, `%2f`, denetim karakteri, `@` reddi; geçersiz → 400 (K52 güncellendi)
 - [x] `callbackURL` verilmeyen kayıt/doğrulama yeniden gönderme isteğine `/<dil>/sign-in?verified=1`; eski bağlantılardaki `callbackURL=/` `/<dil>/` olur
