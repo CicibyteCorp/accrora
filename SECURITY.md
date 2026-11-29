@@ -96,3 +96,7 @@ Açık riskler:
 - Geliştirme/test/hazırlık sırları `~/accrora/secrets/` (dizin 700, dosyalar 600): `pg.env` (süper kullanıcı), `test.env` (rol parolaları, test oturum anahtarı), `staging.env` (yalnız uygulama rolü bağlantısı). Test konteynerine `--env-file` ile verilir; komut satırında görünmez.
 - `smtp.env` (gerçek posta kutusu parolası): hiçbir test veya CI koşusuna verilmez, içeriği okunmaz/yazdırılmaz; testler yerel sahte SMTP sunucusu kullanır. 2026-11-29'da (kurucunun gece planı onayıyla) **yalnız `accrora-prod-api` konteynerine** `env_file` ile verildi (K76); deneme e-postası gönderilmedi.
 - Üretim: `prod-db.env` (süper kullanıcı ve rol parolaları; yalnız `accrora-prod-pg` ve `accrora-prod-migrate`) ve `prod.env` (uygulama rolü bağlantısı + oturum anahtarı; yalnız API), 600, `infra/prod/init-secrets.sh` ile `openssl rand`'dan doğrudan dosyaya. `backup-recipient.asc` yalnız açık anahtardır.
+
+## Sunucu dışı yedek (2026-11-29)
+
+- Kurucu onayıyla sunucu yedeğinin şifreli kopyası Google Drive'a alınır (restic; şifre kurucunun açık anahtarıyla kurtarılabilir). Gizlilik metni buna göre güncellendi. Geri yükleme denemesi yapılana kadar yedek doğrulanmış sayılmaz.
