@@ -370,7 +370,7 @@ export const en: SiteContent = {
         body: [
           {
             list: [
-              'Hosting: the application, database, uploaded files and backups are kept on a server we operate ourselves; we do not use a cloud hosting provider for this.',
+              'Hosting: The application, database and uploaded files are kept on a server we operate. An encrypted copy of the backups is also stored in Google Drive (Google LLC); we encrypt the copies before upload and do not give Google the key. These copies may be held on servers outside your country.',
               'Email: verification, invitation and password reset emails are sent from a mail server we operate. That server is hosted on a virtual server (KVM) rented from Hostinger; as hosting provider, Hostinger processes the recipient address and the email content on that server. The email is delivered to the recipient’s mail provider.',
               'Cloudflare, Inc. (US): traffic between your browser and our server passes through Cloudflare’s network and tunnel. Because the encrypted connection terminates at Cloudflare, Cloudflare processes requests and connection data such as your IP address in transit. We use Cloudflare only as a network proxy and tunnel.',
               'Malware scanning runs with ClamAV on our own server; files are not sent elsewhere.',
