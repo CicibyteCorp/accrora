@@ -1,0 +1,21 @@
+// Denetim kaydı işlem kodları: API'nin yazabileceği her kod burada (K107). API'nin `audit()` tipi bu listeye bağlıdır,
+// listede olmayan kod tip denetiminde durur; web her kodu iki dilde `audit.action.<kod>` anahtarıyla gösterir.
+export const auditActions = [
+  'auth.user_created', 'auth.session_created', 'auth.session_revoked', 'auth.sessions_revoked', 'auth.password_reset',
+  'auth.google_signed_up', 'auth.google_signed_in', 'auth.google_linked', 'auth.google_link_refused',
+  'organization.created', 'organization.updated',
+  'membership.role_changed', 'membership.removed',
+  'invitation.created', 'invitation.resent', 'invitation.revoked', 'invitation.accepted',
+  'account.created', 'account.updated', 'account.deleted', 'account.archived', 'account.unarchived', 'accounts.template_applied',
+  'ledger.settings_changed',
+  'journal.created', 'journal.updated', 'journal.draft_deleted', 'journal.submitted', 'journal.approved', 'journal.rejected',
+  'journal.posted', 'journal.reversed',
+  'contact.created', 'contact.updated', 'contact.archived', 'contact.unarchived',
+  'document.created', 'document.updated', 'document.draft_deleted', 'document.voided',
+  'attachment.added', 'attachment.quarantined',
+  'invoice.created', 'invoice.updated', 'invoice.issued', 'invoice.voided', 'bill.recorded', 'credit_note.created',
+  'payment.recorded', 'payment.voided',
+  'invoice_profile.updated',
+] as const;
+
+export type AuditAction = (typeof auditActions)[number];

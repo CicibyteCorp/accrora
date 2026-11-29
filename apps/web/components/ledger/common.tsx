@@ -3,6 +3,7 @@
 // menüde (components/app/side-nav.tsx, K100); sayfa içi alt menü (eski LedgerNav) kaldırıldı.
 import { ApiError } from '@accrora/api-client';
 import { catalogs, t, type Locale, type MessageKey } from '@accrora/i18n';
+import { formatAmount } from '../../lib/app/format.ts';
 
 /** API hata kodunu kullanıcı metnine çevirir; bilinmiyorsa genel hata. */
 export function errorText(locale: Locale, error: unknown): string {
@@ -14,8 +15,9 @@ export function errorText(locale: Locale, error: unknown): string {
   return t(locale, 'error.generic');
 }
 
-export function Amount({ value }: { value: string }) {
-  return <span className="num">{value}</span>;
+/** Tutar gösterimi: dile göre gruplanmış metin (K106); değer API'nin ondalık metnidir, sayıya çevrilmez. */
+export function Amount({ locale, value }: { locale: Locale; value: string }) {
+  return <span className="num">{formatAmount(locale, value)}</span>;
 }
 
 /** Bugünün tarihi (YYYY-MM-DD), yerel saat. */

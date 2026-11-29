@@ -131,7 +131,7 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
 .za .za-side { background: linear-gradient(180deg, var(--za-deep), var(--za-deep2)); color: var(--za-on-dark-soft); min-width: 0; }
 .za .za-side-nav { position: sticky; top: 0; padding: 18px 12px 28px; max-height: 100vh; overflow-y: auto; }
 .za .za-side-nav ul { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 2px; }
-.za .za-side-label { margin: 6px 12px 8px; font-size: 0.72rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.12em; color: var(--za-on-dark-soft); }
+.za .za-side-label { margin: 6px 12px 8px; font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; color: var(--za-on-dark-soft); }
 .za .za-side-nav a {
   display: flex; align-items: center; gap: 11px; padding: 9px 12px; border-radius: 11px; min-height: 42px;
   color: var(--za-on-dark-soft); font-weight: 600; font-size: 0.95rem; text-decoration: none;
@@ -219,8 +219,7 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
 .za table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.94rem; }
 .za th, .za td { text-align: left; vertical-align: middle; padding: 10px 14px; border-bottom: 1px solid var(--za-line); color: var(--za-ink); }
 .za thead th {
-  background: var(--za-wash); color: var(--za-soft); font-size: 0.75rem; font-weight: 700; text-transform: uppercase;
-  letter-spacing: 0.05em; white-space: nowrap;
+  background: var(--za-wash); color: var(--za-soft); font-size: 0.82rem; font-weight: 700; white-space: nowrap;
 }
 .za tbody tr:last-child td, .za tbody tr:last-child th { border-bottom: 0; }
 .za tbody tr:hover td { background: #f8fbfa; }
@@ -228,7 +227,9 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
 .za tfoot th, .za tfoot td { font-weight: 800; border-top: 2px solid var(--za-ink); border-bottom: 0; }
 .za tfoot tr + tr th, .za tfoot tr + tr td { border-top: 1px solid var(--za-line); }
 .za tr.muted td { color: var(--za-soft); }
-.za td:has(> .num), .za th:last-child { text-align: right; }
+/* Hiza içerikten: tutar hücresi (.num) ve tutar sütununun başlığı (.za-num) sağa, öteki her şey (rapor bölüm başlıkları,
+   durum ve işlem sütunları dahil) sola. Büyük harfe zorlama yok: Türkçe İ/ı dönüşümü bazı yazı tiplerinde bozuluyordu (K108). */
+.za td:has(> .num), .za th:has(> .num), .za td.num, .za th.za-num { text-align: right; }
 .za .num { font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* ---------- Durum etiketleri ---------- */

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { money, parseMoney, toDecimalString, MoneyError } from '@accrora/core';
+import { money, parseMoney, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
 import {
   CreateContactBody,
   CreateDocumentBody,
@@ -79,7 +79,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
   app.addContentTypeParser('application/octet-stream', { parseAs: 'buffer', bodyLimit: MAX_ATTACHMENT_BYTES },
     (_request, body, done) => done(null, body));
 
-  const doAudit = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: string, targetType: string, targetId: string, metadata: Record<string, unknown> = {}) =>
+  const doAudit = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: AuditAction, targetType: string, targetId: string, metadata: Record<string, unknown> = {}) =>
     audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action, targetType, targetId, metadata, ...meta(request) });
 
   // ---------------------------------------------------------------- kişiler

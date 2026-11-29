@@ -4,6 +4,7 @@ import Link from 'next/link';
 import type { LedgerDocument, Organization } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
+import { formatAmount } from '../../lib/app/format.ts';
 import { PageHead, StatusBadge } from '../app/ui.tsx';
 import { Amount, errorText, today } from './common.tsx';
 
@@ -33,7 +34,7 @@ export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id:
   return (
     <div className="stack wide">
       <PageHead
-        title={<>{t(locale, `doc.kind.${doc.kind}`)} · <Amount value={doc.amount} /> {doc.currency}</>}
+        title={<>{t(locale, `doc.kind.${doc.kind}`)} · <Amount locale={locale} value={doc.amount} /> {doc.currency}</>}
         meta={(
           <p className="za-meta" data-testid="doc-status">
             <StatusBadge locale={locale} kind="document" status={doc.status} />
@@ -45,7 +46,7 @@ export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id:
       {doc.possibleDuplicates.length > 0 && (
         <div className="card warning" role="status" data-testid="doc-duplicates">
           <p>{t(locale, 'doc.duplicates')}</p>
-          <ul>{doc.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/documents/${d.id}`}>{d.date} · {d.amount} · {d.reference ?? d.description}</Link> <StatusBadge locale={locale} kind="document" status={d.status} /></li>)}</ul>
+          <ul>{doc.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/documents/${d.id}`}>{d.date} · {formatAmount(locale, d.amount)} · {d.reference ?? d.description}</Link> <StatusBadge locale={locale} kind="document" status={d.status} /></li>)}</ul>
         </div>
       )}
       <p><Link href={`${base}/journal/${doc.journalEntryId}`} data-testid="doc-journal">{t(locale, 'doc.journal')}</Link></p>

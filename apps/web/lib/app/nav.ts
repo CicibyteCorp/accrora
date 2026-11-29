@@ -40,7 +40,13 @@ function mark(path: string, href: string, exactOnly: boolean): NavItem['current'
   return undefined;
 }
 
-export function appNav(locale: Locale, pathname: string): { org: NavItem[] | null; general: NavItem[] } {
+/**
+ * Yolun söyleyemediği bölüm (K109): tedarikçi faturasının ayrıntısı ve yeni tedarikçi faturası `/invoices/…` yolundadır;
+ * ekran `bills` bildirirse menüde "Tedarikçi faturaları" işaretlenir. Rota değişmez; yalnız `/invoices/` altında geçerli.
+ */
+export type NavSectionHint = 'bills' | null;
+
+export function appNav(locale: Locale, pathname: string, section: NavSectionHint = null): { org: NavItem[] | null; general: NavItem[] } {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const id = orgIdFromPath(path);
   const base = id ? `/${locale}/organizations/${id}` : null;
@@ -48,7 +54,10 @@ export function appNav(locale: Locale, pathname: string): { org: NavItem[] | nul
     ? ORG_PAGES.map(([key, sub, label, icon]): NavItem => {
       const href = `${base}${sub}`;
       // Genel bakış yalnız kendi sayfasında etkin; öteki her sayfa onun alt yoludur.
-      const current = mark(path, href, key === 'overview');
+      let current = mark(path, href, key === 'overview');
+      const billUnderInvoices = section === 'bills' && path.startsWith(`${base}/invoices/`);
+      if (billUnderInvoices && key === 'invoices') current = undefined;
+      if (billUnderInvoices && key === 'bills') current = 'true';
       return { key, href, label, icon, ...(current ? { current } : {}) };
     })
     : null;

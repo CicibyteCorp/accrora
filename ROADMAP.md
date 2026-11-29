@@ -199,6 +199,15 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/s
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 
+## Uygulama ekranlarında görsel düzeltmeler (dal `app-v2-fix`)
+
+Kararlar K106–K109. Migrasyon yok; API'de yalnız denetim işlem kodunun tipi listeye bağlandı (davranış aynı).
+
+- [x] Tutarlar dile göre: TR 1.500,00, EN 1,500.00; metin tabanlı biçimlendirici, büyük değerler birebir; giriş/CSV/API ham (K106)
+- [x] Denetim kaydında TR/EN işlem adları; API'nin yazdığı her kodun çevirisi var; bilinmeyen kod ham (K107)
+- [x] "İşlem" başlığındaki bozuk büyük harf ve başlık/sütun hizası; rapor bölüm başlıkları sola (K108)
+- [x] Tedarikçi faturası ayrıntısı ve yeni tedarikçi faturası menüde "Tedarikçi faturaları"nı işaretler; rota değişmedi (K109)
+
 ## Uygulama ekranlarında Zümrüt tasarımı (dal `app-v2`)
 
 Dal: `app-v2` (2026-11-29, `site-v2` `ff1b129` üzerine; `origin/main` `84c1b25` birleştirildi). Migrasyon, API değişikliği, yeni bağımlılık yok. Kararlar K99–K104.

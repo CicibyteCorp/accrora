@@ -5,6 +5,7 @@ import type { Account, LedgerSettings } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { difference, signedAmount, splitAmount } from '../../lib/amount.ts';
+import { formatAmount } from '../../lib/app/format.ts';
 import { PageHead, TableScroll } from '../app/ui.tsx';
 import { errorText } from './common.tsx';
 
@@ -120,7 +121,7 @@ export function JournalForm({ locale, id, entryId }: { locale: Locale; id: strin
         <p className={diff === '0' || /^0\.0+$/.test(diff ?? '') ? '' : 'muted'} role="status">
           {diff === null ? t(locale, 'ledger.entry.oneSide')
             : /^-?0(\.0+)?$/.test(diff) ? t(locale, 'ledger.entry.balanced')
-            : t(locale, 'ledger.entry.difference', { amount: `${diff} ${currency}` })}
+            : t(locale, 'ledger.entry.difference', { amount: `${formatAmount(locale, diff)} ${currency}` })}
         </p>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">

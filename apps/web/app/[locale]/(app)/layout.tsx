@@ -7,7 +7,7 @@ import { hasSessionCookie } from '../../../lib/session-cookie.ts';
 import { AccountNav } from '../../../components/account-nav.tsx';
 import { LanguageSwitcher } from '../../../components/language-switcher.tsx';
 import { SiteFooter } from '../../../components/site-footer.tsx';
-import { AppSideNav } from '../../../components/app/side-nav.tsx';
+import { AppSideNav, NavSectionProvider } from '../../../components/app/side-nav.tsx';
 import { AppMark } from '../../../components/app/icons.tsx';
 import '../../app.css';
 
@@ -29,10 +29,12 @@ export default async function AppLayout({ children, params }: { children: ReactN
           <LanguageSwitcher locale={locale} />
         </AccountNav>
       </header>
-      <div className={signedIn ? 'za-shell' : 'za-shell za-shell-solo'}>
-        {signedIn && <AppSideNav locale={locale} />}
-        <main id="main" className="za-main" tabIndex={-1}>{children}</main>
-      </div>
+      <NavSectionProvider>
+        <div className={signedIn ? 'za-shell' : 'za-shell za-shell-solo'}>
+          {signedIn && <AppSideNav locale={locale} />}
+          <main id="main" className="za-main" tabIndex={-1}>{children}</main>
+        </div>
+      </NavSectionProvider>
       <SiteFooter locale={locale} />
     </div>
   );

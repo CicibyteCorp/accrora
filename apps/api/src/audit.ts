@@ -1,11 +1,12 @@
 import { isIP } from 'node:net';
+import type { AuditAction } from '@accrora/core';
 import type { Db, Tx } from './db/client.ts';
 import { auditLog } from './db/schema.ts';
 
 export interface AuditEvent {
   tenantId: string | null;
   actorUserId: string | null;
-  action: string;
+  action: AuditAction;
   targetType?: string;
   targetId?: string;
   metadata?: Record<string, unknown>;
