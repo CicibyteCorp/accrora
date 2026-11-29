@@ -7,7 +7,7 @@ import { createContext, useContext, useEffect, useRef, useState, type KeyboardEv
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { t, type Locale } from '@accrora/i18n';
-import { appNav, type NavItem, type NavSectionHint } from '../../lib/app/nav.ts';
+import { appNav, platformNav, type NavItem, type NavSectionHint } from '../../lib/app/nav.ts';
 import { AppIcon } from './icons.tsx';
 
 function Items({ locale, items, labelId, label }: { locale: Locale; items: NavItem[]; labelId: string; label: string }) {
@@ -49,7 +49,8 @@ export function AppSideNav({ locale, platform = false }: { locale: Locale; platf
   const pathname = usePathname() ?? `/${locale}`;
   const { section } = useContext(NavSection);
   // Platform bölümü (K110) yalnız sunucu tarafındaki API yoklaması izin verdiyse (yerleşim karar verir).
-  const { org, general, platform: platformItems } = appNav(locale, pathname, section, { platform });
+  const { org, general } = appNav(locale, pathname, section);
+  const platformItems = platformNav(locale, pathname, platform);
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const current = [...(org ?? []), ...general, ...(platformItems ?? [])].find((i) => i.current);

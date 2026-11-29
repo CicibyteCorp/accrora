@@ -54,9 +54,7 @@ const PLATFORM_PAGES: [key: string, path: string, label: MessageKey, icon: NavIc
  */
 export type NavSectionHint = 'bills' | null;
 
-export function appNav(
-  locale: Locale, pathname: string, section: NavSectionHint = null, options: { platform?: boolean } = {},
-): { org: NavItem[] | null; general: NavItem[]; platform: NavItem[] | null } {
+export function appNav(locale: Locale, pathname: string, section: NavSectionHint = null): { org: NavItem[] | null; general: NavItem[] } {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const id = orgIdFromPath(path);
   const base = id ? `/${locale}/organizations/${id}` : null;
@@ -78,12 +76,16 @@ export function appNav(
     const current = mark(path, href, true);
     return { key, href, label, icon, ...(current ? { current } : {}) };
   });
-  const platform = options.platform
-    ? PLATFORM_PAGES.map(([key, sub, label, icon]): NavItem => {
-      const href = `/${locale}/platform${sub}`;
-      const current = mark(path, href, true);
-      return { key, href, label, icon, ...(current ? { current } : {}) };
-    })
-    : null;
-  return { org, general, platform };
+  return { org, general };
+}
+
+/** Platform bölümü (K110): yalnız API izin verdiyse (`allowed`), aksi null. */
+export function platformNav(locale: Locale, pathname: string, allowed: boolean): NavItem[] | null {
+  if (!allowed) return null;
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return PLATFORM_PAGES.map(([key, sub, label, icon]): NavItem => {
+    const href = `/${locale}/platform${sub}`;
+    const current = mark(path, href, true);
+    return { key, href, label, icon, ...(current ? { current } : {}) };
+  });
 }
