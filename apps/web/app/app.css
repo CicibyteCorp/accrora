@@ -380,8 +380,8 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
   .za .za-stack-table td {
     position: relative; padding: 0.3rem 0.75rem 0.3rem 7.5rem; border: 0; text-align: start; white-space: normal; overflow-wrap: anywhere;
   }
-  /* Kullanıcı hücresi: ad ve adres ayrı satırda. */
-  .za .za-stack-table td > .muted { display: block; }
+  /* Kullanıcı hücresi: ad ve adres ayrı satırda; adres kısa çizgilerde erken kırılıp satır harcamasın diye satırı doldurur. */
+  .za .za-stack-table td > .muted { display: block; word-break: break-all; }
   .za .za-stack-table td::before { content: attr(data-label); position: absolute; left: 0.75rem; width: 6.25rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 }
 
