@@ -280,7 +280,7 @@ export const en = {
   'auth.verify.submit': "Verify email",
   'auth.verify.wrong': "This password is incorrect. Enter the password you chose at sign-up.",
   'auth.verify.invalid': "This link is invalid, already used or expired. Try signing in, or request a new verification email.",
-  'auth.verify.forgotHint': "If you do not know the password, reset it: the reset also verifies your email.",
+  'auth.verify.forgotHint': "If you do not know the password, use \"Forgot your password?\": choosing a new password also verifies your email.",
   'auth.resend.submit': "Resend verification email",
   'auth.resend.sent': "If the address still needs verification, a new link was sent.",
   'org.invite.mailFailed': "The invitation was created but the email could not be sent. Try \"Resend\" again a little later.",

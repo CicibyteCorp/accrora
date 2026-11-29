@@ -53,6 +53,7 @@ export interface SiteContent {
     signUp: { title: string; ticks: readonly string[] };
     signIn: { title: string; ticks: readonly string[] };
     password: { title: string; ticks: readonly string[] };
+    verify: { title: string; ticks: readonly string[] };
   };
   home: {
     title: string;

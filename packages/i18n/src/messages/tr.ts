@@ -280,7 +280,7 @@ export const tr = {
   'auth.verify.submit': "E-postayı doğrula",
   'auth.verify.wrong': "Bu parola yanlış. Kayıtta seçtiğiniz parolayı girin.",
   'auth.verify.invalid': "Bu bağlantı geçersiz, kullanılmış veya süresi dolmuş. Giriş yapmayı deneyin ya da yeni bir doğrulama e-postası isteyin.",
-  'auth.verify.forgotHint': "Parolayı bilmiyorsanız sıfırlayın: sıfırlama e-postanızı da doğrular.",
+  'auth.verify.forgotHint': "Parolayı bilmiyorsanız \"Parolanızı mı unuttunuz?\" yolunu kullanın: yeni parola belirlemek e-postanızı da doğrular.",
   'auth.resend.submit': "Doğrulama e-postasını yeniden gönder",
   'auth.resend.sent': "Adres doğrulama bekliyorsa yeni bir bağlantı gönderildi.",
   'org.invite.mailFailed': "Davet oluşturuldu ancak e-posta gönderilemedi. Biraz sonra \"Yeniden gönder\" ile tekrar deneyin.",

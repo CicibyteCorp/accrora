@@ -1,9 +1,13 @@
+import { EMAIL_VERIFICATION_TTL_SECONDS } from '@accrora/core';
 // Tanıtım sitesi metinleri — Türkçe (DECISIONS K80). Yalnız kodda doğrulanmış özellikler (features.ts, K81).
 // Fiyat, sertifika/uyumluluk, e-belge, vergi beyanı veya banka bağlantısı iddiası yoktur (site.test.ts denetler).
 import { company } from './company.ts';
 import type { SiteContent } from './types.ts';
 
 const c = company;
+
+/** Doğrulama bağlantısının gösterilen süresi: belirtecin gerçek ömrüyle aynı sabit (K114). */
+const VERIFY_HOURS = EMAIL_VERIFICATION_TTL_SECONDS / 3600;
 
 export const tr: SiteContent = {
   common: {
@@ -18,6 +22,14 @@ export const tr: SiteContent = {
     signUp: { title: 'İlk defterinizi bugün açın', ticks: ['Hazır hesap planı şablonları', 'PDF fatura ve temel mali raporlar', 'Ekip, roller ve onay'] },
     signIn: { title: 'Defteriniz kaldığınız yerde', ticks: ['İki adımlı doğrulama desteği', 'Açık oturumlarınızı görün ve kapatın', 'Türkçe ve İngilizce arayüz'] },
     password: { title: 'Hesabınıza güvenle dönün', ticks: ['Sıfırlama bağlantısı yalnız e-posta adresinize gider', 'Bağlantı 30 dakika geçerlidir', 'Sıfırlama tüm oturumları kapatır'] },
+    verify: {
+      title: 'E-postanızı parolanızla onaylayın',
+      ticks: [
+        'Kayıtta seçtiğiniz parolayı girerek e-posta adresinizi onaylayın',
+        `Bağlantı ${VERIFY_HOURS} saat geçerlidir ve bir kez kullanılır`,
+        'Bu hesabı siz açmadıysanız onaylamayın; adres sizinse "Parolanızı mı unuttunuz?" yolunu kullanın',
+      ],
+    },
   },
   home: {
     title: 'Küçük işletmeler için güvenilir defter tutma',

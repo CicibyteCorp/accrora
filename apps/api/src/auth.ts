@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
 import { generateRandomString } from 'better-auth/crypto';
 import { sql } from 'drizzle-orm';
+import { EMAIL_VERIFICATION_TTL_SECONDS } from '@accrora/core';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import type { FastifyBaseLogger } from 'fastify';
@@ -212,7 +213,7 @@ function mailLocale(request: Request | undefined): Locale {
 }
 
 /** Doğrulama belirtecinin ömrü (K114). */
-export const VERIFY_TOKEN_TTL_SECONDS = 60 * 60;
+export const VERIFY_TOKEN_TTL_SECONDS = EMAIL_VERIFICATION_TTL_SECONDS;
 
 export function createAuth(options: AuthOptions) {
   const { db, mail, log, publicWebUrl } = options;
