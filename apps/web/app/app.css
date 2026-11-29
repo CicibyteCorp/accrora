@@ -79,13 +79,15 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
   flex-direction: column;
   background: var(--za-canvas);
   color: var(--za-ink);
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, -apple-system, Roboto, "Helvetica Neue", Arial, sans-serif;
+  /* system-ui en sonda: bazı Linux kurulumlarında Türkçe harfleri (İ, ş, ı) içermeyen bir yazı tipine çözülüyor ve bu
+     harfler başka yazı tipinden çizilip "İşlem" gibi kelimeler bölünmüş görünüyordu (K108). Arial Linux'ta Liberation Sans. */
+  font-family: "Segoe UI Variable Text", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
   line-height: 1.55;
   overflow-wrap: break-word;
 }
 .za *, .za *::before, .za *::after { box-sizing: border-box; }
 .za h1, .za h2, .za h3 {
-  font-family: "Segoe UI Variable Display", "Segoe UI", system-ui, -apple-system, Roboto, sans-serif;
+  font-family: "Segoe UI Variable Display", "Segoe UI", -apple-system, BlinkMacSystemFont, Roboto, "Helvetica Neue", Arial, system-ui, sans-serif;
   line-height: 1.2; letter-spacing: -0.015em; color: var(--za-ink); text-wrap: balance;
 }
 .za h1 { font-size: 1.75rem; font-weight: 800; margin: 0; overflow-wrap: anywhere; }
