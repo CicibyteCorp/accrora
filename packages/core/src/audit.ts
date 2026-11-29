@@ -1,7 +1,7 @@
 // Denetim kaydı işlem kodları: API'nin yazabileceği her kod burada (K107). API'nin `audit()` tipi bu listeye bağlıdır,
 // listede olmayan kod tip denetiminde durur; web her kodu iki dilde `audit.action.<kod>` anahtarıyla gösterir.
 export const auditActions = [
-  'auth.user_created', 'auth.session_created', 'auth.session_revoked', 'auth.sessions_revoked', 'auth.password_reset',
+  'auth.user_created', 'auth.session_created', 'auth.session_revoked', 'auth.sessions_revoked', 'auth.password_reset', 'auth.email_verified',
   'auth.google_signed_up', 'auth.google_signed_in', 'auth.google_linked', 'auth.google_link_refused',
   'organization.created', 'organization.updated',
   'membership.role_changed', 'membership.removed',

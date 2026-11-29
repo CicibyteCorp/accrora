@@ -60,10 +60,11 @@ test('the verification link opens a password page; only the sign-up password ver
   const blocked = await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } });
   expect(blocked.status(), 'still unverified').toBe(403);
 
-  // Doğru parola doğrular; oturum açılmaz, giriş sayfasına bağlantı.
+  // Doğru parola doğrular; oturum açılmaz, giriş sayfasına gider.
   await page.getByLabel(x.password, { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: x.submit }).click();
-  await expect(page.getByRole('status')).toContainText(x.done);
+  await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in\\?verified=1`));
+  await expect(page.getByRole('status').first()).toContainText(x.done);
   expect((await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
   expect(violations).toEqual([]);
 });

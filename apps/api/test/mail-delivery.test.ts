@@ -9,7 +9,7 @@ import { SmtpMailer } from '../src/mail.ts';
 import { defaultMailLimits } from '../src/mail-service.ts';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import {
-  createOrganization, createTestApp, lastMailTo, linkPath, mailsTo, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, tokenFrom, type TestApp,
+  createOrganization, createTestApp, lastMailTo, mailsTo, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, tokenFrom, verifyEmail, type TestApp,
 } from './helpers/app.ts';
 import { SMTP_USER, startFakeSmtp, testPki, type FakeSmtp } from './helpers/smtp.ts';
 
@@ -252,7 +252,7 @@ describe('when sending fails', () => {
     const again = await new Session(t, nextIp()).post('/auth/send-verification-email', { email: 'down@limits.test', callbackURL: '/en/sign-in?verified=1' });
     assert.equal(again.statusCode, 200);
     const mail = await lastMailTo(t, 'down@limits.test');
-    await s.get(linkPath(mail, 'verify-email'));
+    assert.equal((await verifyEmail(s, mail)).statusCode, 200);
     assert.equal((await s.post('/auth/sign-in/email', { email: 'down@limits.test', password: PASSWORD })).statusCode, 200);
   });
 
@@ -373,11 +373,11 @@ describe('logs and responses never carry secrets', () => {
       assert.equal(got[0]!.secure, true);
       // Gövde quoted-printable kodlanır: yumuşak satır sonları ve =XX kaçışları çözülür.
       const decoded = got[0]!.raw.replace(/=\r?\n/g, '').replace(/=([0-9A-F]{2})/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
-      const token = /verify-email\?token=([A-Za-z0-9._-]+)/.exec(decoded)?.[1];
+      const token = /verify-email#token=([A-Za-z0-9._-]+)/.exec(decoded)?.[1];
       assert.ok(token, 'verification token in the mail');
       const logs = app.logs.join('\n');
       assert.ok(app.logs.length > 0, 'logs captured');
-      for (const secret of [SMTP_PASSWORD, token!, 'smtp-ok@limits.test', 'verify-email?token']) assert.ok(!logs.includes(secret), `leaked ${secret}`);
+      for (const secret of [SMTP_PASSWORD, token!, 'smtp-ok@limits.test', 'verify-email#token']) assert.ok(!logs.includes(secret), `leaked ${secret}`);
     } finally {
       await app.close();
     }
@@ -403,7 +403,7 @@ describe('logs and responses never carry secrets', () => {
       assert.match(logs, /mail delivery failed/);
       assert.match(logs, /EAUTH/);
       const reset1 = await db.owner.query(`select identifier from auth_verification where identifier like 'reset-password:%'`);
-      const secrets = [SMTP_PASSWORD, 'reset-password#token', 'invitations/accept?token', 'verify-email?token',
+      const secrets = [SMTP_PASSWORD, 'reset-password#token', 'invitations/accept?token', 'verify-email#token',
         ...reset1.rows.map((r) => String(r.identifier).slice('reset-password:'.length))];
       for (const secret of [...secrets, 'smtp-fail@limits.test', 'smtp-owner@limits.test', 'smtp-invitee@limits.test']) {
         assert.ok(!logs.includes(secret), `log leaked ${secret}`);

@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { createHmac } from 'node:crypto';
 import { Me } from '@accrora/api-client/contract';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
-import { createTestApp, lastMailTo, linkPath, nextIp, PASSWORD, Session, signUp, type TestApp } from './helpers/app.ts';
+import { createTestApp, lastMailTo, nextIp, PASSWORD, Session, signUp, verifyEmail, type TestApp } from './helpers/app.ts';
 
 let db: TestDatabase;
 let t: TestApp;
@@ -57,8 +57,8 @@ describe('registration and verification', () => {
     assert.equal((await s.get('/v1/me')).statusCode, 401);
 
     const mail = await lastMailTo(t, 'v@x.test');
-    assert.match(mail.text, /^https?:\/\/web\.accrora\.test\/api\/auth\/verify-email\?token=/m);
-    await s.get(linkPath(mail, 'verify-email'));
+    assert.match(mail.text, /^https?:\/\/web\.accrora\.test\/(tr|en)\/verify-email#token=/m);
+    assert.equal((await verifyEmail(s, mail)).statusCode, 200);
     const signIn = await s.post('/auth/sign-in/email', { email: 'v@x.test', password: PASSWORD });
     assert.equal(signIn.statusCode, 200);
     const me = Me.parse((await s.get('/v1/me')).json());
@@ -68,15 +68,14 @@ describe('registration and verification', () => {
 
   test('a forged verification token is rejected', async () => {
     const s = new Session(t, nextIp());
-    const r = await s.get('/auth/verify-email?token=forged.token.value');
-    assert.notEqual(r.statusCode, 200);
-    assert.ok(r.statusCode >= 400 || String(r.headers.location ?? '').includes('error'));
+    const r = await s.post('/auth/verify-email', { token: 'forged.token.value', password: PASSWORD });
+    assert.equal(r.statusCode, 400);
   });
 
   test('the session cookie is HttpOnly and SameSite=Lax', async () => {
     const s = new Session(t, nextIp());
     await s.post('/auth/sign-up/email', { email: 'c@x.test', password: PASSWORD, name: 'C' });
-    await s.get(linkPath(await lastMailTo(t, 'c@x.test'), 'verify-email'));
+    await verifyEmail(s, await lastMailTo(t, 'c@x.test'));
     const r = await s.post('/auth/sign-in/email', { email: 'c@x.test', password: PASSWORD });
     const cookies = ([] as string[]).concat(r.headers['set-cookie'] ?? []);
     const session = cookies.find((c) => c.includes('session_token'));

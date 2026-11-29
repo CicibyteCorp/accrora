@@ -296,6 +296,29 @@ Doğrulama (`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=ac
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-padmin`, tek konteyner, sonra silindi): 14 mutasyonun 13'ü yakalandı (2FA oturum denetimini kaldırma, e-posta doğrulamasını kaldırma, 404 yerine 403, organizasyon fonksiyonuna tutar alanı, denetim kaydını atlama, köken denetimi, kardeş alt alan adı denetimi, hesap hız sınırı, veritabanı kapısında 2FA kanıtı, listeyi küçük harfe çevirmeme, menüyü herkese gösterme, web'in tüm başlıkları iletmesi, kurulum dalını işaretleme + veritabanında doğrulanmamış 2FA kaydını kabul). Yaşayan 1: yalnız uygulamadaki "kurulum dalı" denetimini kaldırmak — veritabanı kurulum anında 2FA kaydı henüz doğrulanmadığı için kanıtı zaten yazmıyor (iki bağımsız engel; ikisi birlikte kaldırılınca test yakalıyor).
 
+## Kayıt sertleştirme (dal `signup-hardening`)
+
+- [x] Doğrulama bağlantısı tek başına doğrulamaz: web parola sayfası, kayıtta seçilen parola, yanlış parola giriş kovalarını tüketir, belirteç 1 saat ve tek kullanımlık, GET tüketmez (K114)
+- [x] Eski bağlantılar aynı parola sayfasına yönlenir; tamamlanan parola sıfırlama e-postayı doğrular ve oturumları kapatır
+- [x] Doğrulama e-postasında (TR/EN) "Bu hesabı siz açmadıysanız onaylamayın." uyarısı
+- [x] Google ile kayıt etkilenmez (testli)
+- [ ] `main`'e birleştirme (kurucu onayı)
+
+## Sıradaki işler (kurucu onaylı sıra, K115)
+
+1. **signup-hardening** (yukarıda)
+2. **Destek**
+3. **Veri dışa aktarma:** şirket başına tek ZIP (CSV, tam JSON, ekler, manifest). Sahibi indirir; muhasebeci/danışman yalnız sahibin izniyle. Her indirme denetim kaydına. İlk iş: kiracı yalıtımı testi.
+4. **Kullanıcının Google Drive yedeği:** isteğe bağlı; "Şimdi yedekle" + günlük/haftalık zamanlama; bağlantı istenince kesilir. Yalnız `drive.file` kapsamı, girişten ayrı (giriş `openid email profile` kalır). Yenileme belirteci şifreli. İlk sürüm indirilebilir kopya; tek tıkla geri yükleme sonra. Gizlilik metni yayından önce kurucuya gösterilir. Kapsamın Google Cloud'a eklenmesi kurucunun adımı.
+5. **G1**
+6. **İçe aktarma** (G5 hesap planı CSV'si dahil): önce CSV/Excel + sütun eşleme sihirbazı, sonra şablonlar (QuickBooks, Xero, Paraşüt, Logo — araştırmaya dayalı, doğrulanmamış).
+   - Sıra: hesap planı → kişiler → açılış bakiyeleri → geçmiş faturalar/makbuzlar.
+   - Önizleme, hatalı satır listesi, borç = alacak, hep ya da hiç, tekrar içe aktarma engeli, ters kayıtla geri alma.
+   - Çok dövizli geçmiş G4'ten sonra; doğrudan API bağlantıları daha sonra.
+7. Sonra: rehberler, G2, G3, G4, ülke paketleri (tr, us), M5.
+
+Forum: ertelendi.
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma

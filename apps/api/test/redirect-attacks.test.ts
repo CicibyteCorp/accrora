@@ -4,7 +4,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
-import { createTestApp, lastMailTo, linkPath, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, type TestApp } from './helpers/app.ts';
+import { createTestApp, lastMailTo, nextIp, verifyEmail, PASSWORD, PUBLIC_WEB_URL, Session, signUp, type TestApp } from './helpers/app.ts';
 import { safeRedirectPath } from '@accrora/core';
 import { BAD_REDIRECTS } from '../../../packages/core/test/redirect-vectors.ts';
 
@@ -113,24 +113,23 @@ describe('open redirect: every vector, every endpoint, query and body', () => {
     }
   });
 
-  test('a sign-up without callbackURL gets a locale default in its verification link; the link still verifies', async () => {
+  test('a sign-up without callbackURL gets a verification link to the locale password page; it verifies with the password', async () => {
     const s = new Session(t, nextIp());
     const r = await s.request({ method: 'POST', url: '/auth/sign-up/email', payload: { email: 'redir-default@x.test', password: PASSWORD, name: 'D' }, headers: { 'accept-language': 'en-US' } });
     assert.equal(r.statusCode, 200, r.body);
     const mail = await lastMailTo(t, 'redir-default@x.test');
     const link = new URL(mail.text.match(/https?:\/\/\S+verify-email\S+/)![0]);
-    assert.equal(link.searchParams.get('callbackURL'), '/en/sign-in?verified=1');
-    const v = await s.get(linkPath(mail, 'verify-email'));
-    assert.equal(v.statusCode, 302);
-    assert.equal(new URL(String(v.headers.location), PUBLIC_WEB_URL).pathname, '/en/sign-in');
+    assert.equal(link.origin + link.pathname, `${PUBLIC_WEB_URL}/en/verify-email`);
+    assert.equal(link.search, '');
+    assert.equal((await verifyEmail(s, mail)).statusCode, 200);
   });
 
-  test('an old verification link with callbackURL=/ goes to the locale home, not anywhere else', async () => {
+  test('an old verification link with callbackURL=/ goes to the locale password page, not anywhere else (K114)', async () => {
     const s = new Session(t, nextIp());
     const r = await s.request({ method: 'GET', url: '/auth/verify-email?token=invalid&callbackURL=%2F', headers: { 'accept-language': 'tr-TR' } });
     assertSafeLocation(r.headers.location, 'callbackURL=/');
     assert.equal(r.statusCode, 302, r.body);
-    assert.equal(new URL(String(r.headers.location), PUBLIC_WEB_URL).pathname, '/tr/');
+    assert.equal(new URL(String(r.headers.location), PUBLIC_WEB_URL).pathname, '/tr/verify-email');
   });
 
   test('valid redirects still work', async () => {

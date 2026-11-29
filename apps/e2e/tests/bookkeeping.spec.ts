@@ -54,6 +54,9 @@ test('register, organize, record an expense with a receipt, see it in the ledger
   await page.getByRole('button', { name: 'Hesap oluştur' }).click();
   await expect(page.getByRole('status')).toContainText(email);
   await page.goto(await verificationLink(email));
+  // Bağlantı tek başına doğrulamaz: kayıtta seçilen parola (K114).
+  await page.getByLabel('Parola', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'E-postayı doğrula' }).click();
   await expect(page).toHaveURL(/\/tr\/sign-in\?verified=1/);
 
   // Giriş

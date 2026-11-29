@@ -211,6 +211,9 @@ function mailLocale(request: Request | undefined): Locale {
   return negotiateLocale(request?.headers.get('accept-language'));
 }
 
+/** Doğrulama belirtecinin ömrü (K114). */
+export const VERIFY_TOKEN_TTL_SECONDS = 60 * 60;
+
 export function createAuth(options: AuthOptions) {
   const { db, mail, log, publicWebUrl } = options;
   const secure = publicWebUrl.startsWith('https://');
@@ -269,18 +272,29 @@ export function createAuth(options: AuthOptions) {
       async onPasswordReset({ user }) {
         await invalidateResetTokens(db, user.id);
         await audit(db, { tenantId: null, actorUserId: user.id, action: 'auth.password_reset', targetType: 'user', targetId: user.id });
+        // Tamamlanan sıfırlama posta kutusunun denetimini kanıtlar: e-posta doğrulanır (K114). Bağlantıyı açan
+        // gerçek sahip, saldırganın seçtiği parolayı bilmeden hesabı böyle alır; sıfırlama tüm oturumları kapatır.
+        const verified = await db.execute(sql`update auth_user set email_verified = true, updated_at = now()
+          where id = ${user.id} and email_verified = false returning id`);
+        if (verified.rows.length) {
+          await audit(db, { tenantId: null, actorUserId: user.id, action: 'auth.email_verified', targetType: 'user', targetId: user.id, metadata: { via: 'password_reset' } });
+        }
       },
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: false,
       autoSignInAfterVerification: false,
-      expiresIn: 60 * 60 * 24,
+      // Kısa ömürlü (1 saat); yeniden gönderme yolu açık (K54). Tek kullanımlık: doğrulama yalnız doğrulanmamış
+      // hesapta olur, ondan sonra hesabın her belirteci reddedilir (K114).
+      expiresIn: VERIFY_TOKEN_TTL_SECONDS,
       // Arka planda: gönderim hatası kaydı yarım bırakmaz (kullanıcı oluşur, yeniden gönderme yolu açıktır)
-      // ve yanıt süresi SMTP'ye bağlı olmaz.
-      async sendVerificationEmail({ user, url }, request) {
+      // ve yanıt süresi SMTP'ye bağlı olmaz. Bağlantı Better Auth'un GET ucuna değil web parola sayfasına gider;
+      // belirteç parçada (#) durur: sunucu günlüğüne, vekile ve Referer'a düşmez (K114).
+      async sendVerificationEmail({ user, token }, request) {
         if (request?.headers.get(MAIL_SUPPRESS_HEADER) === '1') return;
         const locale = mailLocale(request);
+        const url = `${publicWebUrl}/${locale}/verify-email#token=${encodeURIComponent(token)}`;
         mail.enqueue('verification', verificationMail(locale, { to: user.email, name: user.name, url }));
       },
     },

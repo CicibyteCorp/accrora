@@ -1,6 +1,6 @@
 import { safeRedirectPath } from '@accrora/core';
 import { negotiateLocale } from '@accrora/i18n';
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
@@ -17,6 +17,8 @@ import { ipBucketKey } from './client-ip.ts';
 import { registerV1 } from './routes/v1.ts';
 import { registerPlatform, type PlatformLimits } from './platform.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
+import { MAX_VERIFY_TOKEN_LENGTH, verificationTokenEmail } from './verify-email.ts';
+import { audit } from './audit.ts';
 
 export interface AppOptions {
   /** Uygulama rolü (accrora_app) bağlantısı. */
@@ -489,6 +491,48 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // kullanmaz, kendi daha yüksek IP başına sınırı vardır (yalnız yapılandırmadan okunan ucuz yanıt; K98).
   app.get('/v1/auth/providers', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async () => ({ google: google !== null }));
 
+  /**
+   * Doğrulama: belirteç (Better Auth imzalı, süreli) + kayıtta seçilen parola (K114). Yanlış parola giriş sınırı
+   * kovalarını (hesap + ağ, hesap geneli, IP; K78/K79) tüketir; doğru parola hakkı geri verir. Doğrulama yalnız
+   * doğrulanmamış hesapta olur: başarıdan sonra belirteç (ve hesabın diğer belirteçleri) işe yaramaz. Oturum açılmaz.
+   */
+  async function verifyEmailWithPassword(ip: string, body: Record<string, unknown> | undefined, hasQuery: boolean, reply: FastifyReply) {
+    const invalid = () => sendError(reply, 400, 'INVALID_TOKEN', 'invalid or expired token');
+    const password = body?.password;
+    const fields = body ? Object.keys(body) : [];
+    if (hasQuery || !body || fields.some((f) => f !== 'token' && f !== 'password')
+      || typeof password !== 'string' || password.length === 0 || password.length > 256) return invalid();
+    const email = verificationTokenEmail(body.token, options.authSecret);
+    if (!email) return invalid();
+    const slots = await limiter.reserveSignIn(ip, email);
+    if (!slots) return sendError(reply, 429, 'rate_limited', 'too many requests');
+    let keepSlots = false;
+    try {
+      const r = await lockPool.query<{ id: string; email_verified: boolean; password: string | null }>(
+        `select u.id, u.email_verified, a.password from auth_user u
+           left join auth_account a on a.user_id = u.id and a.provider_id = 'credential'
+          where u.email = $1`, [email]);
+      const user = r.rows[0];
+      if (!user || user.email_verified || !user.password) return invalid();
+      const ctx = await auth.$context;
+      if (!(await ctx.password.verify({ hash: user.password, password }))) {
+        keepSlots = true;
+        return sendError(reply, 401, 'INVALID_PASSWORD', 'invalid password');
+      }
+      const done = await withPasswordLock(user.id, async () => {
+        const u = await lockPool.query(`update auth_user set email_verified = true, updated_at = now()
+          where id = $1 and email = $2 and email_verified = false returning id`, [user.id, email]);
+        if (u.rowCount) await audit(db, { tenantId: null, actorUserId: user.id, action: 'auth.email_verified', targetType: 'user', targetId: user.id, metadata: { via: 'link_and_password' } });
+        return (u.rowCount ?? 0) > 0;
+      });
+      if (done === 'busy') return sendError(reply, 409, 'concurrent_change', 'another password change is in progress; retry');
+      if (!done) return invalid();
+      return reply.status(200).header('cache-control', 'no-store').send({ status: true });
+    } finally {
+      if (!keepSlots) await limiter.releaseSignIn(slots);
+    }
+  }
+
   // Better Auth: web /api/auth/* isteğini /auth/* olarak iletir. Better Auth'a tarayıcının
   // gördüğü adres verilir; e-postadaki bağlantılar ve çerezler doğru köke yazılır.
   app.route({
@@ -538,6 +582,19 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
           if (!target) return sendError(reply, 400, 'invalid_redirect', 'the redirect must stay on this site');
           locale ??= target.pathname.split('/')[1];
         }
+      }
+      // E-posta doğrulama (K114): bağlantı tek başına doğrulamaz. Better Auth'un GET ucu hiç çağrılmaz; eski ve yeni
+      // her bağlantı web parola sayfasına yönlenir (belirteç parçada, tüketilmez). Doğrulamayı yalnız kayıtta
+      // seçilen parolayı taşıyan POST yapar.
+      if (authEndpoint === '/verify-email') {
+        if (request.method === 'GET') {
+          const lang = locale === 'tr' || locale === 'en' ? locale : negotiateLocale(request.headers['accept-language']);
+          const tokens = url.searchParams.getAll('token');
+          const fragment = tokens.length === 1 && tokens[0]!.length <= MAX_VERIFY_TOKEN_LENGTH ? `#token=${encodeURIComponent(tokens[0]!)}` : '';
+          return reply.status(302).header('cache-control', 'no-store').header('referrer-policy', 'no-referrer')
+            .header('location', `${publicWebUrl}/${lang}/verify-email${fragment}`).send();
+        }
+        return verifyEmailWithPassword(request.ip, body, url.search !== '', reply);
       }
       // Google girişini başlatma: yalnız sabit alanlar, sorgu dizesi yok (kapsam/parametre/id_token enjeksiyonu yok).
       if (isSocial) {

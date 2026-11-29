@@ -7,7 +7,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { asApp, createTestDatabase, type TestDatabase } from './helpers/db.ts';
-import { createOrganization, createTestApp, lastMailTo, linkPath, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp as baseSignUp, type TestApp } from './helpers/app.ts';
+import { createOrganization, createTestApp, lastMailTo, nextIp, verifyTokenFrom, PASSWORD, PUBLIC_WEB_URL, Session, signUp as baseSignUp, type TestApp } from './helpers/app.ts';
 import { registeredRoutes } from '../src/app.ts';
 import { totp } from './helpers/totp.ts';
 
@@ -175,14 +175,11 @@ describe('access condition', () => {
     assert.equal((await attacker.post('/auth/sign-up/email', { email: owner, password: PASSWORD, name: 'Founder' })).statusCode, 200);
     // 2. Gerçek sahip, posta kutusuna gelen doğrulama bağlantısına tıklar.
     const ownerBrowser = new Session(t, nextIp());
-    const v = await ownerBrowser.get(linkPath(await lastMailTo(t, owner), 'verify-email'));
-    assert.ok([200, 302].includes(v.statusCode));
-    // 3. Saldırgan kendi parolasıyla girer, kendi 2FA'sını açar ve 2FA ile yeniden girer.
-    assert.equal((await attacker.post('/auth/sign-in/email', { email: owner, password: PASSWORD })).statusCode, 200);
-    const { secret } = await enable2fa(attacker);
-    const strong = await signInWith2fa(t, owner, secret);
-    // 4. Liste hesap kimliğiyle: saldırganın hesabı listede değil → her yer eksik rota 404'ü.
-    for (const url of ALL_ROUTES) await assertLikeMissingRoute(t, await strong.get(url), `takeover ${url}`);
+    const v = await ownerBrowser.get(`/auth/verify-email?token=${verifyTokenFrom(await lastMailTo(t, owner))}`);
+    assert.equal(v.statusCode, 302, 'the link only opens the password page');
+    // 3. Bağlantı tek başına doğrulamaz (K114): hesap doğrulanmamış kalır, saldırgan giremez, 2FA açamaz.
+    assert.equal((await attacker.post('/auth/sign-in/email', { email: owner, password: PASSWORD })).statusCode, 403);
+    assert.equal((await db.owner.query(`select email_verified from auth_user where email = $1`, [owner])).rows[0].email_verified, false);
   });
 
   test('an id that belongs to no account grants nobody; ids match exactly (no case folding)', async () => {

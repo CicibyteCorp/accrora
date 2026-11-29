@@ -56,7 +56,8 @@ async function register(page: Page, email: string) {
   const api = page.request;
   expect((await api.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Platform Admin' } })).ok()).toBe(true);
   const link = new URL(await verificationLink(email));
-  await api.get(link.pathname + link.search, { maxRedirects: 0 });
+  // Bağlantı tek başına doğrulamaz: belirteç + kayıtta seçilen parola (K114).
+  expect((await api.post('/api/auth/verify-email', { headers: { origin: BASE }, data: { token: new URLSearchParams(link.hash.slice(1)).get('token'), password: PASSWORD } })).ok()).toBe(true);
   expect((await api.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
 }
 

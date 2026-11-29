@@ -186,17 +186,28 @@ export function tokenFrom(mail: Mail): string {
 
 export const PASSWORD = 'correct horse battery staple 42';
 
+/** Doğrulama belirteci: yeni bağlantıda parçada (#token=), eski biçimde sorguda (K114). */
+export function verifyTokenFrom(mail: Mail): string {
+  const link = mail.text.match(/https?:\/\/\S+/g)?.find((l) => l.includes('verify-email'));
+  if (!link) throw new Error('no verification link');
+  const u = new URL(link);
+  const token = new URLSearchParams(u.hash.slice(1)).get('token') ?? u.searchParams.get('token');
+  if (!token) throw new Error('no verification token');
+  return token;
+}
+
+/** Bağlantı tek başına doğrulamaz: belirteç + kayıtta seçilen parola (K114). */
+export function verifyEmail(s: Session, mail: Mail, password = PASSWORD) {
+  return s.post('/auth/verify-email', { token: verifyTokenFrom(mail), password });
+}
+
 /** Kayıt olur, e-postayı doğrular ve giriş yapar. */
 export async function signUp(t: TestApp, email: string, name = email.split('@')[0]!): Promise<Session> {
   const s = new Session(t, nextIp());
   const r = await s.post('/auth/sign-up/email', { email, password: PASSWORD, name });
   if (r.statusCode !== 200) throw new Error(`sign-up ${r.statusCode} ${r.body}`);
-  const v = await s.get(linkPath(await lastMailTo(t, email), 'verify-email'));
-  // Doğrulama bağlantısı callbackURL taşır: başarıda hatasız yönlendirme döner.
-  const location = String(v.headers.location ?? '');
-  if (!(v.statusCode === 200 || (v.statusCode === 302 && !location.includes('error')))) {
-    throw new Error(`verify ${v.statusCode} ${location} ${v.body}`);
-  }
+  const v = await verifyEmail(s, await lastMailTo(t, email));
+  if (v.statusCode !== 200) throw new Error(`verify ${v.statusCode} ${v.body}`);
   const i = await s.post('/auth/sign-in/email', { email, password: PASSWORD });
   if (i.statusCode !== 200) throw new Error(`sign-in ${i.statusCode} ${i.body}`);
   return s;

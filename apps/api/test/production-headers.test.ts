@@ -4,7 +4,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
-import { createTestApp, lastMailTo, linkPath, nextIp, PASSWORD, signUp, type TestApp } from './helpers/app.ts';
+import { createTestApp, lastMailTo, nextIp, verifyTokenFrom, PASSWORD, signUp, type TestApp } from './helpers/app.ts';
 
 const HTTPS_WEB = 'https://app.accrora.test';
 let db: TestDatabase;
@@ -36,8 +36,8 @@ async function signInProd(email: string) {
     headers: { origin: HTTPS_WEB, ...(cookie ? { cookie } : {}) },
   });
   assert.equal((await post('/auth/sign-up/email', { email, password: PASSWORD, name: 'Prod' })).statusCode, 200);
-  const v = await prod.app.inject({ method: 'GET', url: linkPath(await lastMailTo(prod, email), 'verify-email'), remoteAddress: ip });
-  assert.ok([200, 302].includes(v.statusCode), v.body);
+  const v = await post('/auth/verify-email', { token: verifyTokenFrom(await lastMailTo(prod, email)), password: PASSWORD });
+  assert.equal(v.statusCode, 200, v.body);
   const r = await post('/auth/sign-in/email', { email, password: PASSWORD });
   assert.equal(r.statusCode, 200, r.body);
   const cookies = setCookies(r);
