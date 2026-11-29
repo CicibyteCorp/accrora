@@ -191,6 +191,8 @@ Dal: `site` (2026-11-29, `web-launch` `b831120` üzerine; `main`'e birleştirilm
 Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/site`, `12db611`):
 `ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/site bash scripts/remote-test.sh` → core 43, i18n 6, api-client 8, web 24, api 424 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti; site duman testi 1039/1039 (iki web süreci: üretim dışı ve `PUBLIC_WEB_URL=https://accrora.cicibyte.com`); Playwright 19 geçti, 1 atlandı (klavye testi yalnız masaüstü); axe 0 ihlal; günlüklerde belirteç yok.
 
+`origin/web-launch` (`1a270fe`, 0018) birleştirildikten sonra (`1b64664`) aynı komut: core 43, i18n 6, api-client 8, web 24, api 432 — hepsi geçti; duman testi geçti; site duman testi 1039/1039; Playwright 19 geçti, 1 atlandı; axe 0 ihlal; günlüklerde belirteç yok. Üretime alma yapılmadı (koordinatörün onayı bekleniyor).
+
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 
 ## M5 — Banka aktarımı ve mutabakat
