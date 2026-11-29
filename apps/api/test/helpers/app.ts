@@ -65,6 +65,10 @@ export interface TestAppOptions {
   publicWebUrl?: string;
   /** Google ile giriş (yalnız sahte OIDC sağlayıcısıyla; helpers/fake-oidc.ts). */
   google?: AppOptions['google'];
+  /** Platform yöneticileri (ACCRORA_PLATFORM_ADMINS yerine; yalnız example.test adresleri). */
+  platformAdmins?: readonly string[];
+  /** Platform paneli hız sınırları. */
+  platformLimits?: Record<string, number>;
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -87,6 +91,8 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
     ...(options.authLimits ? { authLimits: options.authLimits } : {}),
     ...(options.mailLimits ? { mailLimits: options.mailLimits } : {}),
     ...(options.google ? { google: options.google } : {}),
+    ...(options.platformAdmins ? { platformAdmins: options.platformAdmins } : {}),
+    ...(options.platformLimits ? { platformLimits: options.platformLimits } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {
