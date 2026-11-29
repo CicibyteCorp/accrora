@@ -66,6 +66,12 @@ scripts/ uzak test ve dağıtım betikleri
 
 `packages/core` çatıdan bağımsızdır: para, yevmiye kuralları. Veritabanı veya ağ bilmez.
 
+## Masaüstü (Tauri 2)
+
+Masaüstü uygulaması web arayüzünü Tauri 2 ile paketler (henüz yazılmadı, M7). Kurulum dizini şirket kuralına uyar
+(DECISIONS K105): Windows kurucusunun varsayılan dizini `C:\Program Files\CiciByte\Accrora\`. CiciByte'ın her
+yazılımı Program Files (veya Program Files (x86)) altında ortak `CiciByte` dizininin içinde kendi dizinine kurulur.
+
 ## Kiracı modeli
 
 `BillingAccount` (abonelik, haklar) → `Organization` (kiracı, `tenant_id`) → `Membership` → `Role`.
