@@ -155,7 +155,7 @@ Dal: `web-launch` (2026-11-29, `main` = `f328f3a` üzerine; 2026-11-29 `main`'e 
 - [x] Reddedilen iptalin farklı tarih/gerekçeyle yeniden gönderilmesi 409 (K72) — önce başarısız `cfb4397` (3/12)
 - [x] Üretim yığını `infra/prod` doku'da ayakta (K76): `accrora-prod-pg`, `accrora-prod-migrate` (çıkış 0), `accrora-prod-api`, `accrora-prod-web`, `accrora-prod-edge`, `accrora-clamav`; imaj `accrora-prod-app:895261e24737`; kenar vekili `127.0.0.1:8070` ve `accrora-prod-tunnel` ağında `accrora-prod-edge:8080` (`10.231.12.2`)
 - [x] Şifreli günlük yedek (`accrora-backup.timer`, 03:40) ve geri yükleme tatbikatı (K77)
-- [ ] Cloudflare Tunnel'ın `accrora-prod-tunnel` ağına bağlanması ve DNS (`accrora.cicibyte.com` → tünel): koordinatör / kurucu onayı. Bağlanınca cloudflared'in adresi `10.231.12.8/29` içinde olmalı (dinamik adres zaten oradan verilir); ingress hedefi `http://accrora-prod-edge:8080`
+- [x] Cloudflare Tunnel `accrora` (konteyner `accrora-prod-cloudflared`, `10.231.12.8`, compose dışında) ve DNS (`accrora.cicibyte.com` → tünel, 2026-11-29, kurucunun yayın talimatı). Geri dönüş: DNS kaydını bekleme sayfasının A kaydına (`187.126.19.251`, proxied) çevirmek
 - [ ] Gerçek bir deneme e-postası (kurucu onayı; bu dalda e-posta gönderilmedi)
 - [ ] Yedeğin ikinci makineye kopyası, saklama süresi; ayrıcalıklı kullanıcıya 2FA zorunluluğu
 
@@ -174,7 +174,7 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner, sonra silindi)
 
 ## Tanıtım sitesi (dal `site`)
 
-Dal: `site` (2026-11-29, `web-launch` `b831120` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve birleştirir). Migrasyon yok. Kararlar K80–K84. Yasal metinler ve yayın kararı: kurucunun gece planı onayı (koordinatör iletti).
+Dal: `site` (2026-11-29, `web-launch` `b831120` üzerine; 2026-11-29 `main`'e birleştirildi: kurucunun gece yetkisiyle, bağımsız doğrulama `51f7fd5` üzerinde — api 432, web 26, duman testi, site kontrolü 1039/1039, Playwright 21 geçti 1 atlandı). Migrasyon yok. Kararlar K80–K85. Yasal metinler ve yayın kararı: kurucunun gece planı onayı (koordinatör iletti).
 
 - [x] `apps/web` içinde TR/EN tanıtım sayfaları: ana sayfa, özellikler, hakkında, iletişim (yalnız `mailto:`/`tel:`, form yok), gizlilik politikası v1 (KVKK + GDPR temel bilgileri, veri sorumlusu, amaç/hukuki sebep tablosu, bugünkü saklama süreleri ve tanımlanmamış olanlar, Cloudflare, kendi sunucumuz ve posta sunucumuz, dış yapay zekâ yok, haklar), kullanım koşulları v1, çerez bildirimi (K80)
 - [x] Özellikler sayfası yalnız kodda doğrulanmış 17 özellik; her biri için kanıt dosyası testte okunur (K81)
