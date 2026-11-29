@@ -385,3 +385,10 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 
 - [x] Kurucu onayıyla TR ve EN metninden Google Drive yedeği cümleleri kaldırıldı; test önce başarısız görüldü
 - [ ] Sunucu dışı yedek yok: "yedek" sunucusu çevrimdışı, tam sunucu yedeği hata veriyor
+
+## Kayıt güvenliği — yayın (2026-11-30)
+
+- [x] Bağımsız doğrulama `5eb63db`: güvenlik sondası 3/3, Playwright 91 geçti 5 atlandı. Tam testler ve duman yayın derlemesinde koşar. Kurucu ekran görüntülerini görüp yayını onayladı
+- [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum: 4/4 yakalandı)
+- [ ] Başkasının önceden açtığı adresle yeniden kayıt yeni e-posta göndermiyor; adres sahibi parola sıfırlamayla alıyor
+- [ ] `site.css` hâlâ `system-ui` yazı tipini başa koyuyor; site menüsünde Türkçe harfler başka yazı tipinden çiziliyor
