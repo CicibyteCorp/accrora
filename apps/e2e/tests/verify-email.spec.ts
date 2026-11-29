@@ -10,6 +10,13 @@ const BASE = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8060';
 const shots = process.env.E2E_SHOTS_DIR ?? 'test-results/shots';
 const PASSWORD = 'verify page password 2026';
 
+// Kendi istemci adresi: başka dosyaların giriş/kayıt kovalarıyla paylaşılmaz.
+test.use({
+  extraHTTPHeaders: async ({}, use, info) => {
+    await use({ 'x-forwarded-for': info.project.name === 'mobile' ? '198.51.100.72' : '198.51.100.71' });
+  },
+});
+
 async function verificationLink(email: string): Promise<string> {
   for (let i = 0; i < 50; i++) {
     for (const f of (await readdir(outbox).catch(() => [])).sort().reverse()) {
@@ -65,7 +72,7 @@ test('the verification link opens a password page; only the sign-up password ver
   await page.getByRole('button', { name: x.submit }).click();
   await expect(page).toHaveURL(new RegExp(`/${locale}/sign-in\\?verified=1`));
   await expect(page.getByRole('status').first()).toContainText(x.done);
-  expect((await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
+  expect((await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).status()).toBe(200);
   expect(violations).toEqual([]);
 });
 
