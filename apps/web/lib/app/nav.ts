@@ -1,6 +1,6 @@
 // Uygulamanın yan menüsü (K100): organizasyonun içindeyken organizasyon sayfaları (eski üst alt menünün sayfalarının
 // hepsi, aynı sırayla ve başta genel bakış), her zaman organizasyonlar ve hesap güvenliği; platform yöneticisine ayrı
-// "Platform" bölümü (K106). Etkin öğe yoldan bulunur:
+// "Platform" bölümü (K110). Etkin öğe yoldan bulunur:
 // sayfanın kendisi `aria-current="page"`, alt sayfası (ör. yeni kayıt, ayrıntı, düzenleme) `aria-current="true"`.
 import type { Locale, MessageKey } from '@accrora/i18n';
 
@@ -41,15 +41,21 @@ function mark(path: string, href: string, exactOnly: boolean): NavItem['current'
   return undefined;
 }
 
-/** Platform paneli sayfaları (K106): yalnız API erişim yoklaması 200 dönen ziyaretçinin menüsünde. */
+/** Platform paneli sayfaları (K110): yalnız API erişim yoklaması 200 dönen ziyaretçinin menüsünde. */
 const PLATFORM_PAGES: [key: string, path: string, label: MessageKey, icon: NavIcon][] = [
   ['organizations', '/organizations', 'platform.nav.organizations', 'orgs'],
   ['users', '/users', 'platform.nav.users', 'team'],
   ['health', '/health', 'platform.nav.health', 'pulse'],
 ];
 
+/**
+ * Yolun söyleyemediği bölüm (K109): tedarikçi faturasının ayrıntısı ve yeni tedarikçi faturası `/invoices/…` yolundadır;
+ * ekran `bills` bildirirse menüde "Tedarikçi faturaları" işaretlenir. Rota değişmez; yalnız `/invoices/` altında geçerli.
+ */
+export type NavSectionHint = 'bills' | null;
+
 export function appNav(
-  locale: Locale, pathname: string, options: { platform?: boolean } = {},
+  locale: Locale, pathname: string, section: NavSectionHint = null, options: { platform?: boolean } = {},
 ): { org: NavItem[] | null; general: NavItem[]; platform: NavItem[] | null } {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const id = orgIdFromPath(path);
@@ -58,7 +64,10 @@ export function appNav(
     ? ORG_PAGES.map(([key, sub, label, icon]): NavItem => {
       const href = `${base}${sub}`;
       // Genel bakış yalnız kendi sayfasında etkin; öteki her sayfa onun alt yoludur.
-      const current = mark(path, href, key === 'overview');
+      let current = mark(path, href, key === 'overview');
+      const billUnderInvoices = section === 'bills' && path.startsWith(`${base}/invoices/`);
+      if (billUnderInvoices && key === 'invoices') current = undefined;
+      if (billUnderInvoices && key === 'bills') current = 'true';
       return { key, href, label, icon, ...(current ? { current } : {}) };
     })
     : null;

@@ -27,7 +27,7 @@ export function JournalList({ locale, id }: { locale: Locale; id: string }) {
             <thead>
               <tr>
                 <th>{t(locale, 'ledger.journal.number')}</th><th>{t(locale, 'ledger.journal.date')}</th>
-                <th>{t(locale, 'ledger.journal.description')}</th><th>{t(locale, 'ledger.journal.total')}</th>
+                <th>{t(locale, 'ledger.journal.description')}</th><th className="za-num">{t(locale, 'ledger.journal.total')}</th>
                 <th>{t(locale, 'ledger.account.status')}</th>
               </tr>
             </thead>
@@ -37,7 +37,7 @@ export function JournalList({ locale, id }: { locale: Locale; id: string }) {
                   <td><Link href={`/${locale}/organizations/${id}/journal/${e.id}`}>{e.number ?? '—'}</Link></td>
                   <td>{e.date}</td>
                   <td>{e.description || (e.entryType === 'opening' ? t(locale, 'ledger.entry.opening') : '')}</td>
-                  <td><Amount value={e.total} /> {e.currency}</td>
+                  <td><Amount locale={locale} value={e.total} /> {e.currency}</td>
                   <td><StatusBadge locale={locale} kind="entry" status={e.status} /></td>
                 </tr>
               ))}

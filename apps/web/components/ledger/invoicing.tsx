@@ -7,7 +7,9 @@ import { useRouter } from 'next/navigation';
 import type { Account, AgingReport, Contact, Invoice, InvoiceProfile, InvoiceSummary, Organization } from '@accrora/api-client';
 import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
+import { formatAmount } from '../../lib/app/format.ts';
 import { agingCards, invoiceCards, invoiceDetailCards } from '../../lib/app/cards.ts';
+import { useNavSection } from '../app/side-nav.tsx';
 import { EmptyState, OverdueBadge, PageHead, StatusBadge, SummaryCards, TableScroll } from '../app/ui.tsx';
 import { Amount, errorText, today } from './common.tsx';
 
@@ -58,7 +60,7 @@ export function InvoicesList({ locale, id, kind }: { locale: Locale; id: string;
             <thead><tr>
               <th>{t(locale, 'inv.number')}</th><th>{t(locale, kind === 'sales' ? 'inv.customer' : 'inv.vendor')}</th>
               <th>{t(locale, 'inv.issueDate')}</th><th>{t(locale, 'inv.dueDate')}</th>
-              <th>{t(locale, 'inv.total')}</th><th>{t(locale, 'inv.open')}</th><th>{t(locale, 'ledger.account.status')}</th>
+              <th className="za-num">{t(locale, 'inv.total')}</th><th className="za-num">{t(locale, 'inv.open')}</th><th>{t(locale, 'ledger.account.status')}</th>
             </tr></thead>
             <tbody>
               {rows.map((r) => (
@@ -67,8 +69,8 @@ export function InvoicesList({ locale, id, kind }: { locale: Locale; id: string;
                   <td>{r.contact.name}</td>
                   <td>{r.issueDate}</td>
                   <td>{r.dueDate ?? ''}</td>
-                  <td><Amount value={r.total} /> {r.currency}</td>
-                  <td><Amount value={r.open} /></td>
+                  <td><Amount locale={locale} value={r.total} /> {r.currency}</td>
+                  <td><Amount locale={locale} value={r.open} /></td>
                   <td><StatusBadge locale={locale} kind="invoice" status={r.status} />{r.overdue && <OverdueBadge locale={locale} />}</td>
                 </tr>
               ))}
@@ -152,6 +154,7 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
   }, [id, invoiceId, locale]);
 
   const docKind = (existing?.kind ?? kind) as 'sales' | 'bill' | 'credit_note';
+  useNavSection(docKind === 'bill' ? 'bills' : null);
   const people = contacts.filter((c) => c.kind === 'both' || c.kind === (docKind === 'bill' ? 'vendor' : 'customer'));
   const controls = accounts.filter((a) => a.subtype === (docKind === 'bill' ? 'payable' : 'receivable'));
 
@@ -235,6 +238,7 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
   const [cnLines, setCnLines] = useState<LineState[]>([emptyLine()]);
   const fileRef = useRef<HTMLInputElement>(null);
   const { writer, approver } = useOrg(id);
+  useNavSection(inv?.kind === 'bill' ? 'bills' : null);
   const load = useCallback(async () => {
     try { setInv(await api.getInvoice(id, invoiceId)); } catch (e) { setError(errorText(locale, e)); }
   }, [id, invoiceId, locale]);
@@ -293,26 +297,26 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
       {inv.possibleDuplicates.length > 0 && (
         <div className="card warning" role="status" data-testid="inv-duplicates">
           <p>{t(locale, 'inv.duplicates')}</p>
-          <ul>{inv.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/invoices/${d.id}`}>{d.supplierReference} · {d.issueDate} · {d.total}</Link> <StatusBadge locale={locale} kind="invoice" status={d.status} /></li>)}</ul>
+          <ul>{inv.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/invoices/${d.id}`}>{d.supplierReference} · {d.issueDate} · {formatAmount(locale, d.total)}</Link> <StatusBadge locale={locale} kind="invoice" status={d.status} /></li>)}</ul>
         </div>
       )}
       <TableScroll label={t(locale, 'inv.lines')}>
         <table>
-          <thead><tr><th>{t(locale, 'inv.line.description')}</th><th>{t(locale, 'inv.line.account')}</th><th>{t(locale, 'inv.line.quantity')}</th><th>{t(locale, 'inv.line.unitPrice')}</th><th>{t(locale, 'inv.line.amount')}</th></tr></thead>
+          <thead><tr><th>{t(locale, 'inv.line.description')}</th><th>{t(locale, 'inv.line.account')}</th><th className="za-num">{t(locale, 'inv.line.quantity')}</th><th className="za-num">{t(locale, 'inv.line.unitPrice')}</th><th className="za-num">{t(locale, 'inv.line.amount')}</th></tr></thead>
           <tbody>
             {inv.lines.map((l) => (
               <tr key={l.lineNo}>
                 <td>{l.description}{l.isTax && <span className="muted"> ({t(locale, 'inv.line.tax')})</span>}</td>
                 <td>{l.accountCode} {l.accountName}</td><td className="num">{l.quantity}</td>
-                <td><Amount value={l.unitPrice} /></td><td><Amount value={l.amount} /></td>
+                <td><Amount locale={locale} value={l.unitPrice} /></td><td><Amount locale={locale} value={l.amount} /></td>
               </tr>
             ))}
           </tbody>
           <tfoot>
-            <tr><th colSpan={4}>{t(locale, 'inv.total')}</th><td data-testid="inv-total"><Amount value={inv.total} /> {inv.currency}</td></tr>
-            {inv.kind !== 'credit_note' && <tr><th colSpan={4}>{t(locale, 'inv.paid')}</th><td><Amount value={inv.paid} /></td></tr>}
-            {inv.kind === 'sales' && <tr><th colSpan={4}>{t(locale, 'inv.credited')}</th><td><Amount value={inv.credited} /></td></tr>}
-            {inv.kind !== 'credit_note' && <tr><th colSpan={4}>{t(locale, 'inv.open')}</th><td data-testid="inv-open"><Amount value={inv.open} /></td></tr>}
+            <tr><th colSpan={4}>{t(locale, 'inv.total')}</th><td data-testid="inv-total"><Amount locale={locale} value={inv.total} /> {inv.currency}</td></tr>
+            {inv.kind !== 'credit_note' && <tr><th colSpan={4}>{t(locale, 'inv.paid')}</th><td><Amount locale={locale} value={inv.paid} /></td></tr>}
+            {inv.kind === 'sales' && <tr><th colSpan={4}>{t(locale, 'inv.credited')}</th><td><Amount locale={locale} value={inv.credited} /></td></tr>}
+            {inv.kind !== 'credit_note' && <tr><th colSpan={4}>{t(locale, 'inv.open')}</th><td data-testid="inv-open"><Amount locale={locale} value={inv.open} /></td></tr>}
           </tfoot>
         </table>
       </TableScroll>
@@ -362,7 +366,7 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
             <ul data-testid="inv-payments">
               {inv.payments.map((p) => (
                 <li key={p.id}>
-                  {p.date} · <Amount value={p.amount} /> {p.currency} <StatusBadge locale={locale} kind="payment" status={p.status} />{p.reference ? ` · ${p.reference}` : ''}
+                  {p.date} · <Amount locale={locale} value={p.amount} /> {p.currency} <StatusBadge locale={locale} kind="payment" status={p.status} />{p.reference ? ` · ${p.reference}` : ''}
                   {writer && p.status === 'posted' && <> <button className="button" type="button" onClick={() => void act(() => api.voidPayment(id, p.id, today()))}>{t(locale, 'inv.void')}</button></>}
                   {approver && p.status === 'pending_approval' && <> <button className="button" type="button" onClick={() => void act(() => api.paymentAction(id, p.id, 'approve'))}>{t(locale, 'ledger.entry.approve')}</button></>}
                   {writer && p.status === 'approved' && <> <button className="button" type="button" onClick={() => void act(() => api.paymentAction(id, p.id, 'post'))}>{t(locale, 'ledger.entry.post')}</button></>}
@@ -391,7 +395,7 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
         <section className="card stack">
           <h2>{t(locale, 'inv.creditNotes')}</h2>
           {inv.creditNotes.length > 0 && (
-            <ul>{inv.creditNotes.map((c) => <li key={c.id}><Link href={`${base}/invoices/${c.id}`}>{c.number ?? t(locale, 'inv.numberAtIssue')}</Link> · <Amount value={c.total} /> <StatusBadge locale={locale} kind="invoice" status={c.status} /></li>)}</ul>
+            <ul>{inv.creditNotes.map((c) => <li key={c.id}><Link href={`${base}/invoices/${c.id}`}>{c.number ?? t(locale, 'inv.numberAtIssue')}</Link> · <Amount locale={locale} value={c.total} /> <StatusBadge locale={locale} kind="invoice" status={c.status} /></li>)}</ul>
           )}
           {writer && open && (
             <form className="stack" onSubmit={(e) => void createCreditNote(e)} data-testid="credit-note-form">
@@ -456,17 +460,17 @@ export function AgingScreen({ locale, id }: { locale: Locale; id: string }) {
         <>
         <TableScroll label={t(locale, 'aging.title')}>
           <table>
-            <thead><tr><th>{t(locale, 'aging.contact')}</th>{buckets.map((b) => <th key={b}>{t(locale, `aging.${b}`)}</th>)}</tr></thead>
+            <thead><tr><th>{t(locale, 'aging.contact')}</th>{buckets.map((b) => <th key={b} className="za-num">{t(locale, `aging.${b}`)}</th>)}</tr></thead>
             <tbody>
               {data.contacts.length === 0 && <tr><td colSpan={7} className="muted">{t(locale, 'aging.empty')}</td></tr>}
               {data.contacts.map((c) => (
-                <tr key={c.contact.id}><td>{c.contact.name}</td>{buckets.map((b) => <td key={b}><Amount value={c[b]} /></td>)}</tr>
+                <tr key={c.contact.id}><td>{c.contact.name}</td>{buckets.map((b) => <td key={b}><Amount locale={locale} value={c[b]} /></td>)}</tr>
               ))}
             </tbody>
             <tfoot>
-              <tr><th>{t(locale, 'aging.total')}</th>{buckets.map((b) => <td key={b} data-testid={`aging-${b}`}><Amount value={data.totals[b]} /></td>)}</tr>
-              <tr><th>{t(locale, 'aging.ledger')}</th><td colSpan={5} /><td data-testid="aging-ledger"><Amount value={data.ledgerBalance} /></td></tr>
-              <tr className={data.consistent ? '' : 'error'}><th>{t(locale, 'aging.difference')}</th><td colSpan={5} /><td data-testid="aging-difference"><Amount value={data.difference} /></td></tr>
+              <tr><th>{t(locale, 'aging.total')}</th>{buckets.map((b) => <td key={b} data-testid={`aging-${b}`}><Amount locale={locale} value={data.totals[b]} /></td>)}</tr>
+              <tr><th>{t(locale, 'aging.ledger')}</th><td colSpan={5} /><td data-testid="aging-ledger"><Amount locale={locale} value={data.ledgerBalance} /></td></tr>
+              <tr className={data.consistent ? '' : 'error'}><th>{t(locale, 'aging.difference')}</th><td colSpan={5} /><td data-testid="aging-difference"><Amount locale={locale} value={data.difference} /></td></tr>
             </tfoot>
           </table>
         </TableScroll>

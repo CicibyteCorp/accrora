@@ -1,4 +1,4 @@
-// Platform paneli: sistem sağlığı (K107). Yalnız sunucunun bu istekte ölçtükleri: API yanıt verdi, veritabanına
+// Platform paneli: sistem sağlığı (K111). Yalnız sunucunun bu istekte ölçtükleri: API yanıt verdi, veritabanına
 // ulaşıldı, migrasyon sayısı ve sonuncusu, ClamAV PING, SMTP yapılandırıldı mı (evet/hayır, değer yok), sürüm ve yayın.
 import type { ReactNode } from 'react';
 import { notFound } from 'next/navigation';

@@ -62,14 +62,14 @@ export function JournalDetail({ locale, id, entryId }: { locale: Locale; id: str
       {entry.reversedBy && <p>{t(locale, 'ledger.entry.reversedBy')} <Link href={link(entry.reversedBy)}>{entry.reversedBy.slice(0, 8)}</Link></p>}
       <TableScroll label={t(locale, 'ledger.entry.account')}>
         <table>
-          <thead><tr><th>{t(locale, 'ledger.entry.account')}</th><th>{t(locale, 'ledger.entry.debit')}</th><th>{t(locale, 'ledger.entry.credit')}</th></tr></thead>
+          <thead><tr><th>{t(locale, 'ledger.entry.account')}</th><th className="za-num">{t(locale, 'ledger.entry.debit')}</th><th className="za-num">{t(locale, 'ledger.entry.credit')}</th></tr></thead>
           <tbody>
             {entry.lines.map((l) => {
               const { debit, credit } = splitAmount(l.amount);
               return (
                 <tr key={l.id}>
                   <td>{l.accountCode} {l.accountName}</td>
-                  <td><Amount value={debit} /></td><td><Amount value={credit} /></td>
+                  <td><Amount locale={locale} value={debit} /></td><td><Amount locale={locale} value={credit} /></td>
                 </tr>
               );
             })}

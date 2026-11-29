@@ -1,4 +1,4 @@
-// Platform paneli: kullanıcılar (K107). Ad, e-posta, doğrulama, 2FA, giriş yöntemleri, kayıt tarihi; parola, sır,
+// Platform paneli: kullanıcılar (K111). Ad, e-posta, doğrulama, 2FA, giriş yöntemleri, kayıt tarihi; parola, sır,
 // belirteç yok. Arama (ad veya e-posta) ve sayfalama sunucuda. Her görüntüleme API'de denetim kaydına yazılır.
 import { notFound } from 'next/navigation';
 import { t } from '@accrora/i18n';

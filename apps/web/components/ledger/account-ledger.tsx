@@ -27,8 +27,8 @@ export function AccountLedgerScreen({ locale, id, accountId }: { locale: Locale;
           <thead>
             <tr>
               <th>{t(locale, 'ledger.journal.date')}</th><th>{t(locale, 'ledger.journal.number')}</th>
-              <th>{t(locale, 'ledger.journal.description')}</th><th>{t(locale, 'ledger.entry.debit')}</th>
-              <th>{t(locale, 'ledger.entry.credit')}</th><th>{t(locale, 'ledger.account.balance')}</th>
+              <th>{t(locale, 'ledger.journal.description')}</th><th className="za-num">{t(locale, 'ledger.entry.debit')}</th>
+              <th className="za-num">{t(locale, 'ledger.entry.credit')}</th><th className="za-num">{t(locale, 'ledger.account.balance')}</th>
             </tr>
           </thead>
           <tbody>
@@ -39,12 +39,12 @@ export function AccountLedgerScreen({ locale, id, accountId }: { locale: Locale;
                   <td>{l.date}</td>
                   <td><Link href={`/${locale}/organizations/${id}/journal/${l.entryId}`}>{l.entryNumber}</Link></td>
                   <td>{l.description}</td>
-                  <td><Amount value={debit} /></td><td><Amount value={credit} /></td><td><Amount value={l.balance} /></td>
+                  <td><Amount locale={locale} value={debit} /></td><td><Amount locale={locale} value={credit} /></td><td><Amount locale={locale} value={l.balance} /></td>
                 </tr>
               );
             })}
           </tbody>
-          <tfoot><tr><th colSpan={5}>{t(locale, 'ledger.account.balance')}</th><th><Amount value={data.balance} /></th></tr></tfoot>
+          <tfoot><tr><th colSpan={5}>{t(locale, 'ledger.account.balance')}</th><th><Amount locale={locale} value={data.balance} /></th></tr></tfoot>
         </table>
       </TableScroll>
     </div>

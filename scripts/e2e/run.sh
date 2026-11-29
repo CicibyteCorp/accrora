@@ -15,7 +15,7 @@ GOOGLE_CLIENT_ID=$E2E_GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET=$E2E_GOOGLE_CLIENT_S
 cd /work/apps/api
 ACCRORA_DB_NAME=$db node src/db/setup.ts
 app_url=$(node -e "const u=new URL(process.env.DATABASE_ADMIN_URL);u.username='accrora_app';u.password=process.env.ACCRORA_APP_PASSWORD;u.pathname='/$db';process.stdout.write(u.toString())")
-# Platform paneli (K106, K109): yöneticiler hesap kimliğiyle; iki test hesabı sabit kimlikle önceden açılır (yalnız
+# Platform paneli (K110, K113): yöneticiler hesap kimliğiyle; iki test hesabı sabit kimlikle önceden açılır (yalnız
 # example.test adresleri), API bu kimliklerle başlar. Gerçek kimlik ve adresler hiçbir teste girmez.
 DATABASE_URL="$app_url" node test/helpers/seed-platform-admins.ts
 # TRUST_PROXY=127.0.0.1: web'in /api yeniden yazımı vekildir; Playwright projeleri ayrı X-Forwarded-For gönderir

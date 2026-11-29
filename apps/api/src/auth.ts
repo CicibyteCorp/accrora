@@ -63,7 +63,7 @@ export const googleRequest = new AsyncLocalStorage<GoogleRequestState>();
 /** 2FA eklentisinin ikinci adım çerezi (better-auth/plugins/two-factor TWO_FACTOR_COOKIE_NAME). */
 const TWO_FACTOR_COOKIE = 'two_factor';
 const TWO_FACTOR_COOKIE_MAX_AGE = 600;
-/** Girişin ikinci adımını tamamlayan uçlar ve kanıtta yazılan yöntem (K106). */
+/** Girişin ikinci adımını tamamlayan uçlar ve kanıtta yazılan yöntem (K110). */
 const SECOND_FACTOR_PATHS: Readonly<Record<string, 'totp' | 'backup_code'>> = {
   '/two-factor/verify-totp': 'totp',
   '/two-factor/verify-backup-code': 'backup_code',
@@ -81,7 +81,7 @@ interface HookContext {
 }
 
 /**
- * Oturumun girişte ikinci adımı geçtiğinin kanıtı (K106). Better Auth 2FA eklentisi /two-factor/verify-totp ve
+ * Oturumun girişte ikinci adımı geçtiğinin kanıtı (K110). Better Auth 2FA eklentisi /two-factor/verify-totp ve
  * /two-factor/verify-backup-code isteğini iki dalda işler: (a) **giriş dalı:** istekte oturum yok, imzalı `two_factor`
  * çerezi (parola veya Google adımından sonra kurulan ikinci adım durumu) var; kod doğruysa yeni oturum açılır;
  * (b) **kurulum dalı:** istekte zaten bir oturum var (2FA'yı açma onayı); eklenti yeni bir oturum açar ama bu oturum

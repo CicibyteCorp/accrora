@@ -3,6 +3,7 @@
 import type { ReactNode } from 'react';
 import { t, type Locale } from '@accrora/i18n';
 import type { Card } from '../../lib/app/cards.ts';
+import { formatAmount } from '../../lib/app/format.ts';
 import { statusLabelKey, statusTone, type StatusKind } from '../../lib/app/status.ts';
 import { AppIcon, type AppIconName } from './icons.tsx';
 
@@ -24,7 +25,7 @@ export function SummaryCards({ locale, cards }: { locale: Locale; cards: readonl
       {cards.map((card) => (
         <li key={card.key} className={`za-card za-card-${card.tone}`} data-card={card.key}>
           <span className="za-card-label">{t(locale, card.label)}</span>
-          <span className="za-card-value">{card.value}{card.currency ? <span className="za-card-cur"> {card.currency}</span> : null}</span>
+          <span className="za-card-value">{card.currency ? formatAmount(locale, card.value) : card.value}{card.currency ? <span className="za-card-cur"> {card.currency}</span> : null}</span>
         </li>
       ))}
     </ul>

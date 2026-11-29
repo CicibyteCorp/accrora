@@ -44,7 +44,7 @@ export interface AppOptions {
   authResponseFloorMs?: number;
   /** Google ile giriş (server.ts googleFromEnv); yoksa kapalı: düğme görünmez, uç noktalar 404 (K86). */
   google?: GoogleSignInConfig | null;
-  /** Platform yöneticilerinin hesap kimlikleri (server.ts: ACCRORA_PLATFORM_ADMIN_IDS); boşsa panel kapalı (K106, K109). */
+  /** Platform yöneticilerinin hesap kimlikleri (server.ts: ACCRORA_PLATFORM_ADMIN_IDS); boşsa panel kapalı (K110, K113). */
   platformAdminIds?: readonly string[];
   platformLimits?: Partial<PlatformLimits>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */

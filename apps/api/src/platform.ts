@@ -1,7 +1,7 @@
-// Platform yönetim paneli (DECISIONS K106–K108): yalnız okunur organizasyon ve kullanıcı listeleri, sistem sağlığı.
+// Platform yönetim paneli (DECISIONS K110–K112): yalnız okunur organizasyon ve kullanıcı listeleri, sistem sağlığı.
 //
 // Yönetici listesi YALNIZ sunucu ortam değişkeninden: ACCRORA_PLATFORM_ADMIN_IDS, hesap kimlikleri (auth_user.id; üretimde
-// ~/accrora/secrets/platform.env). E-posta hiçbir şeyi yetkilendirmez (K109): listedeki bir adrese henüz hesap
+// ~/accrora/secrets/platform.env). E-posta hiçbir şeyi yetkilendirmez (K113): listedeki bir adrese henüz hesap
 // açılmamışsa saldırgan o adresle önce kayıt olup sahibin doğrulama tıklamasıyla hesabı ele geçirebilirdi.
 // Liste boşsa hiçbir platform rotası kaydedilmez: her yol eksik rota gibi 404, web menüsünde bölüm yok.
 //

@@ -31,7 +31,7 @@ export function DocumentsList({ locale, id }: { locale: Locale; id: string }) {
       {docs && docs.length > 0 && (
         <TableScroll label={title}>
           <table>
-            <thead><tr><th>{t(locale, 'doc.date')}</th><th>{t(locale, 'contact.kind')}</th><th>{t(locale, 'doc.description')}</th><th>{t(locale, 'doc.contact')}</th><th>{t(locale, 'doc.amount')}</th><th>{t(locale, 'ledger.account.status')}</th></tr></thead>
+            <thead><tr><th>{t(locale, 'doc.date')}</th><th>{t(locale, 'contact.kind')}</th><th>{t(locale, 'doc.description')}</th><th>{t(locale, 'doc.contact')}</th><th className="za-num">{t(locale, 'doc.amount')}</th><th>{t(locale, 'ledger.account.status')}</th></tr></thead>
             <tbody>
               {docs.map((d) => (
                 <tr key={d.id}>
@@ -39,7 +39,7 @@ export function DocumentsList({ locale, id }: { locale: Locale; id: string }) {
                   <td>{t(locale, `doc.kind.${d.kind}`)}</td>
                   <td>{d.description || d.reference || ''}</td>
                   <td>{d.contact?.name ?? ''}</td>
-                  <td><Amount value={d.amount} /> {d.currency}</td>
+                  <td><Amount locale={locale} value={d.amount} /> {d.currency}</td>
                   <td><StatusBadge locale={locale} kind="document" status={d.status} /></td>
                 </tr>
               ))}

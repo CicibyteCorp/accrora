@@ -20,7 +20,7 @@ const scanner = scannerFromEnv(process.env);
 // Google ile giriş (K86): iki değişken de varsa açık, yalnız biri varsa başlamaz, hiçbiri yoksa kapalı.
 const google = googleFromEnv(process.env);
 
-// Platform paneli (K106, K109): yöneticiler yalnız bu değişkendeki hesap kimlikleri; boşsa panel kapalı. Bozuk giriş
+// Platform paneli (K110, K113): yöneticiler yalnız bu değişkendeki hesap kimlikleri; boşsa panel kapalı. Bozuk giriş
 // sunucuyu durdurur (ileti değeri yazmaz). Değerler günlüğe yazılmaz.
 const platformAdminIds = Object.freeze(parsePlatformAdminIds(process.env.ACCRORA_PLATFORM_ADMIN_IDS));
 // Yayın etiketi (compose: imaj etiketi = commit kısa özeti); biçim dışıysa gösterilmez.

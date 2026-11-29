@@ -1,5 +1,5 @@
-// Platform yönetim paneli (DECISIONS K106–K108, K109): yönetici listesi yalnız ACCRORA_PLATFORM_ADMIN_IDS'ten (hesap
-// kimlikleri; e-posta tek başına hiçbir şey yetkilendirmez: önceden kayıtla adres ele geçirme, K109); erişim için
+// Platform yönetim paneli (DECISIONS K110–K112, K113): yönetici listesi yalnız ACCRORA_PLATFORM_ADMIN_IDS'ten (hesap
+// kimlikleri; e-posta tek başına hiçbir şey yetkilendirmez: önceden kayıtla adres ele geçirme, K113); erişim için
 // listede olmak, doğrulanmış e-posta, açık 2FA ve bu oturumun ikinci adımı geçmiş olması gerekir. Listede olmayan
 // herkes (oturumsuz dahil) eksik bir rotayla aynı 404'ü alır; yalnız listedeki ama koşulu eksik yönetici açıklama
 // (uygun değil) yanıtı görür. Veriler dar SECURITY DEFINER fonksiyonlarından, yalnız üst veri; her erişim platform

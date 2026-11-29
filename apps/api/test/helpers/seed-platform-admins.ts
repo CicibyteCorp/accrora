@@ -1,4 +1,4 @@
-// Uçtan uca test: platform yöneticisi olacak iki hesabı sabit kimlikle önceden açar (K109: yöneticiler hesap
+// Uçtan uca test: platform yöneticisi olacak iki hesabı sabit kimlikle önceden açar (K113: yöneticiler hesap
 // kimliğiyle tanımlanır; API kimlikleri başlarken okur). Yalnız scripts/e2e/run.sh içinden, geçici test veritabanında.
 // Parola Better Auth'un kendi özetleme işleviyle; adresler yalnız example.test. 2FA kapalı başlar (test açar).
 import pg from 'pg';

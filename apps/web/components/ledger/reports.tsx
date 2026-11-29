@@ -5,6 +5,7 @@ import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { splitAmount } from '../../lib/amount.ts';
 import { reportCards } from '../../lib/app/cards.ts';
+import { formatAmount } from '../../lib/app/format.ts';
 import { PageHead, SummaryCards, TableScroll } from '../app/ui.tsx';
 import { Amount, errorText, today } from './common.tsx';
 
@@ -22,7 +23,7 @@ function Rows({ locale, rows }: { locale: Locale; rows: { code: string | null; n
           <td>{r.code ?? ''}</td>
           <td>{r.computed === 'retained_earnings' ? t(locale, 'report.retained') : r.computed === 'current_earnings' ? t(locale, 'report.current') : r.name}
             {r.archived && <span className="muted"> ({t(locale, 'report.archived')})</span>}</td>
-          <td><Amount value={r.amount} /></td>
+          <td><Amount locale={locale} value={r.amount} /></td>
         </tr>
       ))}
     </>
@@ -80,31 +81,31 @@ export function ReportsScreen({ locale, id }: { locale: Locale; id: string }) {
             <tbody>
               <tr><th colSpan={3}>{t(locale, 'report.income')}</th></tr>
               <Rows locale={locale} rows={data.income} />
-              <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalIncome} /></th></tr>
+              <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount locale={locale} value={data.totalIncome} /></th></tr>
               <tr><th colSpan={3}>{t(locale, 'report.expenses')}</th></tr>
               <Rows locale={locale} rows={data.expenses} />
-              <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalExpenses} /></th></tr>
+              <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount locale={locale} value={data.totalExpenses} /></th></tr>
             </tbody>
-            <tfoot><tr><th colSpan={2}>{t(locale, 'report.netIncome')}</th><th data-testid="net-income"><Amount value={data.netIncome} /></th></tr></tfoot>
+            <tfoot><tr><th colSpan={2}>{t(locale, 'report.netIncome')}</th><th data-testid="net-income"><Amount locale={locale} value={data.netIncome} /></th></tr></tfoot>
           </table>
           </TableScroll>
         )}
         {data && tab === 'balance-sheet' && 'totalAssets' in data && (
           <>
-            {!data.balanced && <p className="error" role="alert" data-testid="unbalanced">{t(locale, 'report.unbalanced', { amount: data.difference })}</p>}
+            {!data.balanced && <p className="error" role="alert" data-testid="unbalanced">{t(locale, 'report.unbalanced', { amount: formatAmount(locale, data.difference) })}</p>}
             <p className="muted">{t(locale, 'report.fiscalYearStart', { date: data.fiscalYearStart })}</p>
             <TableScroll label={t(locale, 'report.balanceSheet')}>
             <table>
               <tbody>
                 <tr><th colSpan={3}>{t(locale, 'report.assets')}</th></tr>
                 <Rows locale={locale} rows={data.assets} />
-                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th data-testid="total-assets"><Amount value={data.totalAssets} /></th></tr>
+                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th data-testid="total-assets"><Amount locale={locale} value={data.totalAssets} /></th></tr>
                 <tr><th colSpan={3}>{t(locale, 'report.liabilities')}</th></tr>
                 <Rows locale={locale} rows={data.liabilities} />
-                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalLiabilities} /></th></tr>
+                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount locale={locale} value={data.totalLiabilities} /></th></tr>
                 <tr><th colSpan={3}>{t(locale, 'report.equity')}</th></tr>
                 <Rows locale={locale} rows={data.equity} />
-                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalEquity} /></th></tr>
+                <tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount locale={locale} value={data.totalEquity} /></th></tr>
               </tbody>
             </table>
             </TableScroll>
@@ -115,13 +116,13 @@ export function ReportsScreen({ locale, id }: { locale: Locale; id: string }) {
             {!data.balanced && <p className="error" role="alert">{t(locale, 'report.trialUnbalanced')}</p>}
             <TableScroll label={t(locale, 'report.trialBalance')}>
             <table>
-              <thead><tr><th>{t(locale, 'ledger.account.code')}</th><th>{t(locale, 'ledger.account.name')}</th><th>{t(locale, 'ledger.entry.debit')}</th><th>{t(locale, 'ledger.entry.credit')}</th></tr></thead>
+              <thead><tr><th>{t(locale, 'ledger.account.code')}</th><th>{t(locale, 'ledger.account.name')}</th><th className="za-num">{t(locale, 'ledger.entry.debit')}</th><th className="za-num">{t(locale, 'ledger.entry.credit')}</th></tr></thead>
               <tbody>
                 {data.rows.map((r) => (
-                  <tr key={r.accountId}><td>{r.code}</td><td>{r.name}{r.archived && <span className="muted"> ({t(locale, 'report.archived')})</span>}</td><td><Amount value={r.debit} /></td><td><Amount value={r.credit} /></td></tr>
+                  <tr key={r.accountId}><td>{r.code}</td><td>{r.name}{r.archived && <span className="muted"> ({t(locale, 'report.archived')})</span>}</td><td><Amount locale={locale} value={r.debit} /></td><td><Amount locale={locale} value={r.credit} /></td></tr>
                 ))}
               </tbody>
-              <tfoot><tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount value={data.totalDebit} /></th><th><Amount value={data.totalCredit} /></th></tr></tfoot>
+              <tfoot><tr><th colSpan={2}>{t(locale, 'report.total')}</th><th><Amount locale={locale} value={data.totalDebit} /></th><th><Amount locale={locale} value={data.totalCredit} /></th></tr></tfoot>
             </table>
             </TableScroll>
           </>
@@ -131,12 +132,12 @@ export function ReportsScreen({ locale, id }: { locale: Locale; id: string }) {
           <table>
             <thead><tr><th colSpan={5}>{a.code} {a.name}{a.archived && <span className="muted"> ({t(locale, 'report.archived')})</span>}</th></tr></thead>
             <tbody>
-              <tr><td colSpan={4}>{t(locale, 'report.opening')}</td><td><Amount value={a.opening} /></td></tr>
+              <tr><td colSpan={4}>{t(locale, 'report.opening')}</td><td><Amount locale={locale} value={a.opening} /></td></tr>
               {a.lines.map((l, i) => {
                 const { debit, credit } = splitAmount(l.amount);
-                return <tr key={i}><td>{l.date}</td><td>{l.description}</td><td><Amount value={debit} /></td><td><Amount value={credit} /></td><td><Amount value={l.balance} /></td></tr>;
+                return <tr key={i}><td>{l.date}</td><td>{l.description}</td><td><Amount locale={locale} value={debit} /></td><td><Amount locale={locale} value={credit} /></td><td><Amount locale={locale} value={l.balance} /></td></tr>;
               })}
-              <tr><th colSpan={4}>{t(locale, 'report.closing')}</th><th><Amount value={a.closing} /></th></tr>
+              <tr><th colSpan={4}>{t(locale, 'report.closing')}</th><th><Amount locale={locale} value={a.closing} /></th></tr>
             </tbody>
           </table>
           </TableScroll>

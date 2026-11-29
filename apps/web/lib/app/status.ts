@@ -25,7 +25,7 @@ export const STATUS_TONES = {
   overdue: 'r',
   active: 'g',
   archived: 's',
-  // Organizasyon yaşam döngüsü (platform paneli, K107): deneme mavi, ek süre amber, askı/iptal/silme isteği kırmızı.
+  // Organizasyon yaşam döngüsü (platform paneli, K111): deneme mavi, ek süre amber, askı/iptal/silme isteği kırmızı.
   trial: 'b',
   grace: 'a',
   suspended: 'r',

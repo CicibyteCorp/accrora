@@ -1,6 +1,6 @@
-// Platform yönetim paneli (DECISIONS K106–K109), masaüstü ve mobil. scripts/e2e/run.sh iki yönetici hesabını sabit
+// Platform yönetim paneli (DECISIONS K110–K113), masaüstü ve mobil. scripts/e2e/run.sh iki yönetici hesabını sabit
 // kimlikle önceden açar (padmin-<proje>@example.test, doğrulanmış, 2FA kapalı) ve API'yi ACCRORA_PLATFORM_ADMIN_IDS ile
-// bu kimliklerle başlatır (yöneticiler e-postayla değil hesap kimliğiyle; K109).
+// bu kimliklerle başlatır (yöneticiler e-postayla değil hesap kimliğiyle; K113).
 //  - yönetici olmayan ve oturumsuz ziyaretçi: /platform sayfaları 404, menüde Platform bölümü yok
 //  - listedeki yönetici 2FA'sız: açıklama ekranı ("uygun değil"), veri yok
 //  - 2FA açıldıktan sonra aynı oturum: yine açıklama (bu oturum ikinci adımı geçmedi)

@@ -16,6 +16,7 @@ import {
   postEntry,
   reverseEntry,
   toDecimalString,
+  type AuditAction,
   type JournalEntry as CoreEntry,
 } from '@accrora/core';
 import {
@@ -185,7 +186,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     return { baseCurrency: currency, requireApproval: s.requireApproval, lockedThrough: s.lockedThrough, fiscalYearStartMonth: s.fiscalYearStartMonth };
   }
 
-  const auditEntry = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: string, entryId: string, metadata: Record<string, unknown> = {}) =>
+  const auditEntry = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: AuditAction, entryId: string, metadata: Record<string, unknown> = {}) =>
     audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action, targetType: 'journal_entry', targetId: entryId, metadata, ...meta(request) });
 
   // ---------------------------------------------------------------- şablonlar
@@ -441,7 +442,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
 
   /** Durum geçişi: önce çekirdekle doğrula (gerekiyorsa), sonra veritabanı tetikleyicisine bırak. */
   /** Kaydın durumunu değiştirir; dört göz, kilit ve onay kuralları veritabanı tetikleyicisinde. */
-  async function setEntryStatus(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, entryId: string, to: string, action: string, validate: boolean) {
+  async function setEntryStatus(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, entryId: string, to: string, action: AuditAction, validate: boolean) {
     const current = await loadEntry(tx, ctx.tenantId, entryId);
     if (current.entry.status === 'posted') throw new HttpError(409, 'posted_entry_immutable', 'entry is already posted');
     if (validate) coreEntryFrom(current);
@@ -449,7 +450,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     await auditEntry(tx, request, ctx, action, entryId);
   }
 
-  function transition(path: string, permission: Permission, to: string, action: string, validate: boolean) {
+  function transition(path: string, permission: Permission, to: string, action: AuditAction, validate: boolean) {
     app.post(`${base}/journal-entries/:entryId/${path}`, async (request) =>
       inTenant(request, permission, async (tx, ctx) => {
         const entryId = idParam(request, 'entryId');
