@@ -56,7 +56,7 @@ test('the verification link opens a password page; only the sign-up password ver
   // Yanlış parola doğrulamaz.
   await page.getByLabel(x.password, { exact: true }).fill('not my password at all 1');
   await page.getByRole('button', { name: x.submit }).click();
-  await expect(page.getByRole('alert')).toContainText(x.wrong);
+  await expect(page.locator('p.error[role=alert]')).toContainText(x.wrong);
   const blocked = await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } });
   expect(blocked.status(), 'still unverified').toBe(403);
 
