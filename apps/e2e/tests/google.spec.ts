@@ -118,13 +118,13 @@ test('error states: cancelled, unverified email, link refused (TR and EN)', asyn
   await page.goto('/en/sign-in');
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(page).toHaveURL(/\/en\/sign-in/);
-  await expect(page.getByRole('alert')).toContainText('Google sign-in was cancelled');
+  await expect(page.locator('p.error[role="alert"]')).toContainText('Google sign-in was cancelled');
 
   await nextIdentity(page.request, { email: `unverified-${info.project.name}@gmail.test`, email_verified: false });
   await page.goto('/tr/sign-in');
   await page.getByRole('button', { name: 'Google ile devam et' }).click();
   await expect(page).toHaveURL(/\/tr\/sign-in/);
-  await expect(page.getByRole('alert')).toContainText('doğrulanmamış');
+  await expect(page.locator('p.error[role="alert"]')).toContainText('doğrulanmamış');
 
   // Aynı adresle doğrulanmamış parola hesabı: bağlanmaz.
   const email = `pending-${info.project.name}-${Date.now()}@example.test`;
@@ -136,7 +136,7 @@ test('error states: cancelled, unverified email, link refused (TR and EN)', asyn
   await page.goto('/en/sign-in');
   await page.getByRole('button', { name: 'Continue with Google' }).click();
   await expect(page).toHaveURL(/\/en\/sign-in/);
-  await expect(page.getByRole('alert')).toContainText('could not be linked');
+  await expect(page.locator('p.error[role="alert"]')).toContainText('could not be linked');
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
   expect(w.problems).toEqual([]);
 });
