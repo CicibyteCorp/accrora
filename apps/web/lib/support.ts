@@ -1,4 +1,4 @@
-// Destek ve geri bildirim web yardımcıları (DECISIONS K120–K124).
+// Destek ve geri bildirim web yardımcıları (DECISIONS K116–K120).
 // - Okunmamış yoklaması (sunucu tarafı, yerleşim): yalnız oturum çerezi ve tarayıcı adı iletilir, önbellek yok; hata,
 //   401 veya anlamsız yanıt → rozet yok (null).
 // - Yeni talep ön doldurma: tür ve kural referansı yalnız sıkı listelerden/desenden; geldiği sayfa yalnız güvenli

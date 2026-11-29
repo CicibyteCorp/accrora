@@ -3,7 +3,7 @@ import { parseTrustProxy } from './client-ip.ts';
 import { googleFromEnv } from './google.ts';
 import { mailerFromEnv } from './mail.ts';
 import { scannerFromEnv } from './malware.ts';
-import { parsePlatformAdmins } from './platform.ts';
+import { parsePlatformAdminIds } from './platform.ts';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -20,9 +20,9 @@ const scanner = scannerFromEnv(process.env);
 // Google ile giriş (K86): iki değişken de varsa açık, yalnız biri varsa başlamaz, hiçbiri yoksa kapalı.
 const google = googleFromEnv(process.env);
 
-// Platform paneli (K106): yöneticiler yalnız bu değişkenden; boşsa panel kapalı. Geçersiz adres sunucuyu durdurur
-// (ileti adresi yazmaz). Değerler günlüğe yazılmaz.
-const platformAdmins = parsePlatformAdmins(process.env.ACCRORA_PLATFORM_ADMINS);
+// Platform paneli (K110, K113): yöneticiler yalnız bu değişkendeki hesap kimlikleri; boşsa panel kapalı. Bozuk giriş
+// sunucuyu durdurur (ileti değeri yazmaz). Değerler günlüğe yazılmaz.
+const platformAdminIds = Object.freeze(parsePlatformAdminIds(process.env.ACCRORA_PLATFORM_ADMIN_IDS));
 // Yayın etiketi (compose: imaj etiketi = commit kısa özeti); biçim dışıysa gösterilmez.
 const release = /^[0-9a-f]{7,40}$/.test(process.env.ACCRORA_RELEASE ?? '') ? process.env.ACCRORA_RELEASE! : null;
 
@@ -40,7 +40,7 @@ app = await buildApp({
   mailer,
   logger: true,
   google,
-  platformAdmins,
+  platformAdminIds,
   release,
   ...(trustProxy ? { trustProxy } : {}),
 });

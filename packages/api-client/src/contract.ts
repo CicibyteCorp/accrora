@@ -618,7 +618,7 @@ export const AgingReport = z.object({
 });
 export type AgingReport = z.infer<typeof AgingReport>;
 
-// ---------------------------------------------------------------- destek ve geri bildirim (K120–K124)
+// ---------------------------------------------------------------- destek ve geri bildirim (K116–K120)
 export const SupportType = z.enum(SUPPORT_TYPES);
 export type SupportType = z.infer<typeof SupportType>;
 export const SupportStatus = z.enum(SUPPORT_STATUSES);

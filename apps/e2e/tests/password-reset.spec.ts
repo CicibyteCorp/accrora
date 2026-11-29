@@ -42,6 +42,8 @@ test('resend verification, forgot password, set a new password, sign in with it'
   await expect(page.getByText('If the address still needs verification, a new link was sent.')).toBeVisible();
   const verify = await links(email, /verify-email/, 2);
   await page.goto(verify.at(-1)!);
+  await page.getByLabel('Password', { exact: true }).fill(OLD_PASSWORD);
+  await page.getByRole('button', { name: 'Verify email' }).click();
   await expect(page).toHaveURL(/\/en\/sign-in\?verified=1/);
 
   // Parolamı unuttum

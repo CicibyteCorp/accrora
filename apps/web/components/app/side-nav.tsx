@@ -3,11 +3,11 @@
 // daraltılır; "Menü" düğmesi `aria-expanded`/`aria-controls` taşır, Enter/Boşluk ile açılır, Escape kapatır ve odağı
 // düğmeye döndürür, bağlantıya gidilince kendiliğinden kapanır. Geniş ekranda düğme gizli, menü her zaman açık.
 // Satır içi stil yok; açık/kapalı yalnız `za-open` sınıfıyla (app/app.css).
-import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { t, type Locale } from '@accrora/i18n';
-import { appNav, type NavItem } from '../../lib/app/nav.ts';
+import { appNav, platformNav, type NavItem, type NavSectionHint } from '../../lib/app/nav.ts';
 import { AppIcon } from './icons.tsx';
 
 function Items({ locale, items, labelId, label, unread }: { locale: Locale; items: NavItem[]; labelId: string; label: string; unread?: number | null }) {
@@ -29,10 +29,29 @@ function Items({ locale, items, labelId, label, unread }: { locale: Locale; item
   );
 }
 
+// Ekranın bildirdiği bölüm (K109): yolun ayırt edemediği tedarikçi faturası ekranları menüde kendi öğesini işaretler.
+const NavSection = createContext<{ section: NavSectionHint; setSection: (s: NavSectionHint) => void }>({ section: null, setSection: () => {} });
+
+export function NavSectionProvider({ children }: { children: ReactNode }) {
+  const [section, setSection] = useState<NavSectionHint>(null);
+  return <NavSection.Provider value={{ section, setSection }}>{children}</NavSection.Provider>;
+}
+
+/** Ekran açıkken bölümünü bildirir; ekrandan çıkınca bildirim kalkar. */
+export function useNavSection(section: NavSectionHint) {
+  const { setSection } = useContext(NavSection);
+  useEffect(() => {
+    setSection(section);
+    return () => setSection(null);
+  }, [section, setSection]);
+}
+
 export function AppSideNav({ locale, platform = false, unread = null }: { locale: Locale; platform?: boolean; unread?: number | null }) {
   const pathname = usePathname() ?? `/${locale}`;
-  // Platform bölümü (K106) yalnız sunucu tarafındaki API yoklaması izin verdiyse (yerleşim karar verir).
-  const { org, general, platform: platformItems, support } = appNav(locale, pathname, { platform });
+  const { section } = useContext(NavSection);
+  // Platform bölümü (K110) yalnız sunucu tarafındaki API yoklaması izin verdiyse (yerleşim karar verir).
+  const { org, general, support } = appNav(locale, pathname, section);
+  const platformItems = platformNav(locale, pathname, platform);
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
   const current = [...(org ?? []), ...general, ...support, ...(platformItems ?? [])].find((i) => i.current);
@@ -59,7 +78,7 @@ export function AppSideNav({ locale, platform = false, unread = null }: { locale
       <nav id="za-side-menu" aria-label={t(locale, 'app.nav.label')} className={open ? 'za-side-nav za-open' : 'za-side-nav'}>
         {org ? <Items locale={locale} items={org} labelId="za-side-org" label={t(locale, 'app.nav.organization')} /> : null}
         <Items locale={locale} items={general} labelId="za-side-general" label={t(locale, 'app.nav.general')} />
-        {/* Destek ve geri bildirim (K120): her oturumlu sayfada; okunmamış destek hareketi sayısıyla. */}
+        {/* Destek ve geri bildirim (K116): her oturumlu sayfada; okunmamış destek hareketi sayısıyla. */}
         <Items locale={locale} items={support} labelId="za-side-support" label={t(locale, 'support.section')} unread={unread} />
         {platformItems ? <Items locale={locale} items={platformItems} labelId="za-side-platform" label={t(locale, 'app.nav.platform')} /> : null}
       </nav>

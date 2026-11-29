@@ -1,6 +1,6 @@
 'use client';
-// Destek kuyruğunda talep işlemleri (K123): yanıt veya iç not (isteğe bağlı durum değişikliğiyle) ve yalnız durum
-// değişikliği. İstekler tarayıcıdan aynı kökene gider; API kapısı (K106) başkasına 404 verir. Başarıdan sonra sayfa
+// Destek kuyruğunda talep işlemleri (K119): yanıt veya iç not (isteğe bağlı durum değişikliğiyle) ve yalnız durum
+// değişikliği. İstekler tarayıcıdan aynı kökene gider; API kapısı (K110) başkasına 404 verir. Başarıdan sonra sayfa
 // sunucuda yeniden çizilir (her görüntüleme platform denetim kaydına yazılır).
 import { useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';

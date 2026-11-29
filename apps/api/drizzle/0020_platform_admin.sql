@@ -1,4 +1,4 @@
--- Platform yönetim paneli (DECISIONS K106–K108). 0000–0019 değiştirilmez. Yeni tablolar `app` şemasında (Drizzle
+-- Platform yönetim paneli (DECISIONS K110–K112). 0000–0019 değiştirilmez. Yeni tablolar `app` şemasında (Drizzle
 -- şemasının dışında, 0017 gibi elle yazılmış); uygulama rolünün tablolara hiçbir yetkisi yoktur, yalnız aşağıdaki dar
 -- SECURITY DEFINER fonksiyonları çağrılır. RLS genel olarak atlanmaz: fonksiyonlar yalnız organizasyon ve kullanıcı
 -- üst verisini (ad, tarih, üye sayısı, durum, doğrulama/2FA durumu, giriş yöntemi) döndürür; defter, yevmiye, belge,

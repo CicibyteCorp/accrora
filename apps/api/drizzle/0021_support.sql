@@ -1,4 +1,4 @@
--- Destek ve geri bildirim (DECISIONS K120–K124). 0000–0020 değiştirilmez. Yeni tablolar `app` şemasında (Drizzle
+-- Destek ve geri bildirim (DECISIONS K116–K120). 0000–0020 değiştirilmez. Yeni tablolar `app` şemasında (Drizzle
 -- şemasının dışında, 0017 ve 0020 gibi elle yazılmış); uygulama rolünün tablolara hiçbir yetkisi yoktur, yalnız
 -- aşağıdaki SECURITY DEFINER fonksiyonları çağrılır.
 --
@@ -6,7 +6,7 @@
 -- taleplerine dokunur; başkasının talep kimliği "support_not_found" verir (varlık sızmaz). İç notlar (internal) bu
 -- fonksiyonların hiçbirinden dönmez. Platform fonksiyonları (app.platform_support_*) 0020'deki app.platform_gate ile
 -- oturumu (doğrulanmış e-posta + ikinci adım kanıtı) denetler ve erişimi aynı işlemde app.platform_audit_log'a yazar;
--- yönetici listesi (ACCRORA_PLATFORM_ADMINS) API'dedir.
+-- yönetici listesi (ACCRORA_PLATFORM_ADMIN_IDS, hesap kimlikleri; K113) API'dedir.
 --
 -- Silme yok: talep silinemez, kimlik alanları değişmez; mesaj, olay ve ek satırları yalnız eklenir (tablo sahibine
 -- karşı da). Durum değişiklikleri app.support_event'e yazılır. Talep, defter/tutar/belge içeriği taşımaz: otomatik

@@ -1,4 +1,4 @@
-// Yeni destek talebi (K120). Ön doldurma: ?type=…&ref=rule:<kimlik>&from=/<dil>/… — değerler sıkı doğrulanır
+// Yeni destek talebi (K116). Ön doldurma: ?type=…&ref=rule:<kimlik>&from=/<dil>/… — değerler sıkı doğrulanır
 // (lib/support.ts newTicketPrefill); ülke paketlerinin "Bu kural yanlış mı?" bağlantısı buraya gelir.
 import { NewTicket } from '../../../../../components/support/new-ticket.tsx';
 import { localeFrom } from '../../../../../lib/locale.ts';

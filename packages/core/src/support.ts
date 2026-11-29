@@ -1,4 +1,4 @@
-// Destek talebi kuralları (DECISIONS K120–K124): tek kaynak. API ve web bunları kullanır; veritabanı (0021) aynı
+// Destek talebi kuralları (DECISIONS K116–K120): tek kaynak. API ve web bunları kullanır; veritabanı (0021) aynı
 // listeleri ve geçiş tablosunu CHECK kısıtlarında ve fonksiyonlarında taşır (testler ikisini karşılaştırır).
 
 export const SUPPORT_TYPES = ['bug', 'warning', 'correction', 'request', 'suggestion', 'question'] as const;

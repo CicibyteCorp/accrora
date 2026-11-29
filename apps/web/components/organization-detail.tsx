@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { ApiError, type AgingReport, type AuditEntry, type Invitation, type Member, type Organization } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
+import { auditActionLabel } from '../lib/app/audit.ts';
 import { overviewCards } from '../lib/app/cards.ts';
 import { PageHead, SummaryCards, TableScroll } from './app/ui.tsx';
 import { today } from './ledger/common.tsx';
@@ -168,7 +169,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
                   {audit.map((a) => (
                     <tr key={a.id}>
                       <td>{dateFormat.format(new Date(a.createdAt))}</td>
-                      <td><code>{a.action}</code></td>
+                      <td data-action={a.action}>{auditActionLabel(locale, a.action)}</td>
                     </tr>
                   ))}
                 </tbody>

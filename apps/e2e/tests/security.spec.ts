@@ -97,6 +97,8 @@ test('two-factor on, second device, sessions, change password, two-factor off', 
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.goto(await verificationLink(email));
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Verify email' }).click();
   await expect(page).toHaveURL(/\/en\/sign-in\?verified=1/);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);

@@ -1,4 +1,4 @@
-// Platform paneli: tek destek talebi (K123). İç notlar yalnız burada görünür; yanıt, iç not ve durum değişikliği
+// Platform paneli: tek destek talebi (K119). İç notlar yalnız burada görünür; yanıt, iç not ve durum değişikliği
 // istemci bileşeninden API'ye gider. Görüntüleme platform denetim kaydına yazılır.
 import Link from 'next/link';
 import { notFound } from 'next/navigation';

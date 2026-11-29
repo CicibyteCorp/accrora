@@ -25,13 +25,13 @@ export const STATUS_TONES = {
   overdue: 'r',
   active: 'g',
   archived: 's',
-  // Organizasyon yaşam döngüsü (platform paneli, K107): deneme mavi, ek süre amber, askı/iptal/silme isteği kırmızı.
+  // Organizasyon yaşam döngüsü (platform paneli, K111): deneme mavi, ek süre amber, askı/iptal/silme isteği kırmızı.
   trial: 'b',
   grace: 'a',
   suspended: 'r',
   cancelled: 'r',
   deletion_requested: 'r',
-  // Destek talepleri (K121): yeni mavi, inceleniyor amber, yanıt bekleniyor mor, planlandı mavi, çözüldü yeşil, kapalı nötr.
+  // Destek talepleri (K117): yeni mavi, inceleniyor amber, yanıt bekleniyor mor, planlandı mavi, çözüldü yeşil, kapalı nötr.
   new: 'b',
   in_review: 'a',
   waiting_for_user: 'v',

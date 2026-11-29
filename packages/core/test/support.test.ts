@@ -1,4 +1,4 @@
-// Destek talebi kuralları (DECISIONS K120–K124): türler, durumlar ve geçişler, kural referansı deseni ("bu kural yanlış
+// Destek talebi kuralları (DECISIONS K116–K120): türler, durumlar ve geçişler, kural referansı deseni ("bu kural yanlış
 // mı?"), bağlam yolu. API, veritabanı ve web aynı tabloyu kullanır.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

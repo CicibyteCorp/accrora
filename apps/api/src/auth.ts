@@ -6,6 +6,7 @@ import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
 import { generateRandomString } from 'better-auth/crypto';
 import { sql } from 'drizzle-orm';
+import { EMAIL_VERIFICATION_TTL_SECONDS } from '@accrora/core';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import type { FastifyBaseLogger } from 'fastify';
@@ -63,7 +64,7 @@ export const googleRequest = new AsyncLocalStorage<GoogleRequestState>();
 /** 2FA eklentisinin ikinci adım çerezi (better-auth/plugins/two-factor TWO_FACTOR_COOKIE_NAME). */
 const TWO_FACTOR_COOKIE = 'two_factor';
 const TWO_FACTOR_COOKIE_MAX_AGE = 600;
-/** Girişin ikinci adımını tamamlayan uçlar ve kanıtta yazılan yöntem (K106). */
+/** Girişin ikinci adımını tamamlayan uçlar ve kanıtta yazılan yöntem (K110). */
 const SECOND_FACTOR_PATHS: Readonly<Record<string, 'totp' | 'backup_code'>> = {
   '/two-factor/verify-totp': 'totp',
   '/two-factor/verify-backup-code': 'backup_code',
@@ -81,7 +82,7 @@ interface HookContext {
 }
 
 /**
- * Oturumun girişte ikinci adımı geçtiğinin kanıtı (K106). Better Auth 2FA eklentisi /two-factor/verify-totp ve
+ * Oturumun girişte ikinci adımı geçtiğinin kanıtı (K110). Better Auth 2FA eklentisi /two-factor/verify-totp ve
  * /two-factor/verify-backup-code isteğini iki dalda işler: (a) **giriş dalı:** istekte oturum yok, imzalı `two_factor`
  * çerezi (parola veya Google adımından sonra kurulan ikinci adım durumu) var; kod doğruysa yeni oturum açılır;
  * (b) **kurulum dalı:** istekte zaten bir oturum var (2FA'yı açma onayı); eklenti yeni bir oturum açar ama bu oturum
@@ -211,6 +212,9 @@ function mailLocale(request: Request | undefined): Locale {
   return negotiateLocale(request?.headers.get('accept-language'));
 }
 
+/** Doğrulama belirtecinin ömrü (K114). */
+export const VERIFY_TOKEN_TTL_SECONDS = EMAIL_VERIFICATION_TTL_SECONDS;
+
 export function createAuth(options: AuthOptions) {
   const { db, mail, log, publicWebUrl } = options;
   const secure = publicWebUrl.startsWith('https://');
@@ -269,18 +273,29 @@ export function createAuth(options: AuthOptions) {
       async onPasswordReset({ user }) {
         await invalidateResetTokens(db, user.id);
         await audit(db, { tenantId: null, actorUserId: user.id, action: 'auth.password_reset', targetType: 'user', targetId: user.id });
+        // Tamamlanan sıfırlama posta kutusunun denetimini kanıtlar: e-posta doğrulanır (K114). Bağlantıyı açan
+        // gerçek sahip, saldırganın seçtiği parolayı bilmeden hesabı böyle alır; sıfırlama tüm oturumları kapatır.
+        const verified = await db.execute(sql`update auth_user set email_verified = true, updated_at = now()
+          where id = ${user.id} and email_verified = false returning id`);
+        if (verified.rows.length) {
+          await audit(db, { tenantId: null, actorUserId: user.id, action: 'auth.email_verified', targetType: 'user', targetId: user.id, metadata: { via: 'password_reset' } });
+        }
       },
     },
     emailVerification: {
       sendOnSignUp: true,
       sendOnSignIn: false,
       autoSignInAfterVerification: false,
-      expiresIn: 60 * 60 * 24,
+      // Kısa ömürlü (1 saat); yeniden gönderme yolu açık (K54). Tek kullanımlık: doğrulama yalnız doğrulanmamış
+      // hesapta olur, ondan sonra hesabın her belirteci reddedilir (K114).
+      expiresIn: VERIFY_TOKEN_TTL_SECONDS,
       // Arka planda: gönderim hatası kaydı yarım bırakmaz (kullanıcı oluşur, yeniden gönderme yolu açıktır)
-      // ve yanıt süresi SMTP'ye bağlı olmaz.
-      async sendVerificationEmail({ user, url }, request) {
+      // ve yanıt süresi SMTP'ye bağlı olmaz. Bağlantı Better Auth'un GET ucuna değil web parola sayfasına gider;
+      // belirteç parçada (#) durur: sunucu günlüğüne, vekile ve Referer'a düşmez (K114).
+      async sendVerificationEmail({ user, token }, request) {
         if (request?.headers.get(MAIL_SUPPRESS_HEADER) === '1') return;
         const locale = mailLocale(request);
+        const url = `${publicWebUrl}/${locale}/verify-email#token=${encodeURIComponent(token)}`;
         mail.enqueue('verification', verificationMail(locale, { to: user.email, name: user.name, url }));
       },
     },

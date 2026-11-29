@@ -1,21 +1,35 @@
-// Destek ve geri bildirim (DECISIONS K120–K124): kullanıcı talebi (tür, başlık, açıklama, isteğe bağlı ek), iki yönlü
+// Destek ve geri bildirim (DECISIONS K116–K120): kullanıcı talebi (tür, başlık, açıklama, isteğe bağlı ek), iki yönlü
 // yazışma, durumlar ve geçişler, iç notlar (yalnız destek ekibi; veritabanı fonksiyonu düzeyinde gizli), yalnız
 // bağlantı içeren e-posta bildirimleri, okunmamış sayısı, kullanıcı/kiracı yalıtımı, platform panelindeki kuyruk
-// (K106 kapısı, her erişim platform denetim kaydına), silme yok, hız ve ek sınırları, "bu kural yanlış mı?" ref deseni.
+// (K110 kapısı, her erişim platform denetim kaydına), silme yok, hız ve ek sınırları, "bu kural yanlış mı?" ref deseni.
 // Testlerde yalnız example.test adresleri; gerçek e-posta gönderilmez (bellek içi kutu).
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import type pg from 'pg';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import {
-  createOrganization, createTestApp, EICAR, mailsTo, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, type TestApp,
+  createOrganization, createTestApp, EICAR, mailsTo, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp as baseSignUp, type TestApp,
 } from './helpers/app.ts';
 import { startFakeClamd, type FakeClamd } from './helpers/fake-clamd.ts';
 import { ClamdScanner } from '../src/malware.ts';
 import { registeredRoutes } from '../src/app.ts';
 import { totp } from './helpers/totp.ts';
 
-const ADMINS = ['sadmin@example.test', 'sadmin2@example.test', 'snofa@example.test', 'slimit@example.test'];
+/** Bu adreslerle açılan hesapların KİMLİĞİ, hesap açılınca yönetici listesine eklenir (K113: yetki ve bildirim kimlikle). */
+const ADMINS = ['sadmin@example.test', 'sadmin2@example.test', 'snofa@example.test', 'slimit@example.test', 'renamed-admin@example.test'];
+/** Biçimi geçerli ama hiçbir hesaba ait olmayan kimlik: kimseyi yetkilendirmez, kimseye e-posta götürmez. */
+const UNKNOWN_ID = 'UnknownAccountId0000000000000000';
+/** Uygulamanın yönetici kimlik listesi (canlı dizi: hesap açıldıkça kimlik eklenir). */
+const ADMIN_IDS: string[] = [UNKNOWN_ID];
+const lists = new Map<TestApp, { ids: string[]; emails: Set<string> }>();
+
+/** Kayıt; adres bu uygulamanın yönetici adreslerindense hesabın kimliği listeye eklenir. */
+async function signUp(app: TestApp, email: string, name?: string): Promise<Session> {
+  const s = await baseSignUp(app, email, name);
+  const l = lists.get(app);
+  if (l?.emails.has(email.toLowerCase())) l.ids.push(await userId(email));
+  return s;
+}
 const TYPES = ['bug', 'warning', 'correction', 'request', 'suggestion', 'question'] as const;
 const STATUSES = ['new', 'in_review', 'waiting_for_user', 'planned', 'resolved', 'closed'] as const;
 // 1x1 PNG
@@ -97,12 +111,13 @@ before(async () => {
   db = await createTestDatabase();
   // Bu dosya çok sayıda talep açar: hız ve e-posta sınırları yalnız kendi testlerinde dar tutulur.
   t = await createTestApp(db, {
-    platformAdmins: ADMINS, captureLogs: true, supportLimits: WIDE, platformLimits: { perAccountPerMinute: 100_000, perIpPerMinute: 100_000 },
+    platformAdminIds: ADMIN_IDS, captureLogs: true, supportLimits: WIDE, platformLimits: { perAccountPerMinute: 100_000, perIpPerMinute: 100_000 },
     mailLimits: { supportRecipientPerHour: 100_000, supportRecipientPerDay: 100_000, globalPerHour: 100_000, globalPerDay: 100_000 },
   });
   off = await createTestApp(db);
   clamd = await startFakeClamd();
-  scanned = await createTestApp(db, { platformAdmins: ADMINS, scanner: new ClamdScanner({ host: '127.0.0.1', port: clamd.port, timeoutMs: 1500 }) });
+  scanned = await createTestApp(db, { platformAdminIds: ADMIN_IDS, scanner: new ClamdScanner({ host: '127.0.0.1', port: clamd.port, timeoutMs: 1500 }) });
+  for (const app of [t, scanned]) lists.set(app, { ids: ADMIN_IDS, emails: new Set(ADMINS) });
   admin = await eligibleAdmin(t, 'sadmin@example.test');
 });
 
@@ -442,11 +457,14 @@ describe('mail notifications', () => {
   });
 
   test('admins are notified of a new ticket and a user reply, with a link to the panel only', async () => {
+    await signUp(t, 'sadmin2@example.test');
+    const notified = ['sadmin@example.test', 'sadmin2@example.test'];
     const s = await signUp(t, 'tell-admins@example.test');
-    const before = Object.fromEntries(await Promise.all(ADMINS.map(async (a) => [a, (await mailsTo(t, a)).length] as const)));
+    const watched = [...notified, 'slimit@example.test'];
+    const before = Object.fromEntries(await Promise.all(watched.map(async (a) => [a, (await mailsTo(t, a)).length] as const)));
     const id = await ticketOf(s, { title: 'ADMIN-SECRET-TITLE' });
     await s.post(`/v1/support/tickets/${id}/messages`, { body: 'ADMIN-SECRET-BODY' });
-    for (const a of ADMINS) {
+    for (const a of notified) {
       const mails = (await mailsTo(t, a)).slice(before[a]);
       assert.equal(mails.length, 2, a);
       for (const m of mails) {
@@ -454,6 +472,38 @@ describe('mail notifications', () => {
         assert.ok(!all.includes('ADMIN-SECRET') && !all.includes('tell-admins'), 'no content or user address');
         assert.deepEqual(m.text.match(/https?:\/\/\S+/g), [`${PUBLIC_WEB_URL}/tr/platform/support/${id}`]);
       }
+    }
+    // Bir adres listede olsa bile hesabı (kimliği) yoksa yönetici değildir ve e-posta almaz (K113).
+    assert.equal((await mailsTo(t, 'slimit@example.test')).length - before['slimit@example.test']!, 0);
+  });
+
+  test('admin mail goes to the CURRENT address of the admin account id, resolved at send time', async () => {
+    await signUp(t, 'renamed-admin@example.test');
+    const uid = await userId('renamed-admin@example.test');
+    assert.ok(ADMIN_IDS.includes(uid));
+    await db.owner.query(`update auth_user set email = 'renamed-admin-new@example.test' where id = $1`, [uid]);
+    const oldBefore = (await mailsTo(t, 'renamed-admin@example.test')).length;
+    const s = await signUp(t, 'renamed-reporter@example.test');
+    const id = await ticketOf(s);
+    await t.mailIdle();
+    const fresh = await mailsTo(t, 'renamed-admin-new@example.test');
+    assert.equal(fresh.length, 1, 'the new address gets the link');
+    assert.deepEqual(fresh[0]!.text.match(/https?:\/\/\S+/g), [`${PUBLIC_WEB_URL}/tr/platform/support/${id}`]);
+    assert.equal((await mailsTo(t, 'renamed-admin@example.test')).length, oldBefore, 'the old address gets nothing');
+  });
+
+  test('an admin id without an account gets nothing; nothing is sent to any address for it', async () => {
+    const lone = await createTestApp(db, { platformAdminIds: [UNKNOWN_ID] });
+    try {
+      const s = await baseSignUp(lone, 'lone-reporter@example.test');
+      await lone.mailIdle();
+      const sent = lone.mailer.sent.length;
+      const id = await ticketOf(s);
+      assert.equal((await s.post(`/v1/support/tickets/${id}/messages`, { body: 'more' })).statusCode, 201);
+      await lone.mailIdle();
+      assert.deepEqual(lone.mailer.sent.slice(sent).map((m) => m.to), [], 'no admin mail for an unknown id');
+    } finally {
+      await lone.close();
     }
   });
 
@@ -468,7 +518,9 @@ describe('mail notifications', () => {
   });
 
   test('support mails use their own pool and recipient limit; identity mails still go out when it is full', async () => {
-    const limited = await createTestApp(db, { platformAdmins: ['spool@example.test'], mailLimits: { supportRecipientPerHour: 2, supportRecipientPerDay: 3 } });
+    const limitedIds = [UNKNOWN_ID];
+    const limited = await createTestApp(db, { platformAdminIds: limitedIds, mailLimits: { supportRecipientPerHour: 2, supportRecipientPerDay: 3 } });
+    lists.set(limited, { ids: limitedIds, emails: new Set(['spool@example.test']) });
     try {
       const pooled = await eligibleAdmin(limited, 'spool@example.test');
       const email = 'pool-user@example.test';
@@ -490,7 +542,7 @@ describe('mail notifications', () => {
   });
 });
 
-describe('platform queue (K106 gate, audit)', () => {
+describe('platform queue (K110 gate, audit)', () => {
   test('non-admins and anonymous visitors get the plain 404 on every queue route', async () => {
     const s = await signUp(t, 'queue-outsider@example.test');
     const id = await ticketOf(s);
@@ -508,7 +560,7 @@ describe('platform queue (K106 gate, audit)', () => {
     assert.equal((await db.owner.query(`select status from app.support_ticket where id = $1`, [id])).rows[0].status, 'new');
   });
 
-  test('a listed admin without a 2FA-verified session gets the K106 behaviour: explanation on access, 404 on data', async () => {
+  test('a listed admin without a 2FA-verified session gets the K110 behaviour: explanation on access, 404 on data', async () => {
     const s = await signUp(t, 'snofa@example.test');
     const id = await ticketOf(s);
     assert.deepEqual((await s.get('/v1/platform/access')).json().eligible, false);
@@ -738,7 +790,7 @@ describe('platform write routes fail closed (origin)', () => {
   });
 
   test('a platform write route added without the gate\'s origin check never reaches its handler', async () => {
-    const extra = await createTestApp(db, { platformAdmins: ADMINS });
+    const extra = await createTestApp(db, { platformAdminIds: ADMIN_IDS });
     try {
       let reached = 0;
       extra.app.post('/v1/platform/unguarded-test-route', async () => { reached++; return { ok: true }; });

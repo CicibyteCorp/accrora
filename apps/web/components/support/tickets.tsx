@@ -1,5 +1,5 @@
 'use client';
-// Kullanıcının destek talepleri (K120): yalnız kendi talepleri (API ve veritabanı yalıtır), okunmamış olanlar işaretli.
+// Kullanıcının destek talepleri (K116): yalnız kendi talepleri (API ve veritabanı yalıtır), okunmamış olanlar işaretli.
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';

@@ -1,5 +1,5 @@
-// Platform paneli web tarafı (DECISIONS K106–K108): menüde ayrı "Platform" bölümü yalnız API erişim yoklaması 200
-// dönerse; panel kapalıyken (ACCRORA_PLATFORM_ADMINS boş) veya yönetici değilken bölüm yok ve sayfalar 404. Yoklama
+// Platform paneli web tarafı (DECISIONS K110–K112): menüde ayrı "Platform" bölümü yalnız API erişim yoklaması 200
+// dönerse; panel kapalıyken (ACCRORA_PLATFORM_ADMIN_IDS boş) veya yönetici değilken bölüm yok ve sayfalar 404. Yoklama
 // yalnız oturum çerezini ve tarayıcı adını iletir, önbelleğe almaz. Üretim yığını: API platform.env dosyasını
 // isteğe bağlı okur (dosya yoksa panel kapalı).
 import { test } from 'node:test';
@@ -13,17 +13,16 @@ const read = (p: string) => readFile(new URL(p, web), 'utf8');
 const T = { timeout: 15_000 };
 
 test('side menu: a separate Platform section only when the API says the viewer may see it', T, async () => {
-  const { appNav } = await import('../lib/app/nav.ts');
-  assert.equal(appNav('en', '/en/organizations').platform, null, 'no section by default');
-  assert.equal(appNav('en', '/en/organizations', { platform: false }).platform, null);
-  const nav = appNav('en', '/en/platform/users', { platform: true });
-  assert.deepEqual(nav.platform?.map((i) => i.href), ['/en/platform/organizations', '/en/platform/users', '/en/platform/health', '/en/platform/support']);
-  assert.deepEqual(nav.platform?.filter((i) => i.current).map((i) => [i.key, i.current]), [['users', 'page']]);
+  const { appNav, platformNav } = await import('../lib/app/nav.ts');
+  assert.equal(platformNav('en', '/en/organizations', false), null, 'no section without access');
+  const items = platformNav('en', '/en/platform/users', true);
+  assert.deepEqual(items?.map((i) => i.href), ['/en/platform/organizations', '/en/platform/users', '/en/platform/health', '/en/platform/support']);
+  assert.deepEqual(items?.filter((i) => i.current).map((i) => [i.key, i.current]), [['users', 'page']]);
   // Genel bölüm değişmez.
-  assert.deepEqual(nav.general.map((i) => i.href), ['/en/organizations', '/en/account/security']);
+  assert.deepEqual(appNav('en', '/en/platform/users').general.map((i) => i.href), ['/en/organizations', '/en/account/security']);
   for (const locale of locales) {
     assert.ok('app.nav.platform' in catalogs[locale]);
-    for (const item of appNav(locale, `/${locale}/platform/health`, { platform: true }).platform ?? []) {
+    for (const item of platformNav(locale, `/${locale}/platform/health`, true) ?? []) {
       assert.ok(item.label in catalogs[locale], `${locale}: ${item.label}`);
       assert.ok(item.href.startsWith(`/${locale}/platform/`));
     }

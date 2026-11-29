@@ -1,5 +1,5 @@
-// Destek ve geri bildirim (DECISIONS K120–K124), masaüstü ve mobil. scripts/e2e/run.sh API'yi platform yöneticisi
-// olarak sadmin-desktop@example.test ve sadmin-mobile@example.test ile de başlatır (yalnız test adresi).
+// Destek ve geri bildirim (DECISIONS K116–K120), masaüstü ve mobil. scripts/e2e/run.sh destek yöneticisi olacak iki hesabı
+// sabit kimlikle önceden açar (sadmin-<proje>@example.test, doğrulanmış, 2FA kapalı; K113) ve API'yi bu kimliklerle başlatır.
 //  1. kullanıcı üst çubuktaki "Support & feedback" bağlantısından ekli (PNG; sahte clamd'den geçer) bir talep açar
 //  2. yönetici (2FA'lı girişle) /platform/support kuyruğunda talebi açar, iç not ve kullanıcıya yanıt yazar
 //  3. kullanıcı rozeti görür (1), talebi açar (rozet kalkar), iç notu görmez, yanıt yazar
@@ -52,21 +52,25 @@ async function register(page: Page, email: string) {
   const api = page.request;
   expect((await api.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Support Flow' } })).ok()).toBe(true);
   const link = new URL(await verificationLink(email));
-  await api.get(link.pathname + link.search, { maxRedirects: 0 });
+  // Bağlantı tek başına doğrulamaz: belirteç + kayıtta seçilen parola (K114).
+  expect((await api.post('/api/auth/verify-email', { headers: { origin: BASE }, data: { token: new URLSearchParams(link.hash.slice(1)).get('token'), password: PASSWORD } })).ok()).toBe(true);
   expect((await api.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
 }
 
-/** Yönetici: kayıt, 2FA aç, çerezleri sil, parola + TOTP ile yeniden giriş (ikinci adımı geçmiş oturum). */
+/** Önceden açılmış yönetici hesabının parolası (test/helpers/seed-platform-admins.ts). */
+const ADMIN_PASSWORD = 'platform admin password 2026';
+
+/** Yönetici: önceden açılmış hesapla giriş, 2FA aç, çerezleri sil, parola + TOTP ile yeniden giriş (ikinci adımı geçmiş oturum). */
 async function seededAdmin(browser: Browser, email: string, forwardedFor: string): Promise<Page> {
   const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': forwardedFor } });
   const page = await ctx.newPage();
-  await register(page, email);
-  const enable = await page.request.post('/api/auth/two-factor/enable', { headers: { origin: BASE }, data: { password: PASSWORD } });
+  expect((await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: ADMIN_PASSWORD } })).ok()).toBe(true);
+  const enable = await page.request.post('/api/auth/two-factor/enable', { headers: { origin: BASE }, data: { password: ADMIN_PASSWORD } });
   expect(enable.ok()).toBe(true);
   const secret = new URL((await enable.json()).totpURI).searchParams.get('secret')!;
   expect((await page.request.post('/api/auth/two-factor/verify-totp', { headers: { origin: BASE }, data: { code: totp(secret, Date.now() - 30_000) } })).ok()).toBe(true);
   await ctx.clearCookies();
-  const first = await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } });
+  const first = await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: ADMIN_PASSWORD } });
   expect((await first.json()).twoFactorRedirect).toBe(true);
   expect((await page.request.post('/api/auth/two-factor/verify-totp', { headers: { origin: BASE }, data: { code: totp(secret) } })).ok()).toBe(true);
   return page;

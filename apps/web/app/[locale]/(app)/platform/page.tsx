@@ -1,4 +1,4 @@
-// Platform paneli girişi (K106): tam yetkili yönetici organizasyon listesine gider; listedeki ama koşulu eksik
+// Platform paneli girişi (K110): tam yetkili yönetici organizasyon listesine gider; listedeki ama koşulu eksik
 // yönetici açıklamayı görür; başka herkes 404 (eksik sayfayla aynı).
 import { notFound, redirect } from 'next/navigation';
 import { localeFrom } from '../../../../lib/locale.ts';

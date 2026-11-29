@@ -1,4 +1,5 @@
-// Platform yönetim paneli (DECISIONS K106–K108): yönetici listesi yalnız ACCRORA_PLATFORM_ADMINS'ten; erişim için
+// Platform yönetim paneli (DECISIONS K110–K112, K113): yönetici listesi yalnız ACCRORA_PLATFORM_ADMIN_IDS'ten (hesap
+// kimlikleri; e-posta tek başına hiçbir şey yetkilendirmez: önceden kayıtla adres ele geçirme, K113); erişim için
 // listede olmak, doğrulanmış e-posta, açık 2FA ve bu oturumun ikinci adımı geçmiş olması gerekir. Listede olmayan
 // herkes (oturumsuz dahil) eksik bir rotayla aynı 404'ü alır; yalnız listedeki ama koşulu eksik yönetici açıklama
 // (uygun değil) yanıtı görür. Veriler dar SECURITY DEFINER fonksiyonlarından, yalnız üst veri; her erişim platform
@@ -6,15 +7,16 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { asApp, createTestDatabase, type TestDatabase } from './helpers/db.ts';
-import { createOrganization, createTestApp, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, type TestApp } from './helpers/app.ts';
+import { createOrganization, createTestApp, lastMailTo, nextIp, verifyTokenFrom, PASSWORD, PUBLIC_WEB_URL, Session, signUp as baseSignUp, type TestApp } from './helpers/app.ts';
 import { registeredRoutes } from '../src/app.ts';
 import { totp } from './helpers/totp.ts';
 
 const ADMIN = 'padmin@example.test';
+/** Bu adreslerle açılan hesapların KİMLİĞİ, hesap açıldıktan sonra uygulamanın yönetici listesine eklenir. */
 const ADMIN_LIST = [
   ADMIN, 'nofa@example.test', 'unverified@example.test', 'setup@example.test', 'old@example.test',
   'backup@example.test', 'google-only@example.test', 'reenable@example.test', 'limit@example.test', 'limit2@example.test',
-  'Mixed.Case@Example.TEST', 'setup2@example.test', 'audit@example.test', 'origin@example.test', 'logs@example.test',
+  'renamed@example.test', 'setup2@example.test', 'audit@example.test', 'origin@example.test', 'logs@example.test',
 ];
 const DATA_ROUTES = ['/v1/platform/organizations', '/v1/platform/users', '/v1/platform/health'];
 const ALL_ROUTES = ['/v1/platform/access', ...DATA_ROUTES];
@@ -26,9 +28,29 @@ let db: TestDatabase;
 let t: TestApp;
 let off: TestApp;
 
+/** Biçimi geçerli ama hiçbir hesaba ait olmayan kimlik: kimseyi yetkilendirmez (panel açık kalır). */
+const UNKNOWN_ID = 'UnknownAccountId0000000000000000';
+/** Uygulamanın yönetici kimlik listesi (canlı dizi: testler hesap açıldıkça kimliği ekler). */
+const ADMIN_IDS: string[] = [UNKNOWN_ID];
+/** Test uygulaması → (kimlik listesi, yönetici yapılacak adresler). */
+const lists = new Map<TestApp, { ids: string[]; emails: Set<string> }>();
+
+async function idOf(email: string): Promise<string> {
+  return (await db.owner.query(`select id from auth_user where email = $1`, [email.toLowerCase()])).rows[0].id;
+}
+
+/** Kayıt; adres bu uygulamanın yönetici adreslerindense hesabın kimliği listeye eklenir. */
+async function signUp(app: TestApp, email: string, name?: string): Promise<Session> {
+  const s = await baseSignUp(app, email, name);
+  const l = lists.get(app);
+  if (l?.emails.has(email.toLowerCase())) l.ids.push(await idOf(email));
+  return s;
+}
+
 before(async () => {
   db = await createTestDatabase();
-  t = await createTestApp(db, { platformAdmins: ADMIN_LIST, captureLogs: true });
+  t = await createTestApp(db, { platformAdminIds: ADMIN_IDS, captureLogs: true });
+  lists.set(t, { ids: ADMIN_IDS, emails: new Set(ADMIN_LIST.map((e) => e.toLowerCase())) });
   off = await createTestApp(db);
 });
 
@@ -64,8 +86,7 @@ async function eligibleAdmin(t: TestApp, email: string): Promise<{ s: Session; u
   const setup = await signUp(t, email);
   const { secret } = await enable2fa(setup);
   const s = await signInWith2fa(t, email, secret);
-  const userId = (await db.owner.query(`select id from auth_user where email = $1`, [email.toLowerCase()])).rows[0].id;
-  return { s, userId, secret };
+  return { s, userId: await idOf(email), secret };
 }
 
 async function auditRows(userId: string): Promise<{ action: string; actor_user_id: string; created_at: Date }[]> {
@@ -92,23 +113,31 @@ async function assertLikeMissingRoute(app: TestApp, response: { statusCode: numb
   assert.deepEqual(names(response.headers), names(missing.headers), `${label}: same header names as a missing route`);
 }
 
-describe('admin list (ACCRORA_PLATFORM_ADMINS)', () => {
-  test('parsing: comma-separated, trimmed, lower-cased, deduplicated; empty means disabled', async () => {
-    const { parsePlatformAdmins } = await import('../src/platform.ts');
-    assert.deepEqual(parsePlatformAdmins(undefined), []);
-    assert.deepEqual(parsePlatformAdmins(''), []);
-    assert.deepEqual(parsePlatformAdmins(' , '), []);
-    assert.deepEqual(parsePlatformAdmins(' A@Example.test ,b@example.test,a@example.test '), ['a@example.test', 'b@example.test']);
+describe('admin list (ACCRORA_PLATFORM_ADMIN_IDS)', () => {
+  test('parsing: comma-separated account ids, trimmed, deduplicated, case kept; empty means disabled', async () => {
+    const { parsePlatformAdminIds } = await import('../src/platform.ts');
+    assert.deepEqual(parsePlatformAdminIds(undefined), []);
+    assert.deepEqual(parsePlatformAdminIds(''), []);
+    assert.deepEqual(parsePlatformAdminIds(' , '), []);
+    assert.deepEqual(parsePlatformAdminIds(' AbCdEfGh12345678 ,ijklmnop12345678,AbCdEfGh12345678 '), ['AbCdEfGh12345678', 'ijklmnop12345678']);
   });
 
-  test('parsing: non-ASCII or malformed addresses stop the server and the error does not print the value', async () => {
-    const { parsePlatformAdmins } = await import('../src/platform.ts');
-    for (const bad of ['pädmin@example.test', 'pаdmin@example.test', 'not-an-address', 'a@b@example.test', 'x@example.test\nBcc: y@example.test']) {
-      assert.throws(() => parsePlatformAdmins(`ok@example.test,${bad}`), (e: Error) => {
+  test('parsing: emails and malformed ids stop the server and the error does not print the value', async () => {
+    const { parsePlatformAdminIds } = await import('../src/platform.ts');
+    for (const bad of ['padmin@example.test', 'short', 'id with space x', 'abc/def/ghi/jkl', 'x'.repeat(129), 'idabcdefgh\nzzz']) {
+      assert.throws(() => parsePlatformAdminIds(`okAccountId00000000,${bad}`), (e: Error) => {
         assert.ok(!e.message.includes(bad) && !e.message.includes('example.test'), 'value is not printed');
-        assert.match(e.message, /ACCRORA_PLATFORM_ADMINS/);
+        assert.match(e.message, /ACCRORA_PLATFORM_ADMIN_IDS/);
         return true;
       });
+    }
+  });
+
+  test('the email-based variable is gone: the server never reads ACCRORA_PLATFORM_ADMINS', async () => {
+    const { readFile } = await import('node:fs/promises');
+    for (const f of ['../src/server.ts', '../src/platform.ts', '../src/app.ts']) {
+      const src = await readFile(new URL(f, import.meta.url), 'utf8');
+      assert.doesNotMatch(src, /ACCRORA_PLATFORM_ADMINS(?!_IDS)/, f);
     }
   });
 
@@ -139,15 +168,39 @@ describe('access condition', () => {
     for (const url of ALL_ROUTES) await assertLikeMissingRoute(t, await strong.get(url), `outsider ${url}`);
   });
 
-  test('a Unicode look-alike of a listed address is not an admin', async () => {
-    const s = await signUp(t, 'lookalike@example.test');
-    // Cyrillic "а" in place of the Latin "a" of padmin@example.test.
-    await db.owner.query(`update auth_user set email = 'pаdmin@example.test' where email = 'lookalike@example.test'`);
-    for (const url of ALL_ROUTES) await assertLikeMissingRoute(t, await s.get(url), url);
+  test('pre-registration takeover: an attacker who signs up first with the owner\'s address is not an admin', async () => {
+    // 1. Saldırgan, sahibinin adresiyle kendi parolasıyla kayıt olur.
+    const owner = 'founder-takeover@example.test';
+    const attacker = new Session(t, nextIp());
+    assert.equal((await attacker.post('/auth/sign-up/email', { email: owner, password: PASSWORD, name: 'Founder' })).statusCode, 200);
+    // 2. Gerçek sahip, posta kutusuna gelen doğrulama bağlantısına tıklar.
+    const ownerBrowser = new Session(t, nextIp());
+    const v = await ownerBrowser.get(`/auth/verify-email?token=${verifyTokenFrom(await lastMailTo(t, owner))}`);
+    assert.equal(v.statusCode, 302, 'the link only opens the password page');
+    // 3. Bağlantı tek başına doğrulamaz (K114): hesap doğrulanmamış kalır, saldırgan giremez, 2FA açamaz.
+    assert.equal((await attacker.post('/auth/sign-in/email', { email: owner, password: PASSWORD })).statusCode, 403);
+    assert.equal((await db.owner.query(`select email_verified from auth_user where email = $1`, [owner])).rows[0].email_verified, false);
   });
 
-  test('listed addresses match case-insensitively', async () => {
-    const { s } = await eligibleAdmin(t, 'mixed.case@example.test');
+  test('an id that belongs to no account grants nobody; ids match exactly (no case folding)', async () => {
+    const { s, userId } = await eligibleAdmin(t, 'case-check@example.test');
+    for (const url of ALL_ROUTES) await assertLikeMissingRoute(t, await s.get(url), `unlisted ${url}`);
+    ADMIN_IDS.push(userId.toUpperCase() === userId ? userId.toLowerCase() : userId.toUpperCase());
+    for (const url of ALL_ROUTES) await assertLikeMissingRoute(t, await s.get(url), `case-changed ${url}`);
+    const only = await createTestApp(db, { platformAdminIds: [UNKNOWN_ID] });
+    try {
+      assert.ok(registeredRoutes(only.app).some((r) => r.url === '/v1/platform/access'), 'panel on, but nobody listed');
+      const { secret } = await enable2fa(await baseSignUp(only, 'nobody-admin@example.test'));
+      const strong = await signInWith2fa(only, 'nobody-admin@example.test', secret);
+      for (const url of ALL_ROUTES) await assertLikeMissingRoute(only, await strong.get(url), `unknown id ${url}`);
+    } finally {
+      await only.close();
+    }
+  });
+
+  test('changing a listed account\'s email keeps it an admin; the id is what counts', async () => {
+    const { s, userId } = await eligibleAdmin(t, 'renamed@example.test');
+    await db.owner.query(`update auth_user set email = 'renamed-later@example.test' where id = $1`, [userId]);
     assert.deepEqual((await s.get('/v1/platform/access')).json(), { eligible: true, reasons: [] });
   });
 
@@ -367,16 +420,19 @@ describe('platform audit log', () => {
     await assert.rejects(db.owner.query(`truncate app.platform_audit_log`), /append_only/);
   });
 
-  test('admin emails do not appear in the server log', async () => {
+  test('admin ids and emails do not appear in the server log', async () => {
     const lines = t.logs.join('\n').toLowerCase();
     for (const email of ADMIN_LIST) assert.ok(!lines.includes(email.toLowerCase()), 'admin address in the log');
+    for (const id of ADMIN_IDS) assert.ok(!lines.includes(id.toLowerCase()), 'admin id in the log');
     assert.ok(t.logs.length > 0, 'logs were captured');
   });
 });
 
 describe('rate limits (K78/K79 keying)', () => {
   test('a listed admin is limited per account; outsiders are never told (always 404)', async () => {
-    const limited = await createTestApp(db, { platformAdmins: ['rl@example.test', 'rl2@example.test'], platformLimits: { perAccountPerMinute: 3, perIpPerMinute: 100 } });
+    const ids: string[] = [UNKNOWN_ID];
+    const limited = await createTestApp(db, { platformAdminIds: ids, platformLimits: { perAccountPerMinute: 3, perIpPerMinute: 100 } });
+    lists.set(limited, { ids, emails: new Set(['rl@example.test', 'rl2@example.test']) });
     try {
       const { s } = await eligibleAdmin(limited, 'rl@example.test');
       const codes: number[] = [];
@@ -393,7 +449,9 @@ describe('rate limits (K78/K79 keying)', () => {
   });
 
   test('a listed admin is limited per client address (IPv6 /64 bucket)', async () => {
-    const limited = await createTestApp(db, { platformAdmins: ['ip1@example.test', 'ip2@example.test'], platformLimits: { perAccountPerMinute: 100, perIpPerMinute: 3 } });
+    const ids: string[] = [UNKNOWN_ID];
+    const limited = await createTestApp(db, { platformAdminIds: ids, platformLimits: { perAccountPerMinute: 100, perIpPerMinute: 3 } });
+    lists.set(limited, { ids, emails: new Set(['ip1@example.test', 'ip2@example.test']) });
     try {
       const a = await eligibleAdmin(limited, 'ip1@example.test');
       const b = await eligibleAdmin(limited, 'ip2@example.test');

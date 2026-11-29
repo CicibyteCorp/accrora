@@ -1,4 +1,4 @@
-// Platform paneli: organizasyonlar (K107). Yalnız ad, kuruluş tarihi, üye sayısı ve durum; mali içerik yok. Arama ve
+// Platform paneli: organizasyonlar (K111). Yalnız ad, kuruluş tarihi, üye sayısı ve durum; mali içerik yok. Arama ve
 // sayfalama sunucuda (düz GET). Her görüntüleme API'de platform denetim kaydına yazılır.
 import { notFound } from 'next/navigation';
 import { t } from '@accrora/i18n';

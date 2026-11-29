@@ -1,5 +1,5 @@
 'use client';
-// Yeni destek talebi (K120): tür, başlık, açıklama, isteğe bağlı ekler (mevcut tarama ve boyut yolu). Otomatik bağlam
+// Yeni destek talebi (K116): tür, başlık, açıklama, isteğe bağlı ekler (mevcut tarama ve boyut yolu). Otomatik bağlam
 // yalnız geldiği sayfanın yolu ve dil (uygulama sürümü ve tarayıcı adı sunucuda eklenir). Kural referansı
 // (/support/new?type=correction&ref=rule:<kimlik>) yalnız sıkı desene uyarsa gelir ve görünür.
 import { useState, type FormEvent } from 'react';

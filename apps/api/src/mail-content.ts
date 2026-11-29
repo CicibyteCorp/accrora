@@ -100,7 +100,7 @@ export function invitationMail(
 }
 
 /**
- * Destek bildirimi (K122): yalnız bağlantı. Talebin başlığı, mesajlar, durum adı ve kullanıcının adresi iletiye girmez;
+ * Destek bildirimi (K118): yalnız bağlantı. Talebin başlığı, mesajlar, durum adı ve kullanıcının adresi iletiye girmez;
  * içerik oturum açıldıktan sonra uygulamada görülür.
  */
 export function supportMail(locale: Locale, p: { to: string; url: string }): Mail {

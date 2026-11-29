@@ -1,4 +1,4 @@
-// Destek ekranlarının ortak parçaları (K120–K124): hata metinleri, tarih biçimi, tür etiketi. Satır içi stil yok.
+// Destek ekranlarının ortak parçaları (K116–K120): hata metinleri, tarih biçimi, tür etiketi. Satır içi stil yok.
 import { ApiError } from '@accrora/api-client';
 import { t, type Locale, type MessageKey } from '@accrora/i18n';
 

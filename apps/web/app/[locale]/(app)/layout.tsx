@@ -7,7 +7,7 @@ import { hasSessionCookie } from '../../../lib/session-cookie.ts';
 import { AccountNav } from '../../../components/account-nav.tsx';
 import { LanguageSwitcher } from '../../../components/language-switcher.tsx';
 import { SiteFooter } from '../../../components/site-footer.tsx';
-import { AppSideNav } from '../../../components/app/side-nav.tsx';
+import { AppSideNav, NavSectionProvider } from '../../../components/app/side-nav.tsx';
 import { AppMark } from '../../../components/app/icons.tsx';
 import { platform } from '../../../lib/platform.ts';
 import { support } from '../../../lib/support.ts';
@@ -24,11 +24,11 @@ export default async function AppLayout({ children, params }: { children: ReactN
   const locale = await localeFrom(params);
   // Menü için oturum yalnız çerezin varlığından anlaşılır (K85): çerez okunur, hiçbir çerez konmaz veya yenilenmez.
   const signedIn = hasSessionCookie((await cookies()).getAll().map((c) => c.name));
-  // Platform bölümü (K106): yalnız oturum çerezi varken API'ye sorulur; 404 (panel kapalı, yönetici değil) veya hata →
+  // Platform bölümü (K110): yalnız oturum çerezi varken API'ye sorulur; 404 (panel kapalı, yönetici değil) veya hata →
   // bölüm yok. Listedeki ama koşulu eksik yönetici de görür (açıklama ekranına gidebilsin).
   const requestHeaders = await headers();
   const platformMenu = signedIn && (await platform.access(requestHeaders)) !== null;
-  // Destek rozeti (K122): okunmamış destek hareketi sayısı; hata veya oturum yoksa rozet yok.
+  // Destek rozeti (K118): okunmamış destek hareketi sayısı; hata veya oturum yoksa rozet yok.
   const unread = signedIn ? await support.unread(requestHeaders) : null;
   return (
     <div className="za" data-palette="zumrut">
@@ -39,10 +39,12 @@ export default async function AppLayout({ children, params }: { children: ReactN
           <LanguageSwitcher locale={locale} />
         </AccountNav>
       </header>
-      <div className={signedIn ? 'za-shell' : 'za-shell za-shell-solo'}>
-        {signedIn && <AppSideNav locale={locale} platform={platformMenu} unread={unread} />}
-        <main id="main" className="za-main" tabIndex={-1}>{children}</main>
-      </div>
+      <NavSectionProvider>
+        <div className={signedIn ? 'za-shell' : 'za-shell za-shell-solo'}>
+          {signedIn && <AppSideNav locale={locale} platform={platformMenu} unread={unread} />}
+          <main id="main" className="za-main" tabIndex={-1}>{children}</main>
+        </div>
+      </NavSectionProvider>
       <SiteFooter locale={locale} />
     </div>
   );

@@ -1,9 +1,13 @@
+import { EMAIL_VERIFICATION_TTL_SECONDS } from '@accrora/core';
 // Tanıtım sitesi metinleri — Türkçe (DECISIONS K80). Yalnız kodda doğrulanmış özellikler (features.ts, K81).
 // Fiyat, sertifika/uyumluluk, e-belge, vergi beyanı veya banka bağlantısı iddiası yoktur (site.test.ts denetler).
 import { company } from './company.ts';
 import type { SiteContent } from './types.ts';
 
 const c = company;
+
+/** Doğrulama bağlantısının gösterilen süresi: belirtecin gerçek ömrüyle aynı sabit (K114). */
+const VERIFY_HOURS = EMAIL_VERIFICATION_TTL_SECONDS / 3600;
 
 export const tr: SiteContent = {
   common: {
@@ -18,6 +22,14 @@ export const tr: SiteContent = {
     signUp: { title: 'İlk defterinizi bugün açın', ticks: ['Hazır hesap planı şablonları', 'PDF fatura ve temel mali raporlar', 'Ekip, roller ve onay'] },
     signIn: { title: 'Defteriniz kaldığınız yerde', ticks: ['İki adımlı doğrulama desteği', 'Açık oturumlarınızı görün ve kapatın', 'Türkçe ve İngilizce arayüz'] },
     password: { title: 'Hesabınıza güvenle dönün', ticks: ['Sıfırlama bağlantısı yalnız e-posta adresinize gider', 'Bağlantı 30 dakika geçerlidir', 'Sıfırlama tüm oturumları kapatır'] },
+    verify: {
+      title: 'E-postanızı parolanızla onaylayın',
+      ticks: [
+        'Kayıtta seçtiğiniz parolayı girerek e-posta adresinizi onaylayın',
+        `Bağlantı ${VERIFY_HOURS} saat geçerlidir ve bir kez kullanılır`,
+        'Bu hesabı siz açmadıysanız onaylamayın; adres sizinse "Parolanızı mı unuttunuz?" yolunu kullanın',
+      ],
+    },
   },
   home: {
     title: 'Küçük işletmeler için güvenilir defter tutma',
@@ -370,7 +382,7 @@ export const tr: SiteContent = {
         body: [
           {
             list: [
-              'Barındırma: Uygulama, veritabanı ve yüklenen dosyalar kendi işlettiğimiz sunucuda tutulur. Yedeklerin şifrelenmiş bir kopyası ayrıca Google Drive\'da (Google LLC) saklanır; kopyalar yüklenmeden önce tarafımızca şifrelenir ve anahtar Google\'a verilmez. Bu kopyalar yurt dışındaki sunucularda tutulabilir.',
+              'Barındırma: Uygulama, veritabanı ve yüklenen dosyalar kendi işlettiğimiz sunucuda tutulur.',
               'E-posta: doğrulama, davet ve parola sıfırlama e-postaları bizim işlettiğimiz posta sunucusundan gönderilir. Bu sunucu Hostinger’dan kiralanan bir sanal sunucuda (KVM) barındırılır; Hostinger barındırma sağlayıcısı olarak alıcı adresini ve e-posta içeriğini bu sunucuda işler. E-posta alıcının posta sağlayıcısına iletilir.',
               'Cloudflare, Inc. (ABD): tarayıcınız ile sunucumuz arasındaki trafik Cloudflare ağı ve tüneli üzerinden taşınır. Şifreli bağlantı Cloudflare’de sonlandığı için Cloudflare iletim sırasında istekleri ve IP adresi gibi bağlantı bilgilerini işler. Cloudflare’i yalnız ağ vekili ve tünel olarak kullanıyoruz.',
               'Zararlı yazılım taraması kendi sunucumuzdaki ClamAV ile yapılır; dosyalar dışarı gönderilmez.',

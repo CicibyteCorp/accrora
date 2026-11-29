@@ -234,7 +234,7 @@ export function createClient(options: ClientOptions) {
     },
     invoiceProfile: (id: string) => call(InvoiceProfile, 'GET', `${org(id)}/invoice-profile`),
     updateInvoiceProfile: (id: string, body: UpdateInvoiceProfileBody) => call(InvoiceProfile, 'PUT', `${org(id)}/invoice-profile`, body),
-    // Destek ve geri bildirim (K120–K124)
+    // Destek ve geri bildirim (K116–K120)
     listSupportTickets: () => call(z.object({ items: z.array(SupportTicketSummary) }), 'GET', '/v1/support/tickets'),
     createSupportTicket: (body: { type: SupportType; title: string; description: string; locale?: 'tr' | 'en'; path?: string; organizationId?: string; ref?: string }) =>
       call(SupportTicketSummary, 'POST', '/v1/support/tickets', body),

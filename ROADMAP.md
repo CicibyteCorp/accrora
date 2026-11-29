@@ -199,6 +199,16 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/s
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 
+## Uygulama ekranlarında görsel düzeltmeler (dal `app-v2-fix`)
+
+Kararlar K106–K109. Migrasyon yok; API'de yalnız denetim işlem kodunun tipi listeye bağlandı (davranış aynı).
+
+- [x] Tutarlar dile göre: TR 1.500,00, EN 1,500.00; metin tabanlı biçimlendirici, büyük değerler birebir; giriş/CSV/API ham (K106)
+- [x] Denetim kaydında TR/EN işlem adları; API'nin yazdığı her kodun çevirisi var; bilinmeyen kod ham (K107)
+- [x] "İşlem" başlığındaki bozuk büyük harf ve başlık/sütun hizası; rapor bölüm başlıkları sola (K108)
+- [x] Türkçe harflerin tek yazı tipiyle çizilmesi: yazı tipi yığınında `system-ui` sona ("İşlem"in kök nedeni, K108)
+- [x] Tedarikçi faturası ayrıntısı ve yeni tedarikçi faturası menüde "Tedarikçi faturaları"nı işaretler; rota değişmedi (K109)
+
 ## Uygulama ekranlarında Zümrüt tasarımı (dal `app-v2`)
 
 Dal: `app-v2` (2026-11-29, `site-v2` `ff1b129` üzerine; `origin/main` `84c1b25` birleştirildi). Migrasyon, API değişikliği, yeni bağımlılık yok. Kararlar K99–K104.
@@ -270,14 +280,15 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/f
 
 ## Platform yönetim paneli (dal `platform-admin`)
 
-Dal: `platform-admin` (2026-11-29, `app-v2` `4aab1b4` üzerine). Kurucu onayı: şirket hesabı ve şahsi hesap platform yöneticisi; iki adresle sınırlı, organizasyon ve kullanıcı listeleri, durum ve sağlık, müşteri defterine erişim yok, 2FA zorunlu. Kararlar K106–K108, migrasyon `0020_platform_admin`.
+Dal: `platform-admin` (2026-11-29, `app-v2` `4aab1b4` üzerine). Kurucu onayı: şirket hesabı ve şahsi hesap platform yöneticisi; iki adresle sınırlı, organizasyon ve kullanıcı listeleri, durum ve sağlık, müşteri defterine erişim yok, 2FA zorunlu. Kararlar K110–K113, migrasyon `0020_platform_admin`.
 
-- [x] Yönetici listesi yalnız `ACCRORA_PLATFORM_ADMINS`; boşsa rotalar yok (404) ve menüde bölüm yok (K106)
-- [x] Erişim: liste + doğrulanmış e-posta + açık 2FA + girişte ikinci adımı geçmiş oturum (`app.session_second_factor`); başka herkese eksik rotayla aynı 404; listedeki ama eksik koşullu yöneticiye açıklama ekranı (yalnız Google hesabına "önce parola") (K106)
-- [x] `/tr|en/platform/organizations`, `/users`, `/health`: Zümrüt yerleşimi, ayrı "Platform" menü bölümü, arama ve sayfalama, yalnız okunur (K107)
-- [x] Dar SECURITY DEFINER fonksiyonları, mali alan yok; erişim kaydı aynı işlemde `app.platform_audit_log`'a; köken/kardeş alt alan adı reddi; yöneticiye hesap ve IP başına hız sınırı (K107, K108)
+- [x] Yönetici listesi yalnız `ACCRORA_PLATFORM_ADMINS`; boşsa rotalar yok (404) ve menüde bölüm yok (K110)
+- [x] Erişim: liste + doğrulanmış e-posta + açık 2FA + girişte ikinci adımı geçmiş oturum (`app.session_second_factor`); başka herkese eksik rotayla aynı 404; listedeki ama eksik koşullu yöneticiye açıklama ekranı (yalnız Google hesabına "önce parola") (K110)
+- [x] `/tr|en/platform/organizations`, `/users`, `/health`: Zümrüt yerleşimi, ayrı "Platform" menü bölümü, arama ve sayfalama, yalnız okunur (K111)
+- [x] Dar SECURITY DEFINER fonksiyonları, mali alan yok; erişim kaydı aynı işlemde `app.platform_audit_log`'a; köken/kardeş alt alan adı reddi; yöneticiye hesap ve IP başına hız sınırı (K111, K112)
 - [x] `infra/prod/compose.yaml`: api'ye `platform.env` (`required: false`) ve `ACCRORA_RELEASE` (yalnız depoda; dosya ve yeniden kurulum koordinatörde)
-- [ ] Üretimde açmak: koordinatör `~/accrora/secrets/platform.env` dosyasını yazar ve yığını yeniden kurar
+- [x] İnceleme bulgusu (orta): e-postayla tanımlı listede önceden kayıtla adres ele geçirme → yöneticiler hesap kimliğiyle, `ACCRORA_PLATFORM_ADMIN_IDS` (K113)
+- [ ] Üretimde açmak: kurucu hesapların kendisine ait olduğunu doğrular; koordinatör `~/accrora/secrets/platform.env` dosyasına `ACCRORA_PLATFORM_ADMIN_IDS` yazar ve yığını yeniden kurar
 
 Önce başarısız testler `b17d35e`: API 25 testin 20'si başarısız (5'i 404 beklediği için uygulamasız da geçer); web birim 5 testin 5'i başarısız. Playwright önce-başarısız koşusu yapılmadı.
 
@@ -285,17 +296,40 @@ Doğrulama (`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=ac
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-padmin`, tek konteyner, sonra silindi): 14 mutasyonun 13'ü yakalandı (2FA oturum denetimini kaldırma, e-posta doğrulamasını kaldırma, 404 yerine 403, organizasyon fonksiyonuna tutar alanı, denetim kaydını atlama, köken denetimi, kardeş alt alan adı denetimi, hesap hız sınırı, veritabanı kapısında 2FA kanıtı, listeyi küçük harfe çevirmeme, menüyü herkese gösterme, web'in tüm başlıkları iletmesi, kurulum dalını işaretleme + veritabanında doğrulanmamış 2FA kaydını kabul). Yaşayan 1: yalnız uygulamadaki "kurulum dalı" denetimini kaldırmak — veritabanı kurulum anında 2FA kaydı henüz doğrulanmadığı için kanıtı zaten yazmıyor (iki bağımsız engel; ikisi birlikte kaldırılınca test yakalıyor).
 
+## Kayıt sertleştirme (dal `signup-hardening`)
+
+- [x] Doğrulama bağlantısı tek başına doğrulamaz: web parola sayfası, kayıtta seçilen parola, yanlış parola giriş kovalarını tüketir, belirteç 1 saat ve tek kullanımlık, GET tüketmez (K114)
+- [x] Eski bağlantılar aynı parola sayfasına yönlenir; tamamlanan parola sıfırlama e-postayı doğrular ve oturumları kapatır
+- [x] Doğrulama e-postasında (TR/EN) "Bu hesabı siz açmadıysanız onaylamayın." uyarısı
+- [x] Google ile kayıt etkilenmez (testli)
+- [ ] `main`'e birleştirme (kurucu onayı)
+
+## Sıradaki işler (kurucu onaylı sıra, K115)
+
+1. **signup-hardening** (yukarıda)
+2. **Destek**
+3. **Veri dışa aktarma:** şirket başına tek ZIP (CSV, tam JSON, ekler, manifest). Sahibi indirir; muhasebeci/danışman yalnız sahibin izniyle. Her indirme denetim kaydına. İlk iş: kiracı yalıtımı testi.
+4. **Kullanıcının Google Drive yedeği:** isteğe bağlı; "Şimdi yedekle" + günlük/haftalık zamanlama; bağlantı istenince kesilir. Yalnız `drive.file` kapsamı, girişten ayrı (giriş `openid email profile` kalır). Yenileme belirteci şifreli. İlk sürüm indirilebilir kopya; tek tıkla geri yükleme sonra. Gizlilik metni yayından önce kurucuya gösterilir. Kapsamın Google Cloud'a eklenmesi kurucunun adımı.
+5. **G1**
+6. **İçe aktarma** (G5 hesap planı CSV'si dahil): önce CSV/Excel + sütun eşleme sihirbazı, sonra şablonlar (QuickBooks, Xero, Paraşüt, Logo — araştırmaya dayalı, doğrulanmamış).
+   - Sıra: hesap planı → kişiler → açılış bakiyeleri → geçmiş faturalar/makbuzlar.
+   - Önizleme, hatalı satır listesi, borç = alacak, hep ya da hiç, tekrar içe aktarma engeli, ters kayıtla geri alma.
+   - Çok dövizli geçmiş G4'ten sonra; doğrudan API bağlantıları daha sonra.
+7. Sonra: rehberler, G2, G3, G4, ülke paketleri (tr, us), M5.
+
+Forum: ertelendi.
+
 ## Destek ve geri bildirim (dal `support`)
 
-Dal: `support` (2026-11-29, `platform-admin` `b5ee456` üzerine). Kurucu onayı: kullanıcılar uyarı, bildirim, hata, düzeltme, istek ve öneri iletebilmeli; talep (ticket) sistemi ve kullanıcıyla diyalog. Kararlar K120–K124 (geçici numaralar), migrasyon `0021_support`.
+Dal: `support` (2026-11-29, `platform-admin` `b5ee456` üzerine). Kurucu onayı: kullanıcılar uyarı, bildirim, hata, düzeltme, istek ve öneri iletebilmeli; talep (ticket) sistemi ve kullanıcıyla diyalog. Kararlar K116–K120 (geçici numaralar), migrasyon `0021_support`.
 
-- [x] Her oturumlu sayfada yan menüde "Destek ve geri bildirim" ve üst çubukta görünür bağlantı (okunmamış sayısıyla) (K120, K122)
-- [x] Talep: tür (hata, uyarı, düzeltme, istek, öneri, soru), başlık, açıklama, isteğe bağlı ekler; otomatik bağlam yalnız yol, sürüm, dil, tarayıcı; organizasyon yalnız üyeyse (K120)
-- [x] İki yönlü yazışma, durumlar ve geçişler, kullanıcı yanıtıyla incelemeye dönüş, iç notlar (veritabanı fonksiyonu düzeyinde gizli), silme yok (K121)
-- [x] E-posta yalnız bağlantı (`support` türü, ayrı alıcı kovası), yöneticilere yalnız liste doluysa; okunmamış rozeti (K122)
-- [x] `/platform/support` kuyruğu: süzgeç, yanıt, iç not, durum; K106 kapısı; her erişim platform denetim kaydına (K123)
-- [x] Hız sınırları (kullanıcı + adres), ekler mevcut tarama/boyut yolundan, talep başına 10 dosya/25 MiB (K124)
-- [x] "Bu kural yanlış mı?" bağlantısı: `/<dil>/support/new?type=correction&ref=rule:<kimlik>` (sıkı desen) (K120)
+- [x] Her oturumlu sayfada yan menüde "Destek ve geri bildirim" ve üst çubukta görünür bağlantı (okunmamış sayısıyla) (K116, K118)
+- [x] Talep: tür (hata, uyarı, düzeltme, istek, öneri, soru), başlık, açıklama, isteğe bağlı ekler; otomatik bağlam yalnız yol, sürüm, dil, tarayıcı; organizasyon yalnız üyeyse (K116)
+- [x] İki yönlü yazışma, durumlar ve geçişler, kullanıcı yanıtıyla incelemeye dönüş, iç notlar (veritabanı fonksiyonu düzeyinde gizli), silme yok (K117)
+- [x] E-posta yalnız bağlantı (`support` türü, ayrı alıcı kovası), yöneticilere yalnız liste doluysa; okunmamış rozeti (K118)
+- [x] `/platform/support` kuyruğu: süzgeç, yanıt, iç not, durum; K110 kapısı; her erişim platform denetim kaydına (K119)
+- [x] Hız sınırları (kullanıcı + adres), ekler mevcut tarama/boyut yolundan, talep başına 10 dosya/25 MiB (K120)
+- [x] "Bu kural yanlış mı?" bağlantısı: `/<dil>/support/new?type=correction&ref=rule:<kimlik>` (sıkı desen) (K116)
 - [x] Gizlilik metni (TR/EN): destek verisi, amaç, kimin gördüğü, saklama süresinin henüz belirlenmediği
 - [ ] Ülke paketlerinde "Bu kural yanlış mı?" bağlantısının kullanılması (paketler gelince)
 - [ ] Saklama süresi (kurucu kararı); kullanıcının kendi talebini kapatması (gerekirse)
@@ -348,3 +382,28 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] TR'de tutar biçimi (1.500,00), denetim kaydında ham işlem kodları yerine çevrilmiş adlar, "İşlem" başlığı ve rapor bölüm başlığı hizası (`app-v2-fix`)
 - [ ] Tedarikçi faturası ayrıntısı yan menüde "Satış faturaları"nı işaretliyor
 
+## Uygulama görünüm düzeltmeleri — yayın (2026-11-29)
+
+- [x] Bağımsız doğrulama `16eeefb`: core 47, web 78, api 471, duman, site 1444/1444, Playwright 83 geçti 5 atlandı; tutar biçimi metin tabanlı, API davranışı değişmedi. Kurucu ekran görüntülerini görüp yayını onayladı
+- [ ] Mutasyon denetimi yapılmadı
+- [ ] Tanıtım sitesi (`site.css`) aynı `system-ui` yazı tipi yığınını kullanıyor; değiştirilmedi
+
+
+## Platform yönetim paneli — yayın (2026-11-29)
+
+- [x] Bağımsız doğrulama `a315835`: güvenlik sondası 7/7, Playwright 87 geçti 5 atlandı. Tam testler ve duman yayın derlemesinde koşar. Kurucu yayını onayladı
+- Yöneticiler: kurucunun şirket ve şahsi hesabı (hesap kimliğiyle, `~/accrora/secrets/platform.env`)
+- [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum: 17 mutasyon, 16 yakalandı)
+- [ ] Düşük öncelik: aynı doğrulama kodu geçerlilik penceresi içinde ikinci bir oturumda da kabul ediliyor
+
+## Gizlilik metni — Drive cümlesi kaldırıldı (2026-11-29)
+
+- [x] Kurucu onayıyla TR ve EN metninden Google Drive yedeği cümleleri kaldırıldı; test önce başarısız görüldü
+- [ ] Sunucu dışı yedek yok: "yedek" sunucusu çevrimdışı, tam sunucu yedeği hata veriyor
+
+## Kayıt güvenliği — yayın (2026-11-30)
+
+- [x] Bağımsız doğrulama `5eb63db`: güvenlik sondası 3/3, Playwright 91 geçti 5 atlandı. Tam testler ve duman yayın derlemesinde koşar. Kurucu ekran görüntülerini görüp yayını onayladı
+- [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum: 4/4 yakalandı)
+- [ ] Başkasının önceden açtığı adresle yeniden kayıt yeni e-posta göndermiyor; adres sahibi parola sıfırlamayla alıyor
+- [ ] `site.css` hâlâ `system-ui` yazı tipini başa koyuyor; site menüsünde Türkçe harfler başka yazı tipinden çiziliyor

@@ -148,7 +148,8 @@ test('two-factor user signing in with Google must enter the code', async ({ page
   const api = setup.request;
   expect((await api.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Two Factor' } })).ok()).toBe(true);
   const link = new URL(await verificationLink(email));
-  await api.get(link.pathname + link.search, { maxRedirects: 0 });
+  // Bağlantı tek başına doğrulamaz: belirteç + kayıtta seçilen parola (K114).
+  expect((await api.post('/api/auth/verify-email', { headers: { origin: BASE }, data: { token: new URLSearchParams(link.hash.slice(1)).get('token'), password: PASSWORD } })).ok()).toBe(true);
   expect((await api.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
   const enable = await api.post('/api/auth/two-factor/enable', { headers: { origin: BASE }, data: { password: PASSWORD } });
   const secret = new URL((await enable.json()).totpURI).searchParams.get('secret')!;

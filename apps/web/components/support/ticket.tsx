@@ -1,5 +1,5 @@
 'use client';
-// Kullanıcının tek talebi (K120–K122): yazışma (iç notlar API'den hiç gelmez), ekler, durum geçmişi, eklenen bağlam,
+// Kullanıcının tek talebi (K116–K118): yazışma (iç notlar API'den hiç gelmez), ekler, durum geçmişi, eklenen bağlam,
 // yanıt ve dosya ekleme. Açılınca okundu işaretlenir ve yerleşim yenilenir (üst çubuktaki rozet düşer).
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';

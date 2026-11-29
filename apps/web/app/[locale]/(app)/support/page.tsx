@@ -1,4 +1,4 @@
-// Destek ve geri bildirim: kullanıcının talepleri (K120).
+// Destek ve geri bildirim: kullanıcının talepleri (K116).
 import { SupportTickets } from '../../../../components/support/tickets.tsx';
 import { localeFrom } from '../../../../lib/locale.ts';
 

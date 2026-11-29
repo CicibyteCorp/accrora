@@ -1,4 +1,4 @@
-// Platform paneli ortak parçaları (K106–K108): erişim kapısı, "uygun değil" açıklaması, arama formu, sayfalama, evet/hayır.
+// Platform paneli ortak parçaları (K110–K112): erişim kapısı, "uygun değil" açıklaması, arama formu, sayfalama, evet/hayır.
 // Sunucu bileşenleri: istemci betiği yok; arama ve sayfalama düz GET bağlantı/form (JS olmadan da çalışır). Satır içi
 // stil yok; görünüm app/app.css'te (.za altında).
 import Link from 'next/link';

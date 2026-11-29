@@ -3,7 +3,7 @@
 import { after, before, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
-import { createOrganization, createTestApp, lastMailTo, linkPath, mailsTo, nextIp, PASSWORD, Session, tokenFrom, type TestApp } from './helpers/app.ts';
+import { createOrganization, createTestApp, lastMailTo, mailsTo, verifyEmail, verifyTokenFrom, nextIp, PASSWORD, Session, tokenFrom, type TestApp } from './helpers/app.ts';
 import { redactRequestUrl } from '../src/app.ts';
 
 let db: TestDatabase;
@@ -22,9 +22,10 @@ test('verification, reset and invitation tokens never reach the request log', as
   const s = new Session(t, nextIp());
   assert.equal((await s.post('/auth/sign-up/email', { email: 'logged@redact.test', password: PASSWORD, name: 'L', callbackURL: '/en/sign-in?verified=1' })).statusCode, 200);
   const verify = await lastMailTo(t, 'logged@redact.test');
-  const verifyPath = linkPath(verify, 'verify-email');
-  const verifyToken = new URL(verifyPath, 'http://x').searchParams.get('token')!;
-  await s.get(verifyPath);
+  const verifyToken = verifyTokenFrom(verify);
+  // Eski biçim bağlantı (GET, sorguda belirteç) parola sayfasına yönlenir; doğrulama POST ile (K114).
+  await s.get(`/auth/verify-email?token=${verifyToken}&callbackURL=%2Fen%2Fsign-in`);
+  assert.equal((await verifyEmail(s, verify)).statusCode, 200);
   assert.equal((await s.post('/auth/sign-in/email', { email: 'logged@redact.test', password: PASSWORD })).statusCode, 200);
 
   await new Session(t, nextIp()).post('/auth/request-password-reset', { email: 'logged@redact.test', redirectTo: '/en/reset-password' });

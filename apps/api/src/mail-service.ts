@@ -25,7 +25,7 @@ export interface MailLimits {
   /** Genel havuz, tür başına ayrı: kayıt veya davet seli parola sıfırlamanın kapasitesini tüketemez. */
   globalPerHour: number;
   globalPerDay: number;
-  /** Bir adrese giden destek bildirimleri (yalnız bağlantı; K122); kimlik ve davet kovalarından ayrıdır. */
+  /** Bir adrese giden destek bildirimleri (yalnız bağlantı; K118); kimlik ve davet kovalarından ayrıdır. */
   supportRecipientPerHour: number;
   supportRecipientPerDay: number;
 }

@@ -1,5 +1,5 @@
 'use client';
-// Üst çubuktaki görünür "Destek" bağlantısı (K120): her oturumlu uygulama sayfasında, dar ekranda da (yan menü
+// Üst çubuktaki görünür "Destek" bağlantısı (K116): her oturumlu uygulama sayfasında, dar ekranda da (yan menü
 // daraltıldığında) görünür. Yeni talep formuna bulunulan sayfanın yoluyla gider (otomatik bağlam yalnız yol; sorgu ve
 // parça alınmaz). Okunmamış destek hareketi varsa sayıyı gösterir; ekran okuyucuya metin olarak da söylenir.
 import Link from 'next/link';

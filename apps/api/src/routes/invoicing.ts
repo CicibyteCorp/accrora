@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { fromNodeHeaders } from 'better-auth/node';
-import { money, parseMoney, toDecimalString, MoneyError } from '@accrora/core';
+import { money, parseMoney, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
 import {
   CreateCreditNoteBody,
   CreateInvoiceBody,
@@ -116,7 +116,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
   const guardUpload = uploadGuard({ scanner: options.scanner, quarantine: options.quarantine, inTenant, meta });
   const base = '/v1/organizations/:id';
 
-  const doAudit = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: string, targetType: string, targetId: string, metadata: Record<string, unknown> = {}) =>
+  const doAudit = (tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, action: AuditAction, targetType: string, targetId: string, metadata: Record<string, unknown> = {}) =>
     audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action, targetType, targetId, metadata, ...meta(request) });
   const fmt = (v: bigint, currency: string) => toDecimalString(money(v, currency));
 

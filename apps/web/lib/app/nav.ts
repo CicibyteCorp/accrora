@@ -1,6 +1,6 @@
 // Uygulamanın yan menüsü (K100): organizasyonun içindeyken organizasyon sayfaları (eski üst alt menünün sayfalarının
 // hepsi, aynı sırayla ve başta genel bakış), her zaman organizasyonlar ve hesap güvenliği; platform yöneticisine ayrı
-// "Platform" bölümü (K106), her zaman "Destek ve geri bildirim" bölümü (K120). Etkin öğe yoldan bulunur:
+// "Platform" bölümü (K110), her zaman "Destek ve geri bildirim" bölümü (K116). Etkin öğe yoldan bulunur:
 // sayfanın kendisi `aria-current="page"`, alt sayfası (ör. yeni kayıt, ayrıntı, düzenleme) `aria-current="true"`.
 import type { Locale, MessageKey } from '@accrora/i18n';
 
@@ -41,7 +41,7 @@ function mark(path: string, href: string, exactOnly: boolean): NavItem['current'
   return undefined;
 }
 
-/** Platform paneli sayfaları (K106): yalnız API erişim yoklaması 200 dönen ziyaretçinin menüsünde. */
+/** Platform paneli sayfaları (K110): yalnız API erişim yoklaması 200 dönen ziyaretçinin menüsünde. */
 const PLATFORM_PAGES: [key: string, path: string, label: MessageKey, icon: NavIcon][] = [
   ['organizations', '/organizations', 'platform.nav.organizations', 'orgs'],
   ['users', '/users', 'platform.nav.users', 'team'],
@@ -49,9 +49,15 @@ const PLATFORM_PAGES: [key: string, path: string, label: MessageKey, icon: NavIc
   ['support', '/support', 'platform.nav.support', 'support'],
 ];
 
-export function appNav(
-  locale: Locale, pathname: string, options: { platform?: boolean } = {},
-): { org: NavItem[] | null; general: NavItem[]; platform: NavItem[] | null; support: NavItem[] } {
+/**
+ * Yolun söyleyemediği bölüm (K109): tedarikçi faturasının ayrıntısı ve yeni tedarikçi faturası `/invoices/…` yolundadır;
+ * ekran `bills` bildirirse menüde "Tedarikçi faturaları" işaretlenir. Rota değişmez; yalnız `/invoices/` altında geçerli.
+ */
+export type NavSectionHint = 'bills' | null;
+
+export function appNav(locale: Locale, pathname: string, section: NavSectionHint = null): {
+  org: NavItem[] | null; general: NavItem[]; support: NavItem[];
+} {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const id = orgIdFromPath(path);
   const base = id ? `/${locale}/organizations/${id}` : null;
@@ -59,7 +65,10 @@ export function appNav(
     ? ORG_PAGES.map(([key, sub, label, icon]): NavItem => {
       const href = `${base}${sub}`;
       // Genel bakış yalnız kendi sayfasında etkin; öteki her sayfa onun alt yoludur.
-      const current = mark(path, href, key === 'overview');
+      let current = mark(path, href, key === 'overview');
+      const billUnderInvoices = section === 'bills' && path.startsWith(`${base}/invoices/`);
+      if (billUnderInvoices && key === 'invoices') current = undefined;
+      if (billUnderInvoices && key === 'bills') current = 'true';
       return { key, href, label, icon, ...(current ? { current } : {}) };
     })
     : null;
@@ -70,17 +79,21 @@ export function appNav(
     const current = mark(path, href, true);
     return { key, href, label, icon, ...(current ? { current } : {}) };
   });
-  const platform = options.platform
-    ? PLATFORM_PAGES.map(([key, sub, label, icon]): NavItem => {
-      const href = `/${locale}/platform${sub}`;
-      // Destek kuyruğunun talep sayfası (/platform/support/<kimlik>) kuyruğu işaretler.
-      const current = mark(path, href, key !== 'support');
-      return { key, href, label, icon, ...(current ? { current } : {}) };
-    })
-    : null;
-  // Destek ve geri bildirim (K120): her oturumlu sayfada ayrı bölüm; talep sayfaları ve yeni talep alt yoldur.
+  // Destek ve geri bildirim (K116): her oturumlu sayfada ayrı bölüm; talep sayfaları ve yeni talep alt yoldur.
   const supportHref = `/${locale}/support`;
   const supportCurrent = mark(path, supportHref, false);
   const support: NavItem[] = [{ key: 'support', href: supportHref, label: 'support.nav', icon: 'support', ...(supportCurrent ? { current: supportCurrent } : {}) }];
-  return { org, general, platform, support };
+  return { org, general, support };
+}
+
+/** Platform bölümü (K110): yalnız API izin verdiyse (`allowed`), aksi null. */
+export function platformNav(locale: Locale, pathname: string, allowed: boolean): NavItem[] | null {
+  if (!allowed) return null;
+  const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
+  return PLATFORM_PAGES.map(([key, sub, label, icon]): NavItem => {
+    const href = `/${locale}/platform${sub}`;
+    // Destek kuyruğunun talep sayfası (/platform/support/<kimlik>) kuyruğu işaretler.
+    const current = mark(path, href, key !== 'support');
+    return { key, href, label, icon, ...(current ? { current } : {}) };
+  });
 }

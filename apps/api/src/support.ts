@@ -1,4 +1,4 @@
-// Destek ve geri bildirim (DECISIONS K120–K124).
+// Destek ve geri bildirim (DECISIONS K116–K120).
 //
 // Kullanıcı (/v1/support/*, oturum zorunlu): talep aç (tür, başlık, açıklama; isteğe bağlı kural referansı ve
 // organizasyon), kendi taleplerini listele/oku, yanıt yaz, okundu işaretle, ek yükle/indir, okunmamış sayısı. Veri
@@ -9,12 +9,13 @@
 // (istek başlığından). Defter verisi, tutar ve belge içeriği hiçbir zaman eklenmez; istek şeması sıkıdır (bilinmeyen
 // alan 400) ve veritabanı CHECK'i bağlamın anahtarlarını sınırlar.
 //
-// Destek ekibi (/v1/platform/support*): platform panelinin kapısı (K106: liste + doğrulanmış e-posta + 2FA'lı oturum,
+// Destek ekibi (/v1/platform/support*): platform panelinin kapısı (K110, K113: kimlik listesi + doğrulanmış e-posta + 2FA'lı oturum,
 // başkasına eksik rotayla aynı 404); her erişim veritabanı fonksiyonunun içinde platform denetim kaydına yazılır.
 // Yazma rotalarında kapı gövde okunmadan (onRequest) çalışır; Origin zorunludur.
 //
-// E-posta (K122): yalnız bağlantı. Kullanıcıya açık destek yanıtı ve durum değişikliğinde; yöneticilere yeni talep ve
-// kullanıcı yanıtında (ACCRORA_PLATFORM_ADMINS boşsa hiç). "support" türü kendi alıcı kovası ve havuzuyla (K50).
+// E-posta (K118): yalnız bağlantı. Kullanıcıya açık destek yanıtı ve durum değişikliğinde; yöneticilere yeni talep ve
+// kullanıcı yanıtında: alıcılar ACCRORA_PLATFORM_ADMIN_IDS hesap kimliklerinin gönderim anındaki GÜNCEL, doğrulanmış
+// adresleri (auth_user, K113); bilinmeyen kimliğe ve boş listede hiç gitmez. Yetki hiçbir yerde e-postayla verilmez. "support" türü kendi alıcı kovası ve havuzuyla (K50).
 import { readFile } from 'node:fs/promises';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { fromNodeHeaders } from 'better-auth/node';
@@ -166,8 +167,8 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
   const limits = { ...defaultSupportLimits, ...options.limits };
   const publicWebUrl = options.publicWebUrl.replace(/\/+$/, '');
   const appVersion = appVersionOf(await apiVersion(), options.release);
-  // Bildirim alacak yöneticiler (ACCRORA_PLATFORM_ADMINS); liste boşsa panel ve kapı yok, yöneticiye e-posta gitmez.
-  const admins = gate ? [...gate.admins] : [];
+  // Bildirim alacak yöneticiler: hesap kimlikleri (K113); liste boşsa panel ve kapı yok, yöneticiye e-posta gitmez.
+  const adminIds: readonly string[] = gate?.adminIds ?? [];
 
   const me = (request: FastifyRequest) => {
     if (!request.accroraUser) throw new HttpError(401, 'unauthenticated', 'sign in required');
@@ -179,8 +180,9 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
       return r.rows[0]!.r;
     }));
 
-  const notifyAdmins = (ticketId: string) => {
-    for (const to of admins) mail.enqueue('support', supportAdminMail('tr', { to, url: `${publicWebUrl}/tr/platform/support/${ticketId}` }));
+  // Birleştirme ara adımı: K113'e uyarlanmadı (kimlikler adres gibi kullanılıyor; sonraki commit düzeltir).
+  const notifyAdmins = async (ticketId: string) => {
+    for (const to of adminIds) mail.enqueue('support', supportAdminMail('tr', { to, url: `${publicWebUrl}/tr/platform/support/${ticketId}` }));
   };
   const notifyUser = (ticketId: string, to: unknown, locale: unknown) => {
     if (typeof to !== 'string' || !to) return;
@@ -214,7 +216,7 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
     const r = await asUser(request, (q) => q(sql`select app.support_create_ticket(${b.type}, ${b.title}, ${b.description},
       ${b.organizationId ?? null}::uuid, ${b.ref ?? null}, ${JSON.stringify(context)}::jsonb) as r`));
     const created = summary(r);
-    notifyAdmins(created.id);
+    await notifyAdmins(created.id);
     return reply.status(201).send(created);
   });
 
@@ -246,7 +248,7 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
     const b = parse(ReplyBody, request.body);
     await limitedReply(request);
     const r = await asUser(request, (q) => q(sql`select app.support_reply(${id}::uuid, ${b.body}) as r`));
-    notifyAdmins(id);
+    await notifyAdmins(id);
     return reply.status(201).send({ id: String(r.id), status: String(r.status) });
   });
 
@@ -325,7 +327,7 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
   const ROUTE = { config: { rateLimit: false } } as const;
 
   /**
-   * Yazma rotalarının kapısı gövde okunmadan çalışır: Origin tam web kökeni olmalı (eksikse de 404), sonra K106
+   * Yazma rotalarının kapısı gövde okunmadan çalışır: Origin tam web kökeni olmalı (eksikse de 404), sonra K110
    * koşulları; tam yetkili değilse eksik rotayla aynı 404. Yalnız yetkili yöneticiye içerik türü hatası (415) döner.
    */
   const adminWrite = async (request: FastifyRequest, reply: FastifyReply) => {

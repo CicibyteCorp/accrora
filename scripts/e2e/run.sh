@@ -15,11 +15,13 @@ GOOGLE_CLIENT_ID=$E2E_GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET=$E2E_GOOGLE_CLIENT_S
 cd /work/apps/api
 ACCRORA_DB_NAME=$db node src/db/setup.ts
 app_url=$(node -e "const u=new URL(process.env.DATABASE_ADMIN_URL);u.username='accrora_app';u.password=process.env.ACCRORA_APP_PASSWORD;u.pathname='/$db';process.stdout.write(u.toString())")
-# Platform paneli (K106) ve destek kuyruğu (K120–K124): yalnız test adresleri yönetici; gerçek adresler hiçbir teste girmez.
+# Platform paneli (K110, K113) ve destek kuyruğu (K116–K120): yöneticiler hesap kimliğiyle; dört test hesabı sabit kimlikle önceden açılır (yalnız
+# example.test adresleri), API bu kimliklerle başlar. Gerçek kimlik ve adresler hiçbir teste girmez.
+DATABASE_URL="$app_url" node test/helpers/seed-platform-admins.ts
 # TRUST_PROXY=127.0.0.1: web'in /api yeniden yazımı vekildir; Playwright projeleri ayrı X-Forwarded-For gönderir
 # (gerçek kurulumdaki kenar vekili gibi), böylece her proje kendi hız sınırı kovasındadır (K70).
 GOOGLE_CLIENT_ID=$E2E_GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET=$E2E_GOOGLE_CLIENT_SECRET ACCRORA_GOOGLE_TEST_ISSUER=http://127.0.0.1:3399 \
-ACCRORA_PLATFORM_ADMINS=padmin-desktop@example.test,padmin-mobile@example.test,sadmin-desktop@example.test,sadmin-mobile@example.test \
+ACCRORA_PLATFORM_ADMIN_IDS=E2ePlatformAdminDesktop000000001,E2ePlatformAdminMobile0000000002,E2eSupportAdminDesktop0000000003,E2eSupportAdminMobile00000000004 \
 NODE_ENV=test ACCRORA_TEST_MAILBOX=1 TRUST_PROXY=127.0.0.1 CLAMD_HOST=127.0.0.1 CLAMD_PORT=3311 DATABASE_URL="$app_url" PUBLIC_WEB_URL=http://127.0.0.1:8060 node src/server.ts > /tmp/e2e-api.log 2>&1 &
 (cd /work/apps/web && node_modules/.bin/next start -p 8060 -H 127.0.0.1 > /tmp/e2e-web.log 2>&1) &
 for _ in $(seq 1 60); do

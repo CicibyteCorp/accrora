@@ -1,4 +1,4 @@
-// Destek ve geri bildirim web tarafı (DECISIONS K120–K124): her oturumlu sayfada yan menüde "Destek ve geri bildirim"
+// Destek ve geri bildirim web tarafı (DECISIONS K116–K120): her oturumlu sayfada yan menüde "Destek ve geri bildirim"
 // bölümü ve üst çubukta görünür bağlantı (okunmamış rozetiyle); yeni talep formu ön doldurma (tür, kural referansı,
 // geldiği sayfa) sıkı doğrulanır; okunmamış yoklaması yalnız çerez ve tarayıcı adını iletir; durum etiketleri; platform
 // panelinde kuyruk; gizlilik metni destek verisini anlatır.
@@ -14,16 +14,16 @@ const TYPES = ['bug', 'warning', 'correction', 'request', 'suggestion', 'questio
 const STATUSES = ['new', 'in_review', 'waiting_for_user', 'planned', 'resolved', 'closed'];
 
 test('side menu: a support section on every signed-in page, active on support pages', T, async () => {
-  const { appNav } = await import('../lib/app/nav.ts');
+  const { appNav, platformNav } = await import('../lib/app/nav.ts');
   for (const path of ['/en/organizations', '/en/account/security', '/en/organizations/0f8fad5b-d9cb-469f-a165-70867728950e/journal']) {
     assert.deepEqual(appNav('en', path).support.map((i) => i.href), ['/en/support'], path);
   }
   assert.deepEqual(appNav('tr', '/tr/support').support.map((i) => [i.key, i.current]), [['support', 'page']]);
   assert.deepEqual(appNav('en', '/en/support/new').support.map((i) => i.current), ['true']);
-  assert.deepEqual(appNav('en', '/en/platform/support', { platform: true }).platform?.map((i) => i.href),
+  assert.deepEqual(platformNav('en', '/en/platform/support', true)?.map((i) => i.href),
     ['/en/platform/organizations', '/en/platform/users', '/en/platform/health', '/en/platform/support']);
   for (const locale of locales) {
-    for (const item of [...appNav(locale, `/${locale}/support`).support, ...(appNav(locale, `/${locale}/platform`, { platform: true }).platform ?? [])]) {
+    for (const item of [...appNav(locale, `/${locale}/support`).support, ...(platformNav(locale, `/${locale}/platform`, true) ?? [])]) {
       assert.ok(item.label in catalogs[locale], `${locale}: ${item.label}`);
     }
   }

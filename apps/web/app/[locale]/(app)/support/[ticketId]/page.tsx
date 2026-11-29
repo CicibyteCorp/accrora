@@ -1,4 +1,4 @@
-// Tek destek talebi (K120–K122): yalnız sahibi görür (API 404); iç notlar API'den hiç gelmez.
+// Tek destek talebi (K116–K118): yalnız sahibi görür (API 404); iç notlar API'den hiç gelmez.
 import { notFound } from 'next/navigation';
 import { SupportTicketView } from '../../../../../components/support/ticket.tsx';
 import { localeFrom } from '../../../../../lib/locale.ts';

@@ -1,4 +1,4 @@
-// Platform paneli için sunucu tarafı API istemcisi (DECISIONS K106–K108). Yalnız sunucu bileşenlerinden çağrılır:
+// Platform paneli için sunucu tarafı API istemcisi (DECISIONS K110–K112). Yalnız sunucu bileşenlerinden çağrılır:
 // tarayıcının oturum çerezi ve tarayıcı adı (denetim kaydı için) API'ye iletilir, başka başlık iletilmez; yanıt
 // önbelleğe alınmaz. API 404 veya hata verirse panel yok sayılır (sayfa 404, menüde bölüm yok). Yetki her zaman API'de
 // denetlenir; burada yalnız görünüm kararı verilir.
@@ -48,7 +48,7 @@ export interface PlatformHealth {
   release: { version: string; commit: string | null };
 }
 
-/** Destek kuyruğu (K123): yalnız kullanıcının yazdıkları ve talep üst verisi; defter verisi yok. */
+/** Destek kuyruğu (K119): yalnız kullanıcının yazdıkları ve talep üst verisi; defter verisi yok. */
 export interface PlatformSupportItem {
   id: string;
   number: number;

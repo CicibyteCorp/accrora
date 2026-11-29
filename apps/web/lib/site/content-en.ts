@@ -1,9 +1,13 @@
+import { EMAIL_VERIFICATION_TTL_SECONDS } from '@accrora/core';
 // Marketing site copy — English (DECISIONS K80). Only features verified in the code (features.ts, K81).
 // No pricing, certification/compliance, e-document, tax filing or bank connection claims (site.test.ts checks this).
 import { company } from './company.ts';
 import type { SiteContent } from './types.ts';
 
 const c = company;
+
+/** Doğrulama bağlantısının gösterilen süresi: belirtecin gerçek ömrüyle aynı sabit (K114). */
+const VERIFY_HOURS = EMAIL_VERIFICATION_TTL_SECONDS / 3600;
 
 export const en: SiteContent = {
   common: {
@@ -18,6 +22,14 @@ export const en: SiteContent = {
     signUp: { title: 'Open your first set of books today', ticks: ['Ready-made chart of accounts templates', 'PDF invoices and core financial reports', 'Teams, roles and approvals'] },
     signIn: { title: 'Your books, where you left them', ticks: ['Two-factor authentication support', 'See and sign out your open sessions', 'English and Turkish interface'] },
     password: { title: 'Get back into your account safely', ticks: ['The reset link goes only to your email address', 'The link is valid for 30 minutes', 'A reset signs out every session'] },
+    verify: {
+      title: 'Confirm your email with your password',
+      ticks: [
+        'Confirm your email address by entering the password you chose at sign-up',
+        `The link is valid for ${VERIFY_HOURS} hour${VERIFY_HOURS === 1 ? '' : 's'} and can be used once`,
+        'If you did not create this account, do not confirm it; if this is your address, use "Forgot your password?"',
+      ],
+    },
   },
   home: {
     title: 'Trustworthy bookkeeping for small businesses',
@@ -370,7 +382,7 @@ export const en: SiteContent = {
         body: [
           {
             list: [
-              'Hosting: The application, database and uploaded files are kept on a server we operate. An encrypted copy of the backups is also stored in Google Drive (Google LLC); we encrypt the copies before upload and do not give Google the key. These copies may be held on servers outside your country.',
+              'Hosting: The application, database and uploaded files are kept on a server we operate.',
               'Email: verification, invitation and password reset emails are sent from a mail server we operate. That server is hosted on a virtual server (KVM) rented from Hostinger; as hosting provider, Hostinger processes the recipient address and the email content on that server. The email is delivered to the recipient’s mail provider.',
               'Cloudflare, Inc. (US): traffic between your browser and our server passes through Cloudflare’s network and tunnel. Because the encrypted connection terminates at Cloudflare, Cloudflare processes requests and connection data such as your IP address in transit. We use Cloudflare only as a network proxy and tunnel.',
               'Malware scanning runs with ClamAV on our own server; files are not sent elsewhere.',

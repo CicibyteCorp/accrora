@@ -44,7 +44,7 @@ export interface V1Options {
   mail: MailService;
   publicWebUrl: string;
   limiter: RateLimiter;
-  /** Destek ve geri bildirim (K120–K124); kuyruk platform panelinin kapısıyla (yoksa kuyruk rotaları yok). */
+  /** Destek ve geri bildirim (K116–K120); kuyruk platform panelinin kapısıyla (yoksa kuyruk rotaları yok). */
   support: { gate: PlatformGate | null; release: string | null; limits?: Partial<SupportLimits> };
 }
 
@@ -97,7 +97,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     const route = request.routeOptions.url;
     // Oturumsuz uçlar: sağlık ve hangi giriş yöntemlerinin açık olduğu (Google, K86).
     if (!route?.startsWith('/v1/') || route === '/v1/health' || route === '/v1/auth/providers') return;
-    // Platform paneli kendi kapısını uygular (src/platform.ts): oturumsuz istek de 401 değil, eksik rota gibi 404 (K106).
+    // Platform paneli kendi kapısını uygular (src/platform.ts): oturumsuz istek de 401 değil, eksik rota gibi 404 (K110).
     if (route.startsWith('/v1/platform/')) return;
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
     if (!session) throw new HttpError(401, 'unauthenticated', 'sign in required');

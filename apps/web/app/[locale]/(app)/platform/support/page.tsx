@@ -1,4 +1,4 @@
-// Platform paneli: destek kuyruğu (K123). Tür ve durum süzgeci, sayfalama sunucuda; her görüntüleme API'de platform
+// Platform paneli: destek kuyruğu (K119). Tür ve durum süzgeci, sayfalama sunucuda; her görüntüleme API'de platform
 // denetim kaydına yazılır. Talepler kullanıcının yazdıklarıdır; defter verisi yok.
 import Link from 'next/link';
 import { notFound } from 'next/navigation';

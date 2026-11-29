@@ -170,6 +170,8 @@ test('signed-in user: only the strictly necessary session cookie, app links stil
   // Kayıttan önce ve sonra tanıtım sayfaları çerez koymaz.
   expect(await page.context().cookies()).toEqual([]);
   await page.goto(await verificationLink(email));
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await page.getByRole('button', { name: 'Verify email' }).click();
   await expect(page).toHaveURL(/\/en\/sign-in\?verified=1/);
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);

@@ -271,6 +271,18 @@ describe('sign-up and sign-in', () => {
     assert.equal(await auditCount('auth.google_signed_in', u.id), 2);
   });
 
+  test('Google sign-up skips the verification password page: verified by Google, signed in, no verification mail (K88, K114)', async () => {
+    const s = new Session(t, nextIp());
+    const email = 'no-password-page@gmail.test';
+    const { cb, location } = await google(s, { sub: nextSub(), email, email_verified: true, name: 'G' });
+    assert.equal(cb.statusCode, 302, cb.body);
+    assert.ok(!location.includes('verify-email'), location);
+    assert.ok(hasSession(s));
+    assert.equal((await s.get('/v1/me')).statusCode, 200);
+    assert.equal((await userByEmail(email)).email_verified, true);
+    assert.equal((await mailsTo(t, email)).length, 0, 'no verification mail for a Google account');
+  });
+
   test('email_verified must be true', async () => {
     for (const email_verified of [false, 'false', undefined]) {
       const s = new Session(t, nextIp());

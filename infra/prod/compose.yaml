@@ -97,8 +97,8 @@ services:
     command: ["node", "src/server.ts"]
     # smtp.env yalnız bu konteynere verilir (K24, K76); içeriği betiklerce okunmaz.
     # google.env de yalnız buraya verilir (K86); dosya yoksa Google ile giriş kapalı kalır.
-    # platform.env (ACCRORA_PLATFORM_ADMINS) yalnız buraya verilir (K106); dosya yoksa veya değişken boşsa platform
-    # paneli kapalıdır (rotalar 404, menüde bölüm yok). Adresler depoda değil, yalnız bu dosyada.
+    # platform.env (ACCRORA_PLATFORM_ADMIN_IDS: hesap kimlikleri, e-posta değil; K110, K113) yalnız buraya verilir; dosya
+    # yoksa veya değişken boşsa platform paneli kapalıdır (rotalar 404, menüde bölüm yok). Kimlikler depoda değil.
     env_file:
       - { path: "${ACCRORA_SECRETS}/prod.env", required: true }
       - { path: "${ACCRORA_SECRETS}/smtp.env", required: true }
@@ -114,7 +114,7 @@ services:
       CLAMD_PORT: "3310"
       ACCRORA_ATTACHMENTS_DIR: /data/attachments
       ACCRORA_QUARANTINE_DIR: /data/quarantine
-      # Sistem sağlığı ekranı (K107): imaj etiketi = commit kısa özeti (up.sh).
+      # Sistem sağlığı ekranı (K111): imaj etiketi = commit kısa özeti (up.sh).
       ACCRORA_RELEASE: ${ACCRORA_IMAGE_TAG:?ACCRORA_IMAGE_TAG}
     volumes:
       - "${ACCRORA_DATA}/attachments:/data/attachments"
