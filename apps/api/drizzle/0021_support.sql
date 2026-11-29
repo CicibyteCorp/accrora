@@ -140,6 +140,9 @@ CREATE TABLE app.support_ticket (
   updated_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   -- Kullanıcının görmesi gereken son destek hareketi (açık yanıt veya durum değişikliği; iç not değil).
   user_activity_at timestamptz,
+  -- Destek ekibinin son hareketi, iç notlar dahil; YALNIZ yönetici kuyruğu ve ayrıntısında kullanılır. Kullanıcıya giden
+  -- hiçbir alan (updated_at, sıra, okunmamış) durumsuz iç notla değişmez.
+  staff_activity_at timestamptz NOT NULL DEFAULT clock_timestamp(),
   user_read_at timestamptz,
   CONSTRAINT support_ticket_type_check CHECK (type IN ('bug', 'warning', 'correction', 'request', 'suggestion', 'question')),
   CONSTRAINT support_ticket_status_check CHECK (status IN ('new', 'in_review', 'waiting_for_user', 'planned', 'resolved', 'closed')),
@@ -512,17 +515,19 @@ BEGIN
    WHERE (p_type IS NULL OR t.type = p_type) AND (p_status IS NULL OR t.status = p_status);
   SELECT coalesce(jsonb_agg(r.j ORDER BY r.updated_at DESC, r.number DESC), '[]'::jsonb) INTO v_items
     FROM (
-      SELECT t.updated_at, t.number, jsonb_build_object(
+      SELECT greatest(t.updated_at, t.staff_activity_at) AS updated_at, t.number, jsonb_build_object(
                'id', t.id, 'number', t.number, 'type', t.type, 'title', t.title, 'status', t.status, 'ref', t.ref,
-               'created_at', t.created_at, 'updated_at', t.updated_at,
+               'created_at', t.created_at, 'updated_at', greatest(t.updated_at, t.staff_activity_at),
                'user_name', u.name, 'user_email', u.email, 'organization_name', o.display_name,
-               'awaiting_support', (SELECT m.author_kind = 'user' FROM app.support_message m
-                                     WHERE m.ticket_id = t.id AND m.internal IS FALSE ORDER BY m.seq DESC LIMIT 1)) AS j
+               -- "Yanıt bizde": yalnız açık talepte (çözülmüş/kapalıda yok; kullanıcı yanıtı talebi yeniden açar).
+               'awaiting_support', CASE WHEN t.status IN ('resolved', 'closed') THEN false
+                                   ELSE coalesce((SELECT m.author_kind = 'user' FROM app.support_message m
+                                     WHERE m.ticket_id = t.id AND m.internal IS FALSE ORDER BY m.seq DESC LIMIT 1), false) END) AS j
         FROM app.support_ticket t
         JOIN public.auth_user u ON u.id = t.user_id
         LEFT JOIN public.organization o ON o.id = t.tenant_id
        WHERE (p_type IS NULL OR t.type = p_type) AND (p_status IS NULL OR t.status = p_status)
-       ORDER BY t.updated_at DESC, t.number DESC
+       ORDER BY greatest(t.updated_at, t.staff_activity_at) DESC, t.number DESC
        LIMIT p_limit OFFSET p_offset
     ) r;
   RETURN jsonb_build_object('total', v_total, 'items', v_items);
@@ -535,7 +540,7 @@ LANGUAGE sql STABLE SET search_path = pg_catalog, pg_temp
 AS $$
   SELECT jsonb_build_object(
     'id', t.id, 'number', t.number, 'type', t.type, 'title', t.title, 'status', t.status, 'ref', t.ref, 'context', t.context,
-    'created_at', t.created_at, 'updated_at', t.updated_at,
+    'created_at', t.created_at, 'updated_at', greatest(t.updated_at, t.staff_activity_at),
     'user', jsonb_build_object('id', u.id, 'name', u.name, 'email', u.email),
     'organization', CASE WHEN o.id IS NULL THEN NULL ELSE jsonb_build_object('id', o.id, 'name', o.display_name) END,
     'messages', (SELECT coalesce(jsonb_agg(jsonb_build_object('id', m.id, 'author', m.author_kind, 'internal', m.internal, 'body', m.body,
@@ -635,8 +640,10 @@ BEGIN
   v_ticket := app.platform_support_change(v_admin, p_id, p_status);
   INSERT INTO app.support_message (ticket_id, author_kind, author_user_id, internal, body)
   VALUES (p_id, 'support', v_admin, v_internal, p_body) RETURNING id INTO v_message;
-  UPDATE app.support_ticket SET updated_at = clock_timestamp(),
-         user_activity_at = CASE WHEN v_internal THEN user_activity_at ELSE clock_timestamp() END
+  -- Durumsuz iç not kullanıcıya giden hiçbir alanı değiştirmez (updated_at, sıra, okunmamış); yalnız staff_activity_at.
+  UPDATE app.support_ticket SET updated_at = CASE WHEN v_internal AND p_status IS NULL THEN updated_at ELSE clock_timestamp() END,
+         user_activity_at = CASE WHEN v_internal THEN user_activity_at ELSE clock_timestamp() END,
+         staff_activity_at = clock_timestamp()
    WHERE id = p_id RETURNING * INTO v_ticket;
   SELECT email INTO v_email FROM public.auth_user WHERE id = v_ticket.user_id;
   RETURN jsonb_build_object('id', v_message, 'status', v_ticket.status,
