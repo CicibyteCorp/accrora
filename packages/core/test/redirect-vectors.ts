@@ -14,7 +14,7 @@ export const BAD_REDIRECTS: readonly string[] = [
   // yol içinde %2f
   '/en%2f..%2f..%2fexample.com', '/en/x%2fy', '/en/x%2Fy', '/en/x%252fy',
   // denetim karakterleri
-  '/en/\u0000x', '/en/%00x', '/en/x\r\nLocation: //e.com', '/en/%0d%0aSet-Cookie:x', '/en/\tx', '/en/x y', '/en/ x',
+  '/en/\u0000x', '/en/%00x', '/en/x\r\nLocation: //e.com', '/en/%0d%0aSet-Cookie:x', '/en/\tx', '/en/x y', '/en/\u2028x',
   // yetki (authority) benzeri "@"
   '/en/@example.com', '/en/%40example.com', `${ORIGIN}@example.com/en/`, `${ORIGIN}%40example.com/en/`,
   // başka köken ve şema

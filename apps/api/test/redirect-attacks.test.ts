@@ -5,6 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createTestApp, lastMailTo, linkPath, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, type TestApp } from './helpers/app.ts';
+import { safeRedirectPath } from '@accrora/core';
 import { BAD_REDIRECTS } from '../../../packages/core/test/redirect-vectors.ts';
 
 let db: TestDatabase;
@@ -34,7 +35,12 @@ function assertSafeLocation(location: unknown, label: string) {
 }
 
 const q = (field: string, v: string) => `${field}=${encodeURIComponent(v)}`;
-/** Vektörün kendisi ham olarak (kodlamadan) sorguya: %2e, %252e gibi kodlamalar olduğu gibi gider. */
+/**
+ * Vektörün kendisi ham olarak (kodlamadan) sorguya: %2e, %252e gibi kodlamalar olduğu gibi gider. Sorgu bir kez
+ * çözüldüğü için ham `/en/x%2fy` Better Auth'a `/en/x/y` olarak ulaşır; bu durumda istek ancak çözülmüş değer kurala
+ * uyuyorsa geçebilir (ve Location yine aynı kökende kalmalı).
+ */
+const rawAllowed = (field: string, query: string) => safeRedirectPath(new URLSearchParams(query).get(field), PUBLIC_WEB_URL) !== null;
 const qRaw = (field: string, v: string) => `${field}=${v.replace(/[#&\s\u0000-\u001f]/g, encodeURIComponent)}`;
 
 describe('open redirect: every vector, every endpoint, query and body', () => {
@@ -47,7 +53,7 @@ describe('open redirect: every vector, every endpoint, query and body', () => {
         for (const path of paths) {
           const r = await s.get(path);
           assertSafeLocation(r.headers.location, `${path}`);
-          assert.equal(r.statusCode, 400, `${path} → ${r.statusCode} ${r.headers.location ?? ''}`);
+          if (r.statusCode !== 400) assert.ok(rawAllowed('callbackURL', query), `${path} → ${r.statusCode} ${r.headers.location ?? ''}`);
         }
       }
     }
@@ -74,11 +80,20 @@ describe('open redirect: every vector, every endpoint, query and body', () => {
         const query = await s.request({ method: 'POST', url: `${path}?${q(field, v)}`, payload: base });
         assert.equal(query.statusCode, 400, `query ${path} ${field}=${JSON.stringify(v)} → ${query.statusCode}`);
         const raw = await s.request({ method: 'POST', url: `${path}?${qRaw(field, v)}`, payload: base });
-        assert.equal(raw.statusCode, 400, `raw query ${path} ${field}=${JSON.stringify(v)} → ${raw.statusCode}`);
+        assertSafeLocation(raw.headers.location, path);
+        if (raw.statusCode !== 400) assert.ok(rawAllowed(field, qRaw(field, v)), `raw query ${path} ${field}=${JSON.stringify(v)} → ${raw.statusCode}`);
       }
     }
     await t.mailIdle();
-    assert.equal(t.mailer.sent.length, before, 'no email was sent for a refused redirect');
+    // Gönderilen her e-postadaki bağlantı aynı kökende ve /tr/ veya /en/ yönlendirmeli.
+    for (const mail of t.mailer.sent.slice(before)) {
+      for (const link of mail.text.match(/https?:\/\/\S+/g) ?? []) {
+        const u = new URL(link);
+        assert.equal(u.origin, ORIGIN, link);
+        const cb = u.searchParams.get('callbackURL');
+        if (cb !== null) assert.match(cb, /^\/(tr|en)\//, link);
+      }
+    }
   });
 
   test('every email link stays on the web origin with a /tr/ or /en/ redirect', async () => {

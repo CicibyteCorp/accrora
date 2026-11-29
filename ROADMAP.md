@@ -199,6 +199,18 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/s
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 
+## Acil düzeltme: açık yönlendirme (dal `fix-redirect`)
+
+Dal: `fix-redirect` (2026-11-29, `main` `4fe919d` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve yayınlar). Migrasyon yok. Canlı bulgu: `GET /api/auth/verify-email?token=invalid&callbackURL=%2Fen%2F..%2F%2Fexample.com%2Fx` → `Location: //example.com/x` (`%2e%2e`, `%252e%252e` aynı); K52 denetimi Better Auth'un yol normalleştirmesinden önce çalışıyordu.
+
+- [x] Tek kural `@accrora/core` `safeRedirectPath`: her yönlendirme alanı, gövde ve sorgu; aynı köken, `/tr/` veya `/en/` öneki; nokta bölümü (her kodlamada, en çok 4 çözüm), `//`, ters bölü, `%2f`, denetim karakteri, `@` reddi; geçersiz → 400 (K52 güncellendi)
+- [x] `callbackURL` verilmeyen kayıt/doğrulama yeniden gönderme isteğine `/<dil>/sign-in?verified=1`; eski bağlantılardaki `callbackURL=/` `/<dil>/` olur
+- [ ] Web `next` yolunun aynı kurala bağlanması: tarayıcı tarafında açık yok (inceleme doğruladı); `m1-google-signin`de savunma derinliği olarak
+
+Önce başarısız testler `9d1ffd5`: API `redirect-attacks.test.ts` 6 testin 5'i, core `redirect.test.ts` 1/1 (dosya yüklenemedi), web `redirect.test.ts` 2/2 (koordinatör kararıyla web kısmı bu daldan çıkarıldı, test dosyası düzeltme commit'inde silindi).
+
+Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/fixredir`): `ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/fixredir bash scripts/remote-test.sh` → core 47, i18n 6, api-client 8, web 26, api 438 — hepsi geçti; tip denetimi, `next build`, duman testi ve site duman testi 1039/1039 geçti; Playwright 21 geçti, 1 atlandı; günlüklerde belirteç yok.
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma
