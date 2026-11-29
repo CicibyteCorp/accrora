@@ -330,6 +330,8 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
    */
   const adminWrite = async (request: FastifyRequest, reply: FastifyReply) => {
     if (request.headers.origin !== gate.allowedOrigin) return gate.notFound(reply);
+    // Genel kanca (app.ts) bu işaret olmadan hiçbir /v1/platform yazma isteğini işleyiciye bırakmaz (kapalı kalır).
+    request.platformOriginChecked = true;
     const who = await gate.eligible(request, reply);
     if (!who) return reply;
     request.platformAdmin = who;
@@ -433,5 +435,7 @@ declare module 'fastify' {
   interface FastifyRequest {
     /** Destek kuyruğu yazma rotalarında kapıyı (onRequest) geçmiş yönetici. */
     platformAdmin?: { userId: string; sessionId: string };
+    /** Platform yazma rotasının kendi köken denetimi (Origin tam web kökeni) bu istekte çalıştı. */
+    platformOriginChecked?: boolean;
   }
 }

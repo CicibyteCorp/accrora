@@ -497,6 +497,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     if (type !== 'application/json') throw new HttpError(415, 'unsupported_media_type', 'send JSON');
   });
 
+  // Kapalı kalma (K123): genel köken kancası /v1/platform rotalarını atladığı için, durum değiştiren her platform
+  // rotası kendi kapısında (support.ts adminWrite) kökeni denetleyip isteği işaretlemek zorundadır. İşaretsiz istek
+  // (ör. sonradan kapısız eklenmiş bir rota) işleyiciye ulaşmaz: eksik rotayla aynı 404. Karar eşleşen rotaya göre.
+  app.addHook('preHandler', async (request, reply) => {
+    const route = request.routeOptions.url;
+    if (!route?.startsWith('/v1/platform/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
+    if (request.platformOriginChecked !== true) return sendError(reply, 404, 'not_found', 'not found');
+  });
+
   app.get('/v1/health', async () => ({ status: 'ok' as const }));
   // Oturumsuz: web giriş/kayıt sayfaları ve yasal metinler Google bölümünü buna göre gösterir (K86).
   // Web sunucusunun bütün sunucu tarafı istekleri tek adresten gelir: liste genel sınırın (300/dk) kovasını

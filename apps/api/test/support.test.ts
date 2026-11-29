@@ -12,6 +12,7 @@ import {
 } from './helpers/app.ts';
 import { startFakeClamd, type FakeClamd } from './helpers/fake-clamd.ts';
 import { ClamdScanner } from '../src/malware.ts';
+import { registeredRoutes } from '../src/app.ts';
 import { totp } from './helpers/totp.ts';
 
 const ADMINS = ['sadmin@example.test', 'sadmin2@example.test', 'snofa@example.test', 'slimit@example.test'];
@@ -699,6 +700,56 @@ describe('rate limits (K78 keying)', () => {
       assert.equal((await viaIp(u2, '2001:db8:5:2::1')).statusCode, 201, 'another /64 is a separate bucket');
     } finally {
       await limited.close();
+    }
+  });
+});
+
+describe('platform write routes fail closed (origin)', () => {
+  async function snapshot() {
+    return (await db.owner.query(`select (select count(*) from app.support_message)::int as m, (select count(*) from app.support_event)::int as e,
+      (select string_agg(status, ',' order by id) from app.support_ticket) as s`)).rows[0];
+  }
+
+  test('every state-changing /v1/platform route: foreign Origin, missing Origin and text/plain get the plain 404 and change nothing', async () => {
+    const s = await signUp(t, 'every-route@example.test');
+    const id = await ticketOf(s);
+    const routes = registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/platform') && !['GET', 'HEAD', 'OPTIONS'].includes(r.method));
+    assert.ok(routes.length >= 2, `platform write routes: ${routes.length}`);
+    const missing = await t.app.inject({ method: 'GET', url: '/v1/platform-missing-route' });
+    const before = await snapshot();
+    for (const r of routes) {
+      const url = r.url.replace(/:(\w+)/g, (_, name: string) => (name === 'ticketId' ? id : '00000000-0000-4000-8000-000000000000'));
+      const payload = { body: 'x', internal: false, status: 'closed' };
+      const cases = [
+        ['foreign', () => admin.s.request({ method: r.method, url, payload, headers: { origin: 'https://evil.example.test' } })],
+        ['sibling', () => admin.s.request({ method: r.method, url, payload, headers: { origin: PUBLIC_WEB_URL.replace('web.', 'other.') } })],
+        ['missing', () => t.app.inject({ method: r.method as 'POST', url, payload, headers: { cookie: admin.s.cookie }, remoteAddress: admin.s.ip })],
+        ['text/plain foreign', () => admin.s.request({ method: r.method, url, payload: '{}', headers: { origin: 'https://evil.example.test', 'content-type': 'text/plain' } })],
+        ['text/plain outsider', () => s.request({ method: r.method, url, payload: '{}', headers: { 'content-type': 'text/plain' } })],
+        ['percent-encoded path', () => admin.s.request({ method: r.method, url: url.replace('/v1/', '/%76%31/'), payload, headers: { origin: 'https://evil.example.test' } })],
+      ] as const;
+      for (const [label, send] of cases) {
+        const res = await send();
+        assert.equal(res.statusCode, 404, `${r.method} ${r.url} ${label}: ${res.statusCode} ${res.body}`);
+        assert.equal(res.body, missing.body, `${r.method} ${r.url} ${label}`);
+      }
+    }
+    assert.deepEqual(await snapshot(), before, 'nothing changed');
+  });
+
+  test('a platform write route added without the gate\'s origin check never reaches its handler', async () => {
+    const extra = await createTestApp(db, { platformAdmins: ADMINS });
+    try {
+      let reached = 0;
+      extra.app.post('/v1/platform/unguarded-test-route', async () => { reached++; return { ok: true }; });
+      const s = await signUp(extra, 'unguarded@example.test');
+      for (const headers of [{}, { origin: 'https://evil.example.test' }, { 'content-type': 'text/plain' }]) {
+        const r = await s.request({ method: 'POST', url: '/v1/platform/unguarded-test-route', payload: {}, headers });
+        assert.equal(r.statusCode, 404, `${JSON.stringify(headers)}: ${r.statusCode}`);
+      }
+      assert.equal(reached, 0);
+    } finally {
+      await extra.close();
     }
   });
 });
