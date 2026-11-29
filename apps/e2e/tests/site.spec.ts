@@ -130,6 +130,34 @@ test.describe('accessibility (axe-core, WCAG 2.1 A/AA)', () => {
   });
 });
 
+// Üst menünün hesap bölümü oturuma göre (K85): oturum yokken yalnız giriş ve kayıt; oturum varken organizasyonlar,
+// güvenlik ve çıkış. Oturum sunucuda yalnız çerezin varlığına bakılarak anlaşılır; çerez konmaz/yenilenmez.
+const MENU = {
+  tr: { nav: 'Hesap', signIn: 'Giriş yap', signUp: 'Kayıt ol', orgs: 'Organizasyonlar', security: 'Güvenlik', signOut: 'Çıkış yap' },
+  en: { nav: 'Account', signIn: 'Sign in', signUp: 'Sign up', orgs: 'Organizations', security: 'Security', signOut: 'Sign out' },
+} as const;
+
+async function expectMenu(page: Page, locale: 'tr' | 'en', signedIn: boolean) {
+  const m = MENU[locale];
+  const nav = page.getByRole('navigation', { name: m.nav, exact: true });
+  const visible = signedIn ? [['link', m.orgs], ['link', m.security], ['button', m.signOut]] : [['link', m.signIn], ['link', m.signUp]];
+  const hidden = signedIn ? [['link', m.signIn], ['link', m.signUp]] : [['link', m.orgs], ['link', m.security], ['button', m.signOut]];
+  for (const [role, name] of visible) await expect(nav.getByRole(role as 'link' | 'button', { name, exact: true }), `${locale} ${name}`).toBeVisible();
+  for (const [role, name] of hidden) await expect(nav.getByRole(role as 'link' | 'button', { name, exact: true }), `${locale} no ${name}`).toHaveCount(0);
+}
+
+test('signed-out visitor: the account menu shows only sign in and sign up (TR and EN), no cookies', async ({ page }) => {
+  for (const locale of ['tr', 'en'] as const) {
+    for (const path of ['', '/features', '/privacy', '/sign-in']) {
+      await page.goto(`/${locale}${path}`);
+      await expectMenu(page, locale, false);
+    }
+    await page.getByRole('navigation', { name: MENU[locale].nav, exact: true }).getByRole('link', { name: MENU[locale].signUp, exact: true }).click();
+    await expect(page).toHaveURL(new RegExp(`/${locale}/sign-up$`));
+  }
+  expect(await page.context().cookies()).toEqual([]);
+});
+
 test('signed-in user: only the strictly necessary session cookie, app links still work from the site', async ({ page }, info) => {
   const email = `site-${info.project.name}-${Date.now()}@example.test`;
   await page.goto('/en/sign-up');
@@ -146,6 +174,8 @@ test('signed-in user: only the strictly necessary session cookie, app links stil
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/en\/organizations/);
+  // Giriş sonrası istemci yönlendirmesinde menü de güncellenir.
+  await expectMenu(page, 'en', true);
 
   const cookies = await page.context().cookies();
   expect(cookies.map((c) => c.name.replace(/^.*\./, '')).sort()).toEqual(['session_token']);
@@ -158,4 +188,14 @@ test('signed-in user: only the strictly necessary session cookie, app links stil
   await expect(page).toHaveURL(/\/en\/organizations$/);
   await expect(page.getByRole('heading', { name: 'Your organizations' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+  for (const locale of ['tr', 'en'] as const) {
+    for (const path of ['', '/features', '/organizations']) {
+      await page.goto(`/${locale}${path}`);
+      await expectMenu(page, locale, true);
+    }
+  }
+  // Çıkıştan sonra menü yeniden yalnız giriş ve kayıt gösterir.
+  await page.getByRole('navigation', { name: 'Account', exact: true }).getByRole('button', { name: 'Sign out', exact: true }).click();
+  await expect(page).toHaveURL(/\/en\/sign-in$/);
+  await expectMenu(page, 'en', false);
 });
