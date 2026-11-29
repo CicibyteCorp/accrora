@@ -123,7 +123,15 @@ const BLOCKED_AUTH_ENDPOINTS = new Set(['/list-sessions', '/revoke-session',
 /** /sign-in/social gövdesinde izin verilen alanlar: kapsam, ek parametre, id_token, giriş ipucu kabul edilmez. */
 const SOCIAL_FIELDS = new Set(['provider', 'callbackURL', 'newUserCallbackURL', 'errorCallbackURL', 'disableRedirect']);
 /** Google geri dönüşünde izin verilen sorgu parametreleri (her biri en çok bir kez). */
-const CALLBACK_PARAMS = new Set(['code', 'state', 'error', 'error_description', 'error_uri', 'scope', 'authuser', 'prompt', 'hd', 'iss']);
+const SINGLE_CALLBACK_PARAMS = ['code', 'state', 'error'] as const;
+/** Better Auth'a iletilen geri dönüş parametreleri; başka her parametre atılır. */
+const FORWARDED_CALLBACK_PARAMS = ['code', 'state', 'error', 'error_description', 'iss'] as const;
+
+/** İsteğe bağlı tek bağlantılık kilit oturumu (openLockSession). */
+interface LockSession {
+  tryLock(key: string): Promise<boolean>;
+  close(): Promise<void>;
+}
 
 /** Aynı adlı çerez birden çok kez yazıldıysa (ör. oturum çerezi önce yazılıp sonra silindiyse) yalnız sonuncusu gider. */
 export function lastCookieWins(cookies: string[]): string[] {
@@ -283,7 +291,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   const mail = new MailService({ db, mailer: options.mailer, log: app.log, ...(options.mailLimits ? { limits: options.mailLimits } : {}) });
   mailRegistry.set(app, mail);
   // Parola işlemleri için kullanıcı başına oturum kilidi: ayrı küçük havuz (ana havuzu tıkayıp kilitlenmesin).
-  const lockPool = new pg.Pool({ connectionString: options.databaseUrl, max: 8, application_name: 'accrora-api-locks' });
+  // Bekleme sınırlı (K90): havuz doluysa bağlantı en çok 5 sn beklenir, sonra istek "meşgul" döner (asılı kalmaz).
+  const lockPool = new pg.Pool({ connectionString: options.databaseUrl, max: 8, connectionTimeoutMillis: 5000, application_name: 'accrora-api-locks' });
   app.addHook('onClose', async () => {
     // Arka planda bekleyen gönderimler bitmeden veritabanı havuzu kapanmaz.
     await mail.idle();
@@ -298,7 +307,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
    */
   async function withPasswordLock<T>(userId: string | undefined, fn: () => Promise<T>): Promise<T | 'busy'> {
     if (!userId) return fn();
-    const client = await lockPool.connect();
+    let client: pg.PoolClient;
+    try {
+      client = await lockPool.connect();
+    } catch {
+      return 'busy';
+    }
     try {
       const key = `accrora.password:${userId}`;
       const got = await client.query<{ ok: boolean }>(`select pg_try_advisory_lock(hashtextextended($1, 0)) as ok`, [key]);
@@ -314,7 +328,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   }
   /** Danışma kilidini bekleme olmadan dener: alınırsa bırakma işlevi, doluysa null. */
   async function tryLock(key: string): Promise<(() => Promise<void>) | null> {
-    const client = await lockPool.connect();
+    let client: pg.PoolClient;
+    try {
+      client = await lockPool.connect();
+    } catch {
+      return null;
+    }
     try {
       const got = await client.query<{ ok: boolean }>(`select pg_try_advisory_lock(hashtextextended($1, 0)) as ok`, [key]);
       if (!got.rows[0]?.ok) {
@@ -333,10 +352,51 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       }
     };
   }
+  /**
+   * Tek bağlantı üzerinde birden çok danışma kilidi (K90): Google geri dönüşü durum kilidini ve oturum açılırken
+   * kullanıcının parola kilidini aynı bağlantıda tutar; ikinci bir havuz bağlantısı istemez (havuz açlığı yok).
+   * close() her durumda tüm kilitleri bırakır ve bağlantıyı havuza geri verir; bırakma hata verirse bağlantı atılır.
+   */
+  async function openLockSession(): Promise<LockSession | null> {
+    let client: pg.PoolClient;
+    try {
+      client = await lockPool.connect();
+    } catch {
+      return null;
+    }
+    const held: string[] = [];
+    let closed = false;
+    return {
+      async tryLock(key: string) {
+        if (closed) return false;
+        const got = await client.query<{ ok: boolean }>(`select pg_try_advisory_lock(hashtextextended($1, 0)) as ok`, [key]);
+        if (got.rows[0]?.ok) held.push(key);
+        return got.rows[0]?.ok === true;
+      },
+      async close() {
+        if (closed) return;
+        closed = true;
+        let broken: Error | undefined;
+        try {
+          for (const key of held.reverse()) await client.query(`select pg_advisory_unlock(hashtextextended($1, 0))`, [key]);
+        } catch (error) {
+          broken = error as Error;
+        } finally {
+          client.release(broken);
+        }
+      },
+    };
+  }
   const google = options.google ?? null;
   const auth = createAuth({
     db, mail, log: app.log, publicWebUrl, secret: options.authSecret, google,
-    tryUserLock: (userId) => tryLock(`accrora.password:${userId}`),
+    tryUserLock: async (userId) => {
+      const key = `accrora.password:${userId}`;
+      // Geri dönüş isteğinde: isteğin tek kilit bağlantısı (bırakma isteğin sonunda).
+      const session = googleRequest.getStore()?.locks;
+      if (session) return (await session.tryLock(key)) ? async () => {} : null;
+      return tryLock(key);
+    },
   });
   const floorMs = options.authResponseFloorMs ?? 300;
   const limiter = new RateLimiter(db, options.authLimits);
@@ -479,12 +539,18 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
           return sendError(reply, 400, 'invalid_request', 'invalid request');
         }
       }
-      // Geri dönüş: bilinen parametreler, her biri bir kez.
+      // Geri dönüş: code, state ve error en çok bir kez (çift değer 400); Better Auth'a yalnız bildiği parametreler
+      // gider, gerisi (session_state, scope, authuser, prompt, hd, Apple'a özgü user/device_id, yeniler) atılır (K92).
       if (isCallback) {
-        const keys = [...url.searchParams.keys()];
-        if (keys.some((k) => !CALLBACK_PARAMS.has(k)) || new Set(keys).size !== keys.length) {
-          return sendError(reply, 400, 'invalid_request', 'invalid request');
+        for (const k of SINGLE_CALLBACK_PARAMS) {
+          if (url.searchParams.getAll(k).length > 1) return sendError(reply, 400, 'invalid_request', 'invalid request');
         }
+        const kept = new URLSearchParams();
+        for (const k of FORWARDED_CALLBACK_PARAMS) {
+          const v = url.searchParams.get(k);
+          if (v !== null) kept.set(k, v);
+        }
+        url.search = kept.toString();
       }
       // E-posta alanı: tek, düz, en çok 254 karakterlik adres (başlık enjeksiyonu ve aşırı uzunluk burada durur).
       if (body && 'email' in body && !isPlainAddress(body.email)) {
@@ -529,18 +595,22 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       }
       // Aynı Google durumuyla (state) eşzamanlı ikinci geri dönüş beklemeden reddedilir: kod bir kez değiş tokuş
       // edilir, en çok bir oturum açılır (K90). Sıradaki tekrar, durum kaydı silindiği için Better Auth'ta düşer.
-      let releaseState: (() => Promise<void>) | null = null;
-      if (isCallback) {
-        const state = url.searchParams.get('state');
-        if (state) {
-          releaseState = await tryLock(`accrora.oauth-state:${state}`);
-          if (!releaseState) {
-            const locale = negotiateLocale(request.headers['accept-language']);
-            return reply.status(302).header('location', `${publicWebUrl}/${locale}/sign-in?google=error&error=concurrent_change`).send();
-          }
-        }
-      }
       const googleState: GoogleRequestState = { releases: [] };
+      if (isCallback) {
+        const busy = () => reply.status(302)
+          .header('location', `${publicWebUrl}/${negotiateLocale(request.headers['accept-language'])}/sign-in?google=error&error=concurrent_change`).send();
+        const locks = await openLockSession();
+        if (!locks) return busy();
+        googleState.locks = locks;
+        const state = url.searchParams.get('state');
+        let got = false;
+        try {
+          got = !state || await locks.tryLock(`accrora.oauth-state:${state}`);
+        } finally {
+          if (!got) await locks.close();
+        }
+        if (!got) return busy();
+      }
       const run = () => withPasswordLock(passwordUser, async () => {
         const res = await auth.handler(new Request(url, init));
         if (passwordUser && res.status === 200 && endpoint === `${AUTH_BASE_PATH}/change-password`) {
@@ -554,7 +624,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       } finally {
         // Geri dönüşte oturum açılırken alınan kullanıcı kilitleri ve durum kilidi yanıt hazır olunca bırakılır.
         for (const release of googleState.releases) await release();
-        if (releaseState) await releaseState();
+        await googleState.locks?.close();
       }
       if (response === 'busy') return sendError(reply, 409, 'concurrent_change', 'another password change is in progress; retry');
       // Yalnız yanlış parola (401) hakkı tüketir; diğer her yanıtta ayrılan hak geri verilir.

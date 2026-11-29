@@ -5,13 +5,9 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
 import { googleErrorKey } from '../lib/google-errors.ts';
+import { safeNext } from '../lib/redirect.ts';
 import { GoogleButton } from './google-button.tsx';
 import { ResendVerification } from './resend-verification.tsx';
-
-function safeNext(value: string | null, locale: Locale): string {
-  // Yalnız site içi yol: açık yönlendirmeyi önler.
-  return value && value.startsWith(`/${locale}/`) && !value.startsWith('//') ? value : `/${locale}/organizations`;
-}
 
 export function SignInForm({ locale, google = false }: { locale: Locale; google?: boolean }) {
   const router = useRouter();

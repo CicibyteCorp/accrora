@@ -2,11 +2,8 @@
 import { useState } from 'react';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { safeNext } from '../lib/redirect.ts';
 
-/** Yalnız site içi yol (açık yönlendirme yok); API de aynı kuralı uygular (K52). */
-function sitePath(value: string | undefined, locale: Locale): string {
-  return value && value.startsWith(`/${locale}/`) && !value.startsWith('//') && !value.includes('\\') ? value : `/${locale}/organizations`;
-}
 
 /**
  * "Google ile devam et" (DECISIONS K93). Google'ın marka kurallarına göre: resmî çok renkli "G" (yerel SVG,
@@ -15,7 +12,8 @@ function sitePath(value: string | undefined, locale: Locale): string {
  */
 export function GoogleButton({ locale, next, onError }: { locale: Locale; next?: string; onError?: (key: 'auth.google.error.generic' | 'auth.error.rateLimited') => void }) {
   const [busy, setBusy] = useState(false);
-  const target = sitePath(next, locale);
+  // Site içi yol: API ile aynı tek kural (K52); geçersizse dilin organizasyonlar sayfası.
+  const target = safeNext(next, locale);
 
   async function onClick() {
     setBusy(true);

@@ -55,6 +55,8 @@ export interface AuthOptions {
 export interface GoogleRequestState {
   email?: string;
   releases: (() => Promise<void>)[];
+  /** İsteğin tek kilit bağlantısı (app.ts openLockSession): durum ve kullanıcı kilidi aynı bağlantıda. */
+  locks?: { tryLock(key: string): Promise<boolean>; close(): Promise<void> };
 }
 export const googleRequest = new AsyncLocalStorage<GoogleRequestState>();
 

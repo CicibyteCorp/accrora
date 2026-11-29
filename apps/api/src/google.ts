@@ -32,6 +32,15 @@ export interface GoogleSignInConfig {
   clientSecret: string;
   /** Yalnız testler (sahte OIDC sağlayıcısı); yoksa gerçek Google. */
   endpoints?: GoogleEndpoints;
+  /** Belirteç değişimi ve JWKS isteğinin üst süresi (ms; varsayılan 10 sn). Aşılırsa giriş hata ile biter (K90). */
+  httpTimeoutMs?: number;
+}
+
+/** İşi süreyle sınırlar: süre dolunca hata (Better Auth geri dönüşü `invalid_code` ile kapatır). */
+function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeout = new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error(`${label} timed out`)), ms); });
+  return Promise.race([work, timeout]).finally(() => clearTimeout(timer));
 }
 
 type Env = Readonly<Record<string, string | undefined>>;
@@ -84,15 +93,17 @@ interface Jwk { kty?: string; kid?: string; n?: string; e?: string; alg?: string
 /** JWKS önbelleği: 1 saat; bilinmeyen kid gelirse en çok dakikada bir yeniden çekilir. */
 class JwksCache {
   readonly #uri: string;
+  readonly #timeoutMs: number;
   #keys = new Map<string, KeyObject>();
   #fetchedAt = 0;
   #pending: Promise<void> | null = null;
-  constructor(uri: string) {
+  constructor(uri: string, timeoutMs: number) {
     this.#uri = uri;
+    this.#timeoutMs = timeoutMs;
   }
 
   async #refresh(): Promise<void> {
-    const response = await fetch(this.#uri, { redirect: 'error', signal: AbortSignal.timeout(5000), headers: { accept: 'application/json' } });
+    const response = await fetch(this.#uri, { redirect: 'error', signal: AbortSignal.timeout(this.#timeoutMs), headers: { accept: 'application/json' } });
     if (!response.ok) throw new Error(`jwks ${response.status}`);
     const body = (await response.json()) as { keys?: Jwk[] };
     const keys = new Map<string, KeyObject>();
@@ -185,7 +196,8 @@ export interface GoogleUserInfoHook {
  */
 export function googleProvider(config: GoogleSignInConfig, onUserInfo?: GoogleUserInfoHook) {
   const endpoints = config.endpoints ?? GOOGLE_ENDPOINTS;
-  const jwks = new JwksCache(endpoints.jwksUri);
+  const timeoutMs = config.httpTimeoutMs ?? 10_000;
+  const jwks = new JwksCache(endpoints.jwksUri, timeoutMs);
   const options = { clientId: config.clientId, clientSecret: config.clientSecret };
   return {
     id: 'google' as const,
@@ -210,9 +222,9 @@ export function googleProvider(config: GoogleSignInConfig, onUserInfo?: GoogleUs
     },
     async validateAuthorizationCode(data: { code: string; codeVerifier?: string; redirectURI: string }) {
       if (!data.codeVerifier) throw new Error('PKCE is required');
-      return validateAuthorizationCode({
+      return withTimeout(validateAuthorizationCode({
         code: data.code, codeVerifier: data.codeVerifier, redirectURI: data.redirectURI, options, tokenEndpoint: endpoints.tokenEndpoint,
-      });
+      }), timeoutMs, 'token exchange');
     },
     async getUserInfo(tokens: { idToken?: string; expectedIdTokenNonce?: string }) {
       if (!tokens.idToken || !tokens.expectedIdTokenNonce) return null;

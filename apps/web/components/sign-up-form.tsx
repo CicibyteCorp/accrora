@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { t, type Locale } from '@accrora/i18n';
 import { authPost } from '../lib/api.ts';
+import { optionalNext } from '../lib/redirect.ts';
 import { GoogleButton } from './google-button.tsx';
 import { ResendVerification } from './resend-verification.tsx';
 import { SpamNote } from './spam-note.tsx';
@@ -11,8 +12,7 @@ import { SpamNote } from './spam-note.tsx';
 export function SignUpForm({ locale, google = false }: { locale: Locale; google?: boolean }) {
   const params = useSearchParams();
   // Davetten gelindiyse Google ile kayıttan sonra davet sayfasına dönülür (yalnız site içi yol).
-  const nextParam = params.get('next');
-  const next = nextParam && nextParam.startsWith(`/${locale}/`) && !nextParam.startsWith('//') ? nextParam : undefined;
+  const next = optionalNext(params.get('next'), locale);
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
