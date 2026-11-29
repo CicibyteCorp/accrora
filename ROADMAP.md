@@ -357,3 +357,8 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - Yöneticiler: kurucunun şirket ve şahsi hesabı (hesap kimliğiyle, `~/accrora/secrets/platform.env`)
 - [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum: 17 mutasyon, 16 yakalandı)
 - [ ] Düşük öncelik: aynı doğrulama kodu geçerlilik penceresi içinde ikinci bir oturumda da kabul ediliyor
+
+## Gizlilik metni — Drive cümlesi kaldırıldı (2026-11-29)
+
+- [x] Kurucu onayıyla TR ve EN metninden Google Drive yedeği cümleleri kaldırıldı; test önce başarısız görüldü
+- [ ] Sunucu dışı yedek yok: "yedek" sunucusu çevrimdışı, tam sunucu yedeği hata veriyor

@@ -370,7 +370,7 @@ export const tr: SiteContent = {
         body: [
           {
             list: [
-              'Barındırma: Uygulama, veritabanı ve yüklenen dosyalar kendi işlettiğimiz sunucuda tutulur. Yedeklerin şifrelenmiş bir kopyası ayrıca Google Drive\'da (Google LLC) saklanır; kopyalar yüklenmeden önce tarafımızca şifrelenir ve anahtar Google\'a verilmez. Bu kopyalar yurt dışındaki sunucularda tutulabilir.',
+              'Barındırma: Uygulama, veritabanı ve yüklenen dosyalar kendi işlettiğimiz sunucuda tutulur.',
               'E-posta: doğrulama, davet ve parola sıfırlama e-postaları bizim işlettiğimiz posta sunucusundan gönderilir. Bu sunucu Hostinger’dan kiralanan bir sanal sunucuda (KVM) barındırılır; Hostinger barındırma sağlayıcısı olarak alıcı adresini ve e-posta içeriğini bu sunucuda işler. E-posta alıcının posta sağlayıcısına iletilir.',
               'Cloudflare, Inc. (ABD): tarayıcınız ile sunucumuz arasındaki trafik Cloudflare ağı ve tüneli üzerinden taşınır. Şifreli bağlantı Cloudflare’de sonlandığı için Cloudflare iletim sırasında istekleri ve IP adresi gibi bağlantı bilgilerini işler. Cloudflare’i yalnız ağ vekili ve tünel olarak kullanıyoruz.',
               'Zararlı yazılım taraması kendi sunucumuzdaki ClamAV ile yapılır; dosyalar dışarı gönderilmez.',

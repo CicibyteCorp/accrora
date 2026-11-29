@@ -104,4 +104,6 @@ Açık riskler:
 
 ## Sunucu dışı yedek (2026-11-29)
 
-- Kurucu onayıyla sunucu yedeğinin şifreli kopyası Google Drive'a alınır (restic; şifre kurucunun açık anahtarıyla kurtarılabilir). Gizlilik metni buna göre güncellendi. Geri yükleme denemesi yapılana kadar yedek doğrulanmış sayılmaz.
+- 2026-11-29: sunucu yedeğinin Google Drive'a kopyalanması durduruldu (kurucu: "Drive yedek kısmını atla"); tamamlanmış kopya yok,
+  yarım kalan şifreli depo Drive'da duruyor (silinmedi). Gizlilik metnindeki Drive cümleleri kaldırıldı.
+  Accrora yedekleri günlük alınıyor ama yalnız `doku` diskinde; sunucu dışı yedek şu an çalışmıyor.
