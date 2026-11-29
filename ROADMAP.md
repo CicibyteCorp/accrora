@@ -285,6 +285,21 @@ Doğrulama (`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=ac
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-padmin`, tek konteyner, sonra silindi): 14 mutasyonun 13'ü yakalandı (2FA oturum denetimini kaldırma, e-posta doğrulamasını kaldırma, 404 yerine 403, organizasyon fonksiyonuna tutar alanı, denetim kaydını atlama, köken denetimi, kardeş alt alan adı denetimi, hesap hız sınırı, veritabanı kapısında 2FA kanıtı, listeyi küçük harfe çevirmeme, menüyü herkese gösterme, web'in tüm başlıkları iletmesi, kurulum dalını işaretleme + veritabanında doğrulanmamış 2FA kaydını kabul). Yaşayan 1: yalnız uygulamadaki "kurulum dalı" denetimini kaldırmak — veritabanı kurulum anında 2FA kaydı henüz doğrulanmadığı için kanıtı zaten yazmıyor (iki bağımsız engel; ikisi birlikte kaldırılınca test yakalıyor).
 
+## Destek ve geri bildirim (dal `support`)
+
+Dal: `support` (2026-11-29, `platform-admin` `b5ee456` üzerine). Kurucu onayı: kullanıcılar uyarı, bildirim, hata, düzeltme, istek ve öneri iletebilmeli; talep (ticket) sistemi ve kullanıcıyla diyalog. Kararlar K120–K124 (geçici numaralar), migrasyon `0021_support`.
+
+- [x] Her oturumlu sayfada yan menüde "Destek ve geri bildirim" ve üst çubukta görünür bağlantı (okunmamış sayısıyla) (K120, K122)
+- [x] Talep: tür (hata, uyarı, düzeltme, istek, öneri, soru), başlık, açıklama, isteğe bağlı ekler; otomatik bağlam yalnız yol, sürüm, dil, tarayıcı; organizasyon yalnız üyeyse (K120)
+- [x] İki yönlü yazışma, durumlar ve geçişler, kullanıcı yanıtıyla incelemeye dönüş, iç notlar (veritabanı fonksiyonu düzeyinde gizli), silme yok (K121)
+- [x] E-posta yalnız bağlantı (`support` türü, ayrı alıcı kovası), yöneticilere yalnız liste doluysa; okunmamış rozeti (K122)
+- [x] `/platform/support` kuyruğu: süzgeç, yanıt, iç not, durum; K106 kapısı; her erişim platform denetim kaydına (K123)
+- [x] Hız sınırları (kullanıcı + adres), ekler mevcut tarama/boyut yolundan, talep başına 10 dosya/25 MiB (K124)
+- [x] "Bu kural yanlış mı?" bağlantısı: `/<dil>/support/new?type=correction&ref=rule:<kimlik>` (sıkı desen) (K120)
+- [x] Gizlilik metni (TR/EN): destek verisi, amaç, kimin gördüğü, saklama süresinin henüz belirlenmediği
+- [ ] Ülke paketlerinde "Bu kural yanlış mı?" bağlantısının kullanılması (paketler gelince)
+- [ ] Saklama süresi (kurucu kararı); kullanıcının kendi talebini kapatması (gerekirse)
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma

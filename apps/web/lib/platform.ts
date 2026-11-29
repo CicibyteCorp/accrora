@@ -48,6 +48,40 @@ export interface PlatformHealth {
   release: { version: string; commit: string | null };
 }
 
+/** Destek kuyruğu (K123): yalnız kullanıcının yazdıkları ve talep üst verisi; defter verisi yok. */
+export interface PlatformSupportItem {
+  id: string;
+  number: number;
+  type: string;
+  title: string;
+  status: string;
+  ref: string | null;
+  createdAt: string;
+  updatedAt: string;
+  userName: string;
+  userEmail: string;
+  organizationName: string | null;
+  awaitingSupport: boolean;
+}
+
+export interface PlatformSupportTicket {
+  id: string;
+  number: number;
+  type: string;
+  title: string;
+  status: string;
+  ref: string | null;
+  createdAt: string;
+  updatedAt: string;
+  context: { path?: string; locale?: string; appVersion?: string; userAgent?: string };
+  user: { id: string; name: string; email: string };
+  organization: { id: string; name: string } | null;
+  transitions: string[];
+  messages: { id: string; author: 'user' | 'support'; internal: boolean; body: string; authorName: string; createdAt: string }[];
+  attachments: { id: string; name: string; contentType: string; size: number; createdAt: string }[];
+  events: { kind: string; from: string | null; to: string | null; by: 'user' | 'support'; signature: string | null; createdAt: string }[];
+}
+
 export interface PlatformClientOptions {
   origin?: string;
   fetchFn?: typeof fetch;
@@ -90,6 +124,8 @@ export function createPlatformClient({ origin = apiOrigin, fetchFn = fetch }: Pl
     organizations: (headers: Headers, query: URLSearchParams) => get<PlatformPage<PlatformOrganization>>('/v1/platform/organizations', headers, query),
     users: (headers: Headers, query: URLSearchParams) => get<PlatformPage<PlatformUser>>('/v1/platform/users', headers, query),
     health: (headers: Headers) => get<PlatformHealth>('/v1/platform/health', headers),
+    supportQueue: (headers: Headers, query: URLSearchParams) => get<PlatformPage<PlatformSupportItem>>('/v1/platform/support', headers, query),
+    supportTicket: (headers: Headers, id: string) => get<PlatformSupportTicket>(`/v1/platform/support/${encodeURIComponent(id)}`, headers),
   };
 }
 
@@ -105,4 +141,19 @@ export function listQuery(params: Record<string, string | string[] | undefined>)
   if (q) query.set('q', q);
   if (page > 1) query.set('page', String(page));
   return { query, q, page };
+}
+
+/** Kuyruk süzgeci: tür ve durum yalnız bilinen değerlerden, sayfa 1–1000 (geçersizse yok sayılır). */
+export function supportQueueQuery(params: Record<string, string | string[] | undefined>, types: readonly string[], statuses: readonly string[]):
+  { query: URLSearchParams; type: string; status: string; page: number } {
+  const one = (v: string | string[] | undefined) => (Array.isArray(v) ? v[0] : v) ?? '';
+  const type = types.includes(one(params.type)) ? one(params.type) : '';
+  const status = statuses.includes(one(params.status)) ? one(params.status) : '';
+  const pageText = one(params.page);
+  const page = /^\d{1,4}$/.test(pageText) && Number(pageText) >= 1 && Number(pageText) <= 1000 ? Number(pageText) : 1;
+  const query = new URLSearchParams();
+  if (type) query.set('type', type);
+  if (status) query.set('status', status);
+  if (page > 1) query.set('page', String(page));
+  return { query, type, status, page };
 }

@@ -1,6 +1,6 @@
 // /v1 API sözleşmesi: sunucu (apps/api) ve istemciler aynı şemaları kullanır.
 import { z } from 'zod';
-import { accountSubtypes, accountTypes, isSupportedDate, isValidSubtype, supportedCurrencies } from '@accrora/core';
+import { accountSubtypes, accountTypes, isSupportedDate, isValidSubtype, SUPPORT_STATUSES, SUPPORT_TYPES, supportedCurrencies } from '@accrora/core';
 
 export const roles = ['owner', 'admin', 'accountant', 'member', 'viewer'] as const;
 export const Role = z.enum(roles);
@@ -617,3 +617,42 @@ export const AgingReport = z.object({
   consistent: z.boolean(),
 });
 export type AgingReport = z.infer<typeof AgingReport>;
+
+// ---------------------------------------------------------------- destek ve geri bildirim (K120–K124)
+export const SupportType = z.enum(SUPPORT_TYPES);
+export type SupportType = z.infer<typeof SupportType>;
+export const SupportStatus = z.enum(SUPPORT_STATUSES);
+export type SupportStatus = z.infer<typeof SupportStatus>;
+
+export const SupportTicketSummary = z.object({
+  id: z.uuid(),
+  number: z.number().int(),
+  type: SupportType,
+  title: z.string(),
+  status: SupportStatus,
+  ref: z.string().nullable(),
+  organizationId: z.uuid().nullable(),
+  createdAt: z.iso.datetime(),
+  updatedAt: z.iso.datetime(),
+  unread: z.boolean(),
+});
+export type SupportTicketSummary = z.infer<typeof SupportTicketSummary>;
+
+/** Otomatik bağlam: yalnız bu dört alan (defter verisi, tutar, belge içeriği yok). */
+export const SupportContext = z.object({
+  path: z.string().optional(),
+  locale: z.string().optional(),
+  appVersion: z.string().optional(),
+  userAgent: z.string().optional(),
+}).strict();
+
+/** Kullanıcının gördüğü talep: iç notlar API'den hiç gelmez. */
+export const SupportTicket = SupportTicketSummary.extend({
+  context: SupportContext,
+  messages: z.array(z.object({ id: z.uuid(), author: z.enum(['user', 'support']), body: z.string(), createdAt: z.iso.datetime() }).strict()),
+  attachments: z.array(AttachmentInfo),
+  events: z.array(z.object({ from: SupportStatus, to: SupportStatus, by: z.enum(['user', 'support']), createdAt: z.iso.datetime() })),
+});
+export type SupportTicket = z.infer<typeof SupportTicket>;
+
+export const SupportReplyResult = z.object({ id: z.uuid(), status: SupportStatus });

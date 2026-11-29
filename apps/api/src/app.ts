@@ -17,6 +17,7 @@ import { ipBucketKey } from './client-ip.ts';
 import { registerV1 } from './routes/v1.ts';
 import { registerPlatform, type PlatformLimits } from './platform.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
+import type { SupportLimits } from './support.ts';
 
 export interface AppOptions {
   /** Uygulama rolü (accrora_app) bağlantısı. */
@@ -47,6 +48,8 @@ export interface AppOptions {
   /** Platform yöneticileri (server.ts: ACCRORA_PLATFORM_ADMINS, küçük harfli); boşsa panel kapalı, rotalar yok (K106). */
   platformAdmins?: readonly string[];
   platformLimits?: Partial<PlatformLimits>;
+  /** Destek talebi hız ve ek sınırları (varsayılan: support.ts defaultSupportLimits). */
+  supportLimits?: Partial<SupportLimits>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
   release?: string | null;
 }
@@ -251,6 +254,11 @@ const domainErrors: Record<string, [number, string]> = {
   linked_entry_not_editable: [409, 'this entry belongs to a document; change the document instead'],
   invoice_snapshot_at_issue: [400, 'seller and buyer details are recorded only when the invoice is issued'],
   void_before_applications: [400, 'a void cannot be dated before the payments and credit notes it undoes'],
+  // Destek talepleri (drizzle/0021_support.sql)
+  support_ticket_closed: [409, 'this request is closed; open a new one'],
+  support_invalid_transition: [409, 'this status change is not allowed'],
+  support_attachment_limit: [409, 'a request holds at most 10 files and 25 MiB'],
+  support_ticket_identity_immutable: [409, 'this record cannot be changed'],
 };
 
 /** Benzersizlik ihlalleri: kısıt adına göre anlamlı kod. */
@@ -433,6 +441,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof HttpError) return sendError(reply, error.status, error.code, error.message);
     const dbError = pgError(error);
+    // Başkasının (veya olmayan) destek talebi: eksik kaynakla aynı 404 (varlık sızmaz).
+    if (dbError?.code === 'P0001' && dbError.message === 'support_not_found') return sendError(reply, 404, 'not_found', 'not found');
     if (dbError?.code === 'P0001' && dbError.message && dbError.message in domainErrors) {
       const [status, message] = domainErrors[dbError.message]!;
       return sendError(reply, status, dbError.message, message);
@@ -467,11 +477,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // kökeninden ve yalnız JSON gövdeyle (ek yüklemede ham dosya) kabul edilir. SameSite=Lax alt alan
   // adlarını aynı site saydığı için tek başına yetmez. Gövde ayrıştırılmadan önce çalışır.
   const allowedOrigin = new URL(publicWebUrl).origin;
-  const UPLOAD_ROUTES = new Set(['/v1/organizations/:id/documents/:documentId/attachments', '/v1/organizations/:id/invoices/:invoiceId/attachments']);
+  const UPLOAD_ROUTES = new Set(['/v1/organizations/:id/documents/:documentId/attachments', '/v1/organizations/:id/invoices/:invoiceId/attachments',
+    '/v1/support/tickets/:ticketId/attachments']);
   app.addHook('onRequest', async (request) => {
     // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
     const route = request.routeOptions.url;
     if (!route?.startsWith('/v1/') || ['GET', 'HEAD', 'OPTIONS'].includes(request.method)) return;
+    // Platform paneli kendi kapısını uygular (src/platform.ts, src/support.ts): yanlış/eksik köken orada da reddedilir,
+    // ama 403 yerine eksik rotayla aynı 404 (yönetici olmayana panelin varlığı belli olmaz; K106).
+    if (route.startsWith('/v1/platform/')) return;
     if (request.headers.origin !== allowedOrigin) {
       throw new HttpError(403, 'origin_forbidden', 'cross-origin requests are not allowed');
     }
@@ -657,7 +671,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     },
   });
 
-  await registerPlatform(app, {
+  const platformGate = await registerPlatform(app, {
     db, auth, admins: options.platformAdmins ?? [], publicWebUrl, limiter, scanner: options.scanner,
     mailConfigured: options.mailer instanceof SmtpMailer, commit: options.release ?? null,
     ...(options.platformLimits ? { limits: options.platformLimits } : {}),
@@ -665,6 +679,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   await registerV1(app, {
     db, store: new AttachmentStore(options.attachmentsDir), quarantine: new QuarantineStore(options.quarantineDir),
     scanner: options.scanner, auth, mail, publicWebUrl, limiter,
+    support: { gate: platformGate, release: options.release ?? null, ...(options.supportLimits ? { limits: options.supportLimits } : {}) },
   });
   return app;
 }

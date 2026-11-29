@@ -42,8 +42,8 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-type BodyKey = 'mail.verify.body' | 'mail.invite.body' | 'mail.reset.body' | 'mail.reset.bodyGoogle';
-type SubjectKey = 'mail.verify.subject' | 'mail.invite.subject' | 'mail.reset.subject';
+type BodyKey = 'mail.verify.body' | 'mail.invite.body' | 'mail.reset.body' | 'mail.reset.bodyGoogle' | 'mail.support.body' | 'mail.supportAdmin.body';
+type SubjectKey = 'mail.verify.subject' | 'mail.invite.subject' | 'mail.reset.subject' | 'mail.support.subject' | 'mail.supportAdmin.subject';
 
 function compose(
   locale: Locale,
@@ -97,4 +97,17 @@ export function invitationMail(
     p.url,
     { org },
   );
+}
+
+/**
+ * Destek bildirimi (K122): yalnız bağlantı. Talebin başlığı, mesajlar, durum adı ve kullanıcının adresi iletiye girmez;
+ * içerik oturum açıldıktan sonra uygulamada görülür.
+ */
+export function supportMail(locale: Locale, p: { to: string; url: string }): Mail {
+  return compose(locale, p.to, 'mail.support.subject', 'mail.support.body', {}, p.url);
+}
+
+/** Destek ekibine: kuyrukta yeni talep veya kullanıcı yanıtı (yalnız panel bağlantısı). */
+export function supportAdminMail(locale: Locale, p: { to: string; url: string }): Mail {
+  return compose(locale, p.to, 'mail.supportAdmin.subject', 'mail.supportAdmin.body', {}, p.url);
 }

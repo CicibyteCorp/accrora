@@ -7,7 +7,7 @@ import type { FastifyBaseLogger } from 'fastify';
 import type { Db, Tx } from './db/client.ts';
 import { assertSafeMail, MailDeliveryError, type Mail, type Mailer } from './mail.ts';
 
-export type MailKind = 'verification' | 'password_reset' | 'invitation';
+export type MailKind = 'verification' | 'password_reset' | 'invitation' | 'support';
 
 export interface MailLimits {
   /** Bir adrese giden kimlik e-postaları (doğrulama + parola sıfırlama). */
@@ -25,6 +25,9 @@ export interface MailLimits {
   /** Genel havuz, tür başına ayrı: kayıt veya davet seli parola sıfırlamanın kapasitesini tüketemez. */
   globalPerHour: number;
   globalPerDay: number;
+  /** Bir adrese giden destek bildirimleri (yalnız bağlantı; K122); kimlik ve davet kovalarından ayrıdır. */
+  supportRecipientPerHour: number;
+  supportRecipientPerDay: number;
 }
 
 export const defaultMailLimits: Readonly<MailLimits> = Object.freeze({
@@ -38,6 +41,8 @@ export const defaultMailLimits: Readonly<MailLimits> = Object.freeze({
   organizationPerDay: 30,
   globalPerHour: 60,
   globalPerDay: 300,
+  supportRecipientPerHour: 10,
+  supportRecipientPerDay: 30,
 });
 
 export interface MailScope {
@@ -69,7 +74,7 @@ export class MailService {
     const l = { ...defaultMailLimits, ...options.limits };
     this.#limits = [
       l.recipientPerHour, l.recipientPerDay, l.invitationRecipientPerHour, l.invitationRecipientPerDay, l.senderPerHour, l.senderPerDay,
-      l.organizationPerHour, l.organizationPerDay, l.globalPerHour, l.globalPerDay,
+      l.organizationPerHour, l.organizationPerDay, l.globalPerHour, l.globalPerDay, l.supportRecipientPerHour, l.supportRecipientPerDay,
     ];
   }
 

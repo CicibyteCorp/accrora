@@ -10,6 +10,8 @@ import { SiteFooter } from '../../../components/site-footer.tsx';
 import { AppSideNav } from '../../../components/app/side-nav.tsx';
 import { AppMark } from '../../../components/app/icons.tsx';
 import { platform } from '../../../lib/platform.ts';
+import { support } from '../../../lib/support.ts';
+import { SupportLink } from '../../../components/app/support-link.tsx';
 import '../../app.css';
 
 /**
@@ -24,17 +26,21 @@ export default async function AppLayout({ children, params }: { children: ReactN
   const signedIn = hasSessionCookie((await cookies()).getAll().map((c) => c.name));
   // Platform bölümü (K106): yalnız oturum çerezi varken API'ye sorulur; 404 (panel kapalı, yönetici değil) veya hata →
   // bölüm yok. Listedeki ama koşulu eksik yönetici de görür (açıklama ekranına gidebilsin).
-  const platformMenu = signedIn && (await platform.access(await headers())) !== null;
+  const requestHeaders = await headers();
+  const platformMenu = signedIn && (await platform.access(requestHeaders)) !== null;
+  // Destek rozeti (K122): okunmamış destek hareketi sayısı; hata veya oturum yoksa rozet yok.
+  const unread = signedIn ? await support.unread(requestHeaders) : null;
   return (
     <div className="za" data-palette="zumrut">
       <header className="za-top">
         <Link href={`/${locale}`} className="za-logo"><AppMark />{t(locale, 'app.name')}</Link>
         <AccountNav locale={locale} signedIn={signedIn} className="za-account">
+          {signedIn ? <SupportLink locale={locale} unread={unread} /> : null}
           <LanguageSwitcher locale={locale} />
         </AccountNav>
       </header>
       <div className={signedIn ? 'za-shell' : 'za-shell za-shell-solo'}>
-        {signedIn && <AppSideNav locale={locale} platform={platformMenu} />}
+        {signedIn && <AppSideNav locale={locale} platform={platformMenu} unread={unread} />}
         <main id="main" className="za-main" tabIndex={-1}>{children}</main>
       </div>
       <SiteFooter locale={locale} />

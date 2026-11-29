@@ -231,7 +231,7 @@ export const auditLog = pgTable(
 
 // ---------------- E-posta gönderim kaydı (sınırlar için) ----------------
 
-export const mailKindValues = ['verification', 'password_reset', 'invitation'] as const;
+export const mailKindValues = ['verification', 'password_reset', 'invitation', 'support'] as const;
 export const mailStatusValues = ['pending', 'sent', 'failed'] as const;
 
 /**

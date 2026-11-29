@@ -400,6 +400,22 @@ export const tr: SiteContent = {
         ],
       },
       {
+        id: 'support',
+        heading: 'Destek talepleri ve geri bildirim',
+        body: [
+          'Uygulamadaki “Destek ve geri bildirim” bölümünden bize hata, uyarı, düzeltme, istek, öneri veya soru gönderebilirsiniz.',
+          {
+            list: [
+              'Ne saklanır: talebin türü, başlığı ve açıklaması, yazışmadaki iletiler, eklediğiniz dosyalar (zararlı yazılım taramasından geçer), durum değişiklikleri ve zamanları. Talebe kendiliğinden yalnız bulunduğunuz sayfanın yolu, uygulama sürümü, dil ve tarayıcı bilgisi eklenir; talebi bir organizasyonun sayfasından açarsanız ve o organizasyonun üyesiyseniz organizasyonun kimliği de kaydedilir. Muhasebe kayıtlarınız, tutarlar ve belge içerikleri talebe kendiliğinden eklenmez; yalnız sizin yazdığınız veya eklediğiniz görünür.',
+              'Neden: talebinizi yanıtlamak, hataları düzeltmek ve ürünü geliştirmek (hukuki sebep: sözleşmenin ifası ve meşru menfaat; KVKK m. 5/2-c ve 5/2-f, GDPR m. 6/1-b ve 6/1-f).',
+              'Kim görür: siz ve Accrora destek ekibi, yani platform yöneticileri (iki adımlı doğrulamayla giriş yapmış yönetici hesapları). Destek ekibinin kendi aralarında yazdığı iç notlar size gösterilmez. Talebin bağlı olduğu organizasyonun öteki üyeleri talebinizi görmez. Destek ekibinin her görüntülemesi ve işlemi denetim kaydına yazılır.',
+              'Bildirim: yanıt veya durum değişikliğinde size, yeni talep ve yanıtlarda destek ekibine e-posta gider. E-postada talebin içeriği yoktur, yalnız uygulamadaki talebin bağlantısı vardır.',
+              'Saklama süresi: henüz belirlenmedi. Talepler, iletiler ve ekler şu anda silinmez ve süresiz tutulur; uygulamada talep silme yolu yoktur. Silme isteğinizi e-postayla iletebilirsiniz. Süre belirlendiğinde bu bölümü güncelleyeceğiz.',
+            ],
+          },
+        ],
+      },
+      {
         id: 'transfers',
         heading: '6. Yurt dışına aktarım',
         body: [

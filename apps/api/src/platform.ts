@@ -111,11 +111,24 @@ async function apiVersion(): Promise<string> {
   }
 }
 
-export async function registerPlatform(app: FastifyInstance, options: PlatformOptions): Promise<void> {
+/** Panelin kapısı: destek kuyruğu (support.ts) da aynı koşulu, aynı 404'ü ve aynı denetim kaydını kullanır (K106). */
+export interface PlatformGate {
+  /** Tam yetkili değilse yanıtı (404, listedeki yöneticiye aşımda 429) yazar ve null döner. */
+  eligible(request: FastifyRequest, reply: FastifyReply): Promise<{ userId: string; sessionId: string } | null>;
+  meta(request: FastifyRequest): { ip: string | null; userAgent: string | null };
+  /** Veritabanı kapısı (platform_forbidden) reddederse 404 yazar ve null döner. */
+  call<T>(reply: FastifyReply, run: () => Promise<T>): Promise<T | null>;
+  notFound(reply: FastifyReply): FastifyReply;
+  allowedOrigin: string;
+  /** Listedeki yöneticiler (küçük harfli); destek bildirimleri bu adreslere gider. */
+  admins: readonly string[];
+}
+
+export async function registerPlatform(app: FastifyInstance, options: PlatformOptions): Promise<PlatformGate | null> {
   // Aynı kural (küçük harf, yalnız düz ASCII) doğrudan verilen listeye de uygulanır.
   const admins = new Set(parsePlatformAdmins(options.admins.join(',')));
   // Panel kapalı: hiçbir rota yok (eksik rota 404'ü, ek başlık yok).
-  if (admins.size === 0) return;
+  if (admins.size === 0) return null;
   const { db, auth, limiter } = options;
   const limits = { ...defaultPlatformLimits, ...options.limits };
   const allowedOrigin = new URL(options.publicWebUrl).origin;
@@ -250,4 +263,6 @@ export async function registerPlatform(app: FastifyInstance, options: PlatformOp
       release: { version, commit: options.commit },
     };
   });
+
+  return { eligible, meta, call, notFound, allowedOrigin, admins: [...admins] };
 }

@@ -1,10 +1,10 @@
 // Uygulamanın yan menüsü (K100): organizasyonun içindeyken organizasyon sayfaları (eski üst alt menünün sayfalarının
 // hepsi, aynı sırayla ve başta genel bakış), her zaman organizasyonlar ve hesap güvenliği; platform yöneticisine ayrı
-// "Platform" bölümü (K106). Etkin öğe yoldan bulunur:
+// "Platform" bölümü (K106), her zaman "Destek ve geri bildirim" bölümü (K120). Etkin öğe yoldan bulunur:
 // sayfanın kendisi `aria-current="page"`, alt sayfası (ör. yeni kayıt, ayrıntı, düzenleme) `aria-current="true"`.
 import type { Locale, MessageKey } from '@accrora/i18n';
 
-export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security' | 'team' | 'pulse';
+export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security' | 'team' | 'pulse' | 'support';
 
 export interface NavItem {
   key: string;
@@ -46,11 +46,12 @@ const PLATFORM_PAGES: [key: string, path: string, label: MessageKey, icon: NavIc
   ['organizations', '/organizations', 'platform.nav.organizations', 'orgs'],
   ['users', '/users', 'platform.nav.users', 'team'],
   ['health', '/health', 'platform.nav.health', 'pulse'],
+  ['support', '/support', 'platform.nav.support', 'support'],
 ];
 
 export function appNav(
   locale: Locale, pathname: string, options: { platform?: boolean } = {},
-): { org: NavItem[] | null; general: NavItem[]; platform: NavItem[] | null } {
+): { org: NavItem[] | null; general: NavItem[]; platform: NavItem[] | null; support: NavItem[] } {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const id = orgIdFromPath(path);
   const base = id ? `/${locale}/organizations/${id}` : null;
@@ -72,9 +73,14 @@ export function appNav(
   const platform = options.platform
     ? PLATFORM_PAGES.map(([key, sub, label, icon]): NavItem => {
       const href = `/${locale}/platform${sub}`;
-      const current = mark(path, href, true);
+      // Destek kuyruğunun talep sayfası (/platform/support/<kimlik>) kuyruğu işaretler.
+      const current = mark(path, href, key !== 'support');
       return { key, href, label, icon, ...(current ? { current } : {}) };
     })
     : null;
-  return { org, general, platform };
+  // Destek ve geri bildirim (K120): her oturumlu sayfada ayrı bölüm; talep sayfaları ve yeni talep alt yoldur.
+  const supportHref = `/${locale}/support`;
+  const supportCurrent = mark(path, supportHref, false);
+  const support: NavItem[] = [{ key: 'support', href: supportHref, label: 'support.nav', icon: 'support', ...(supportCurrent ? { current: supportCurrent } : {}) }];
+  return { org, general, platform, support };
 }

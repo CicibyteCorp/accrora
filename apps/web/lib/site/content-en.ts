@@ -400,6 +400,22 @@ export const en: SiteContent = {
         ],
       },
       {
+        id: 'support',
+        heading: 'Support requests and feedback',
+        body: [
+          'From the “Support & feedback” section of the app you can send us bugs, warnings, corrections, requests, suggestions or questions.',
+          {
+            list: [
+              'What is stored: the type, title and description of the request, the messages of the conversation, files you attach (scanned for malware), status changes and their times. Only the path of the page you were on, the app version, the language and your browser are added automatically; if you open the request from an organization page and you are a member of that organization, the organization’s identifier is stored too. Your ledger records, amounts and document contents are never added automatically; only what you write or attach is visible.',
+              'Why: to answer your request, fix bugs and improve the product (legal basis: performance of the contract and legitimate interest; GDPR Art. 6(1)(b) and 6(1)(f), KVKK Art. 5/2-c and 5/2-f).',
+              'Who sees it: you and the Accrora support team, that is the platform administrators (administrator accounts signed in with two-step verification). Internal notes the support team writes among themselves are not shown to you. Other members of the organization a request is linked to do not see your request. Every view and action of the support team is written to an audit log.',
+              'Notifications: you get an email when there is a reply or a status change; the support team gets an email for new requests and replies. The email does not contain the content of the request, only a link to the request in the app.',
+              'Retention: a retention period has not been defined yet. Requests, messages and attachments are currently not deleted and are kept indefinitely; there is no way to delete a request in the app. You can send a deletion request by email. We will update this section when a period is set.',
+            ],
+          },
+        ],
+      },
+      {
         id: 'transfers',
         heading: '6. International transfers',
         body: [

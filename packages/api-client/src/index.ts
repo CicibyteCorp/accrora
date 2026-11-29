@@ -1,5 +1,9 @@
 import { z } from 'zod';
 import {
+  SupportReplyResult,
+  SupportTicket,
+  SupportTicketSummary,
+  type SupportType,
   AgingReport,
   Invoice,
   InvoiceProfile,
@@ -230,6 +234,32 @@ export function createClient(options: ClientOptions) {
     },
     invoiceProfile: (id: string) => call(InvoiceProfile, 'GET', `${org(id)}/invoice-profile`),
     updateInvoiceProfile: (id: string, body: UpdateInvoiceProfileBody) => call(InvoiceProfile, 'PUT', `${org(id)}/invoice-profile`, body),
+    // Destek ve geri bildirim (K120–K124)
+    listSupportTickets: () => call(z.object({ items: z.array(SupportTicketSummary) }), 'GET', '/v1/support/tickets'),
+    createSupportTicket: (body: { type: SupportType; title: string; description: string; locale?: 'tr' | 'en'; path?: string; organizationId?: string; ref?: string }) =>
+      call(SupportTicketSummary, 'POST', '/v1/support/tickets', body),
+    getSupportTicket: (ticketId: string) => call(SupportTicket, 'GET', `/v1/support/tickets/${encodeURIComponent(ticketId)}`),
+    replySupportTicket: (ticketId: string, body: string) => call(SupportReplyResult, 'POST', `/v1/support/tickets/${encodeURIComponent(ticketId)}/messages`, { body }),
+    markSupportRead: (ticketId: string) => call(ok, 'POST', `/v1/support/tickets/${encodeURIComponent(ticketId)}/read`),
+    uploadSupportAttachment: async (ticketId: string, file: Blob, name: string) => {
+      const response = await doFetch(`${options.baseUrl}/v1/support/tickets/${encodeURIComponent(ticketId)}/attachments`, {
+        method: 'POST', credentials: 'include', body: file,
+        headers: { ...options.headers, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+      });
+      const json: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const parsed = ErrorBody.safeParse(json);
+        throw new ApiError(response.status, parsed.success ? parsed.data.error.code : 'http_error', parsed.success ? parsed.data.error.message : `HTTP ${response.status}`);
+      }
+      return AttachmentInfo.parse(json);
+    },
+    supportAttachmentUrl: (ticketId: string, attachmentId: string) =>
+      `${options.baseUrl}/v1/support/tickets/${encodeURIComponent(ticketId)}/attachments/${encodeURIComponent(attachmentId)}`,
+    // Destek kuyruğu (platform paneli; yalnız yetkili yönetici, başkasına 404)
+    platformSupportReply: (ticketId: string, body: { body: string; internal: boolean; status?: string }) =>
+      call(SupportReplyResult, 'POST', `/v1/platform/support/${encodeURIComponent(ticketId)}/messages`, body),
+    platformSupportStatus: (ticketId: string, status: string) =>
+      call(z.object({ id: z.uuid(), status: z.string() }), 'POST', `/v1/platform/support/${encodeURIComponent(ticketId)}/status`, { status }),
     aging: (id: string, kind: 'receivable' | 'payable', asOf: string) =>
       call(AgingReport, 'GET', `${org(id)}/reports/${kind === 'receivable' ? 'ar' : 'ap'}-aging?asOf=${asOf}`),
   };
