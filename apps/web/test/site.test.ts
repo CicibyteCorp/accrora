@@ -222,3 +222,18 @@ test('page responses are not transformed by intermediaries (Cache-Control: no-tr
   const proxy = await readFile(new URL('../proxy.ts', import.meta.url), 'utf8');
   assert.match(proxy, /securityHeaders\(/);
 });
+
+test('the mail server is described accurately: operated by us, hosted by Hostinger (privacy and about, TR and EN)', async () => {
+  const { siteContent } = await content();
+  for (const locale of locales) {
+    const privacy = siteContent[locale].privacy;
+    const processors = JSON.stringify(privacy.sections.find((s) => s.id === 'processors'));
+    assert.match(processors, /Hostinger/, `${locale}: Hostinger listed as processor`);
+    assert.match(JSON.stringify(privacy.sections.find((s) => s.id === 'transfers')), /Hostinger/, `${locale}: Hostinger in transfers`);
+    assert.match(JSON.stringify(siteContent[locale].about), /Hostinger/, `${locale}: about page`);
+    const all = JSON.stringify(siteContent[locale]);
+    for (const claim of [/kendi posta sunucumuz/i, /kendi işlettiğimiz posta sunucusu/i, /our own mail server/i, /mail server we operate ourselves/i]) {
+      assert.doesNotMatch(all, claim, `${locale}: ${claim}`);
+    }
+  }
+});
