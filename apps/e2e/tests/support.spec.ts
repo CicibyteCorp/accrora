@@ -150,7 +150,7 @@ test('ticket with attachment, admin reply and internal note, unread badge, user 
   // 3. Kullanıcı: rozet, yanıt, iç not görünmez.
   await page.goto('/en/organizations');
   await expect(page.locator('header .za-support-link .za-count')).toHaveText('1');
-  await expect(page.locator('header .za-support-link')).toHaveAccessibleName('Support, 1 unread updates');
+  await expect(page.locator('header .za-support-link')).toHaveAccessibleName('Support 1 unread updates');
   await axe(page, 'badge', found);
   await page.goto(`/en/support/${ticketId}`);
   await expect(page.getByText('Thanks! Which browser do you use?')).toBeVisible();
