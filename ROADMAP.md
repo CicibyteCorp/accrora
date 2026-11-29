@@ -350,3 +350,10 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] Mutasyon denetimi yapılmadı
 - [ ] Tanıtım sitesi (`site.css`) aynı `system-ui` yazı tipi yığınını kullanıyor; değiştirilmedi
 
+
+## Platform yönetim paneli — yayın (2026-11-29)
+
+- [x] Bağımsız doğrulama `a315835`: güvenlik sondası 7/7, Playwright 87 geçti 5 atlandı. Tam testler ve duman yayın derlemesinde koşar. Kurucu yayını onayladı
+- Yöneticiler: kurucunun şirket ve şahsi hesabı (hesap kimliğiyle, `~/accrora/secrets/platform.env`)
+- [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum: 17 mutasyon, 16 yakalandı)
+- [ ] Düşük öncelik: aynı doğrulama kodu geçerlilik penceresi içinde ikinci bir oturumda da kabul ediliyor
