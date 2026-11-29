@@ -321,6 +321,33 @@ describe('conversation and internal notes', () => {
       [['user', false], ['support', false], ['support', true], ['user', false]]);
   });
 
+  test('an internal note without a status change leaves every field the user receives and the list order unchanged', async () => {
+    const s = await signUp(t, 'note-order@example.test');
+    const a = await ticketOf(s, { title: 'note-order-a' });
+    const b = await ticketOf(s, { title: 'note-order-b' });
+    const view = async (id: string) => { const r = await s.get(`/v1/support/tickets/${id}`); assert.equal(r.statusCode, 200, r.body); return r.json(); };
+    const list = async () => { const r = await s.get('/v1/support/tickets'); assert.equal(r.statusCode, 200, r.body); return r.json(); };
+    const viewBefore = await view(a);
+    const listBefore = await list();
+    assert.deepEqual(listBefore.items.map((x: { id: string }) => x.id).slice(0, 2), [b, a], 'newest first');
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal((await adminReply(admin.s, a, 'INTERNAL-ONLY', { internal: true })).statusCode, 201);
+    assert.deepEqual(await list(), listBefore, 'list identical after an internal note');
+    assert.deepEqual(await view(a), viewBefore, 'ticket view identical after an internal note');
+    // Açık yanıt ve durum değişikliği eskisi gibi günceller.
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal((await adminReply(admin.s, a, 'public answer')).statusCode, 201);
+    const afterReply = await list();
+    assert.deepEqual(afterReply.items.map((x: { id: string }) => x.id).slice(0, 2), [a, b], 'a public reply moves the ticket up');
+    const updated = (l: { items: { id: string; updatedAt: string }[] }, id: string) => l.items.find((x) => x.id === id)!.updatedAt;
+    assert.notEqual(updated(afterReply, a), updated(listBefore, a));
+    await new Promise((r) => setTimeout(r, 20));
+    assert.equal((await adminStatus(admin.s, b, 'planned')).statusCode, 200);
+    const afterStatus = await list();
+    assert.notEqual(updated(afterStatus, b), updated(listBefore, b), 'a status change updates the ticket');
+    assert.deepEqual(afterStatus.items.map((x: { id: string }) => x.id).slice(0, 2), [b, a]);
+  });
+
   test('a user cannot write an internal note or a support message', async () => {
     const s = await signUp(t, 'forge@example.test');
     const id = await ticketOf(s);
@@ -604,6 +631,25 @@ describe('platform queue (K110 gate, audit)', () => {
     for (const q of ['type=praise', 'status=open', 'page=0', 'pageSize=51', 'extra=1']) {
       assert.equal((await admin.s.get(`/v1/platform/support?${q}`)).statusCode, 400, q);
     }
+  });
+
+  test('"our turn" is shown only while the ticket is open: never on resolved or closed tickets', async () => {
+    const s = await signUp(t, 'our-turn@example.test');
+    const id = await ticketOf(s, { type: 'question', title: 'our-turn-ticket' });
+    const turn = async () => {
+      const r = (await admin.s.get('/v1/platform/support?type=question&pageSize=50')).json();
+      return r.items.find((x: { id: string }) => x.id === id).awaitingSupport;
+    };
+    assert.equal(await turn(), true, 'a new ticket waits for support');
+    assert.equal((await adminStatus(admin.s, id, 'resolved')).statusCode, 200);
+    assert.equal(await turn(), false, 'resolved');
+    assert.equal((await adminStatus(admin.s, id, 'closed')).statusCode, 200);
+    assert.equal(await turn(), false, 'closed');
+    assert.equal((await adminStatus(admin.s, id, 'in_review')).statusCode, 200);
+    assert.equal(await turn(), true, 'reopened: the user\'s message still waits');
+    assert.equal((await adminStatus(admin.s, id, 'resolved')).statusCode, 200);
+    assert.equal((await s.post(`/v1/support/tickets/${id}/messages`, { body: 'still broken' })).statusCode, 201);
+    assert.equal(await turn(), true, 'a user reply reopens the ticket and the badge returns');
   });
 
   test('every admin access writes a platform audit entry in the same step; denied requests write none', async () => {
