@@ -1,9 +1,10 @@
+import { safeRedirectPath } from '@accrora/core';
+import { negotiateLocale } from '@accrora/i18n';
 import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
 import { fromNodeHeaders } from 'better-auth/node';
-import { negotiateLocale } from '@accrora/i18n';
 import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, googleRequest, invalidateResetTokens, type GoogleRequestState } from './auth.ts';
 import type { GoogleSignInConfig } from './google.ts';
 import { createDb } from './db/client.ts';
@@ -137,21 +138,17 @@ export function lastCookieWins(cookies: string[]): string[] {
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /**
- * Yönlendirme yalnız web kökenine: kök-göreli yol ("/tr/..."; "//" ve "/\\" değil) veya tam olarak
- * publicWebUrl ile başlayan mutlak adres. Denetim karakteri, ters bölü ve aşırı uzunluk reddedilir.
+ * Yönlendirme hedefi: tek kural `@accrora/core` safeRedirectPath (K52). Aynı köken, yol /tr/ veya /en/ ile başlar;
+ * nokta bölümü (her kodlamada), //, ters bölü, %2f, denetim karakteri ve @ reddedilir.
  */
 export function sameOriginRedirect(value: unknown, publicWebUrl: string): URL | null {
-  if (typeof value !== 'string' || value.length === 0 || value.length > 2048) return null;
-  if (/[\u0000-\u001f\u007f-\u009f\\\s]/u.test(value)) return null;
-  const relative = value.startsWith('/') && !value.startsWith('//');
-  if (!relative && value !== publicWebUrl && !value.startsWith(`${publicWebUrl}/`)) return null;
-  let url: URL;
-  try {
-    url = new URL(value, `${publicWebUrl}/`);
-  } catch {
-    return null;
-  }
-  return url.origin === new URL(publicWebUrl).origin ? url : null;
+  const path = safeRedirectPath(value, publicWebUrl);
+  return path === null ? null : new URL(path, `${new URL(publicWebUrl).origin}/`);
+}
+
+/** Kimlik yolunun uç kısmı (/api/auth sonrası, sondaki / olmadan, küçük harf). */
+function authEndpointPath(url: URL): string {
+  return url.pathname.slice(AUTH_BASE_PATH.length).replace(/\/+$/, '').toLowerCase();
 }
 
 /** Kayıtlı uç noktalar (HEAD hariç); testler her kiracı uç noktasını bununla dolaşır. */
@@ -454,6 +451,18 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       const body = request.body !== null && typeof request.body === 'object' && !Array.isArray(request.body)
         ? request.body as Record<string, unknown> : undefined;
       let locale: string | undefined;
+      // Better Auth'un kendi doğrulama bağlantısı (callbackURL verilmemiş eski kayıtlar) `callbackURL=/` taşır: bu tek
+      // değer dilin ana sayfasına çevrilir. Başka her geçersiz değer 400 (K52).
+      if (request.method === 'GET' && authEndpointPath(url) === '/verify-email' && url.searchParams.getAll('callbackURL').length === 1
+        && url.searchParams.get('callbackURL') === '/') {
+        url.searchParams.set('callbackURL', `/${negotiateLocale(request.headers['accept-language'])}/`);
+      }
+      // callbackURL verilmeyen kayıt / doğrulama yeniden gönderme: e-postadaki bağlantı dilin giriş sayfasına döner.
+      if (request.method === 'POST' && body && !('callbackURL' in body)
+        && ['/sign-up/email', '/send-verification-email'].includes(authEndpointPath(url))) {
+        body.callbackURL = `/${negotiateLocale(request.headers['accept-language'])}/sign-in?verified=1`;
+      }
+      // Sorgu değeri Better Auth'un gördüğü (bir kez çözülmüş) hâliyle denetlenir; kural kendi içinde tekrar çözer.
       for (const field of REDIRECT_FIELDS) {
         const values = [url.searchParams.getAll(field), body && field in body ? [body[field]] : []].flat();
         for (const value of values) {
