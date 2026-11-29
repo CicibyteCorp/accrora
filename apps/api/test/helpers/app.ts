@@ -69,6 +69,8 @@ export interface TestAppOptions {
   platformAdmins?: readonly string[];
   /** Platform paneli hız sınırları. */
   platformLimits?: AppOptions['platformLimits'];
+  /** Destek talebi hız ve ek sınırları (src/support.ts). */
+  supportLimits?: AppOptions['supportLimits'];
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -93,6 +95,7 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
     ...(options.google ? { google: options.google } : {}),
     ...(options.platformAdmins ? { platformAdmins: options.platformAdmins } : {}),
     ...(options.platformLimits ? { platformLimits: options.platformLimits } : {}),
+    ...(options.supportLimits ? { supportLimits: options.supportLimits } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {

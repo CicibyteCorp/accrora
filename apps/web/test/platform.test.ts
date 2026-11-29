@@ -17,7 +17,7 @@ test('side menu: a separate Platform section only when the API says the viewer m
   assert.equal(appNav('en', '/en/organizations').platform, null, 'no section by default');
   assert.equal(appNav('en', '/en/organizations', { platform: false }).platform, null);
   const nav = appNav('en', '/en/platform/users', { platform: true });
-  assert.deepEqual(nav.platform?.map((i) => i.href), ['/en/platform/organizations', '/en/platform/users', '/en/platform/health']);
+  assert.deepEqual(nav.platform?.map((i) => i.href), ['/en/platform/organizations', '/en/platform/users', '/en/platform/health', '/en/platform/support']);
   assert.deepEqual(nav.platform?.filter((i) => i.current).map((i) => [i.key, i.current]), [['users', 'page']]);
   // Genel bölüm değişmez.
   assert.deepEqual(nav.general.map((i) => i.href), ['/en/organizations', '/en/account/security']);
