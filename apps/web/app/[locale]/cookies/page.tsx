@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return marketingMetadata(locale, 'cookies', c.title, c.description);
 }
 
-// Yalnız kesinlikle gerekli kimlik çerezleri (K81); liste site.test.ts ve Playwright'ta gerçek çerezlerle denetlenir.
+// Yalnız kesinlikle gerekli kimlik çerezleri (K83); liste site.test.ts ve Playwright'ta gerçek çerezlerle denetlenir.
 export default async function Cookies({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await localeFrom(params);
   const s = siteContent[locale];

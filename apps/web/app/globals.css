@@ -86,7 +86,7 @@ tfoot th { border-top: 2px solid var(--border); }
 .session { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; padding: 8px 0; border-bottom: 1px solid var(--border, #ddd); }
 .badge { font-size: 0.8em; padding: 1px 8px; border-radius: 999px; border: 1px solid currentColor; }
 
-/* Tanıtım sitesi (K78): erişilebilirlik — atlama bağlantısı, görünür odak, mobil yerleşim */
+/* Tanıtım sitesi (K80): erişilebilirlik — atlama bağlantısı, görünür odak, mobil yerleşim */
 .skip-link {
   position: absolute; left: 8px; top: -48px; z-index: 10; padding: 8px 12px;
   background: var(--accent); color: var(--accent-text); border-radius: var(--radius); text-decoration: none;

@@ -1,4 +1,4 @@
-// Tanıtım sitesinin dizinleme kuralları (DECISIONS K80). Yalnız üretim kökü (PUBLIC_WEB_URL tam olarak
+// Tanıtım sitesinin dizinleme kuralları (DECISIONS K82). Yalnız üretim kökü (PUBLIC_WEB_URL tam olarak
 // https://accrora.cicibyte.com) dizinlenir; hazırlık, geliştirme ve test her zaman noindex kalır ve robots.txt her
 // şeyi yasaklar. Üretimde de yalnız tanıtım sayfaları dizinlenir; uygulama ekranları `noindex` alır.
 import { locales, type Locale } from '@accrora/i18n';

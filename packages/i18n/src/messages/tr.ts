@@ -416,7 +416,7 @@ export const tr = {
   "security.password.title": "Parola değiştir",
   "security.password.submit": "Parolayı değiştir",
   "security.password.done": "Parolanız değiştirildi. Diğer oturumlar kapatıldı.",
-  // Tanıtım sitesi (K78)
+  // Tanıtım sitesi (K80)
   "nav.site": "Site",
   "nav.account": "Hesap",
   "nav.features": "Özellikler",

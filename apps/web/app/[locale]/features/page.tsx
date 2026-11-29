@@ -9,7 +9,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
   return marketingMetadata(locale, 'features', c.title, c.description);
 }
 
-// Yalnız kodda doğrulanmış özellikler (lib/site/features.ts, K79); data-feature duman testinde listeyle karşılaştırılır.
+// Yalnız kodda doğrulanmış özellikler (lib/site/features.ts, K81); data-feature duman testinde listeyle karşılaştırılır.
 export default async function Features({ params }: { params: Promise<{ locale: string }> }) {
   const locale = await localeFrom(params);
   const c = siteContent[locale].features;

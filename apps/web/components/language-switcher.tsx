@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import type { Locale } from '@accrora/i18n';
 
-// Dil adı kendi dilinde yazılır (lang özniteliğiyle); bağlantı aynı sayfanın öteki dildeki karşılığına gider (K78).
+// Dil adı kendi dilinde yazılır (lang özniteliğiyle); bağlantı aynı sayfanın öteki dildeki karşılığına gider (K80).
 const names: Record<Locale, string> = { tr: 'Türkçe', en: 'English' };
 
 export function switchLocalePath(pathname: string, to: Locale): string {

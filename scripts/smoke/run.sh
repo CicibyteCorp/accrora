@@ -19,7 +19,7 @@ fs.writeFileSync('/tmp/app.url', v.toString());
 export DATABASE_URL=$(cat /tmp/app.url) PUBLIC_WEB_URL=http://127.0.0.1:8060 TRUST_PROXY=127.0.0.1 ACCRORA_ATTACHMENTS_DIR=/tmp/accrora-smoke-attachments ACCRORA_QUARANTINE_DIR=/tmp/accrora-smoke-quarantine
 node src/server.ts > /tmp/api.log 2>&1 &
 cd /work/apps/web && node_modules/.bin/next start -p 8060 -H 127.0.0.1 > /tmp/web.log 2>&1 &
-# Üretim kipindeki ikinci web süreci (yalnız dizinleme ve SEO denetimi için; API'ye gitmez): K80.
+# Üretim kipindeki ikinci web süreci (yalnız dizinleme ve SEO denetimi için; API'ye gitmez): K82.
 (cd /work/apps/web && PUBLIC_WEB_URL=https://accrora.cicibyte.com exec node_modules/.bin/next start -p 8064 -H 127.0.0.1) > /tmp/web-prod.log 2>&1 &
 node /work/scripts/smoke/check.mjs
 node /work/scripts/smoke/site-check.mjs

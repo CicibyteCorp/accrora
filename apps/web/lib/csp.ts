@@ -48,7 +48,7 @@ export function securityHeaders({ https }: { https: boolean }): Record<string, s
     'Cross-Origin-Opener-Policy': 'same-origin',
     'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=()',
     // Sayfalar istek başına nonce taşır: önbelleğe alınmaz ve ara katmanlar (Cloudflare e-posta gizleme vb.)
-    // içeriği dönüştürüp nonce'suz betik ekleyemez (K82).
+    // içeriği dönüştürüp nonce'suz betik ekleyemez (K84).
     'Cache-Control': 'private, no-cache, no-store, max-age=0, must-revalidate, no-transform',
   };
   if (https) h['Strict-Transport-Security'] = 'max-age=63072000';

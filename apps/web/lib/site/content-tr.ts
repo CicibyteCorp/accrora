@@ -1,4 +1,4 @@
-// Tanıtım sitesi metinleri — Türkçe (DECISIONS K78). Yalnız kodda doğrulanmış özellikler (features.ts, K79).
+// Tanıtım sitesi metinleri — Türkçe (DECISIONS K80). Yalnız kodda doğrulanmış özellikler (features.ts, K81).
 // Fiyat, sertifika/uyumluluk, e-belge, vergi beyanı veya banka bağlantısı iddiası yoktur (site.test.ts denetler).
 import { company } from './company.ts';
 import type { SiteContent } from './types.ts';

@@ -10,6 +10,7 @@ import { isPlainAddress, type Mailer } from './mail.ts';
 import { MailService, type MailLimits } from './mail-service.ts';
 import type { MalwareScanner } from './malware.ts';
 import { RateLimiter, type AuthLimits } from './rate-limit.ts';
+import { ipBucketKey } from './client-ip.ts';
 import { registerV1 } from './routes/v1.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
 
@@ -307,8 +308,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     hsts: httpsSite ? { maxAge: 63072000, includeSubDomains: false, preload: false } : false,
     crossOriginResourcePolicy: { policy: 'same-origin' },
   });
-  await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute' });
-  // Hiçbir API yanıtı ara katmanlarca dönüştürülmez (K82); rotanın kendi Cache-Control değeri korunur.
+  // Genel sınır da IPv6'da /64 kovasıyla (K78).
+  await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute', keyGenerator: (request) => ipBucketKey(request.ip) });
+  // Hiçbir API yanıtı ara katmanlarca dönüştürülmez (K84); rotanın kendi Cache-Control değeri korunur.
   app.addHook('onSend', async (_request, reply, payload) => {
     const current = reply.getHeader('cache-control');
     reply.header('cache-control', withNoTransform(current === undefined ? undefined : String(current)));
@@ -407,6 +409,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       const accountEmail = typeof body?.email === 'string' ? body.email : undefined;
       const limit = request.method === 'POST' ? await limiter.beforeAuth(authEndpoint, request.ip, accountEmail) : 'ok';
       if (limit === 'limited') return sendError(reply, 429, 'rate_limited', 'too many requests');
+      // Giriş: hak parola denetiminden önce atomik ayrılır, başarılı yanıtta geri verilir (K79).
+      let signInSlots: string[] | null = [];
+      if (request.method === 'POST' && authEndpoint === '/sign-in/email') {
+        signInSlots = await limiter.reserveSignIn(request.ip, accountEmail);
+        if (!signInSlots) return sendError(reply, 429, 'rate_limited', 'too many requests');
+      }
       const headers = fromNodeHeaders(request.headers);
       // İstemcinin gönderdiği değerler ezilir: hız sınırı gerçek bağlantı adresine, e-posta dili doğrulanmış yola göre.
       headers.set(CLIENT_IP_HEADER, request.ip);
@@ -442,8 +450,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         return res;
       });
       if (response === 'busy') return sendError(reply, 409, 'concurrent_change', 'another password change is in progress; retry');
-      // Başarısız giriş hesap kovasına yazılır (başarılı giriş sayılmaz).
-      if (authEndpoint === '/sign-in/email' && response.status === 401 && accountEmail !== undefined) await limiter.signInFailed(accountEmail);
+      // Yalnız yanlış parola (401) hakkı tüketir; diğer her yanıtta ayrılan hak geri verilir.
+      if (signInSlots.length && response.status !== 401) await limiter.releaseSignIn(signInSlots);
+      // Başarılı parola sıfırlama hesabın giriş kilidini kaldırır (K79).
+      if (response.status === 200 && passwordUser && endpoint === `${AUTH_BASE_PATH}/reset-password`) {
+        const u = await lockPool.query<{ email: string }>(`select email from auth_user where id = $1`, [passwordUser]);
+        if (u.rows[0]) await limiter.clearAccount(u.rows[0].email, request.ip);
+      }
       // Hesabın var olup olmadığı yanıt süresinden anlaşılmasın.
       if (FLOORED_AUTH_PATHS.has(url.pathname.replace(/\/+$/, ''))) {
         const remaining = started + floorMs - performance.now();

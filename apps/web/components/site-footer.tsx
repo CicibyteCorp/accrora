@@ -5,7 +5,7 @@ import { legalLinks } from '../lib/site/seo.ts';
 
 const legalKey = { privacy: 'footer.privacy', terms: 'footer.terms', cookies: 'footer.cookies' } as const;
 
-/** Her sayfanın alt bilgisi: ürün bağlantıları, yasal bağlantılar ve şirket bilgileri (K78). */
+/** Her sayfanın alt bilgisi: ürün bağlantıları, yasal bağlantılar ve şirket bilgileri (K80). */
 export function SiteFooter({ locale }: { locale: Locale }) {
   return (
     <footer className="site-footer">

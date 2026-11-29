@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto';
 import { sql } from 'drizzle-orm';
 import type { Db } from './db/client.ts';
+import { ipBucketKey, ipNetworkKey } from './client-ip.ts';
 
 export interface AuthLimits {
   /** Kayıt: IP başına (doğrulama havuzunu besler). */
@@ -19,8 +20,10 @@ export interface AuthLimits {
   resetPerAccountHour: number;
   /** Giriş denemesi: IP başına (Better Auth dakikada 5'e ek olarak). */
   signInPerIpHour: number;
-  /** Hesap başına başarısız giriş (pencere boyunca; başarılı giriş sayılmaz). */
+  /** Hesap + istemci ağı (/24, /64) başına başarısız giriş (pencere boyunca; başarılı giriş sayılmaz) — K79. */
   signInFailuresPerAccount: number;
+  /** Hesap geneli tavan: tüm ağların toplamı (çok ağlı saldırıyı durdurur, tek ağdan kilitlemeyi zorlaştırır). */
+  signInFailuresPerAccountTotal: number;
   signInFailureWindowSeconds: number;
   /** Davet ve davet yeniden gönderme: IP başına (gönderen/organizasyon sınırları K50'de). */
   invitePerIpHour: number;
@@ -38,6 +41,7 @@ export const defaultAuthLimits: Readonly<AuthLimits> = Object.freeze({
   resetPerAccountHour: 5,
   signInPerIpHour: 60,
   signInFailuresPerAccount: 10,
+  signInFailuresPerAccountTotal: 100,
   signInFailureWindowSeconds: 15 * 60,
   invitePerIpHour: 20,
   invitePerIpDay: 60,
@@ -59,6 +63,10 @@ export class RateLimiter {
   }
 
   #hash(bucket: string, value: string, windowSeconds: number): string {
+    return RateLimiter.keyHash(bucket, value, windowSeconds);
+  }
+
+  static keyHash(bucket: string, value: string, windowSeconds: number): string {
     return createHash('sha256').update(`${bucket}\u0000${windowSeconds}\u0000${value}`).digest('hex');
   }
 
@@ -74,10 +82,61 @@ export class RateLimiter {
     return r.rows[0]?.ok === true;
   }
 
-  /** Saatlik ve günlük IP kovası birlikte; ilk dolan reddeder (sıra: saat, gün). */
+  /**
+   * Saatlik ve günlük IP kovası birlikte; ilk dolan reddeder (sıra: saat, gün). Anahtar ipBucketKey: IPv6 /64,
+   * eşlenmiş IPv4 IPv4 sayılır, yazım farkı yok sayılır (K78).
+   */
   async takeIp(bucket: string, ip: string, perHour: number, perDay: number): Promise<boolean> {
-    if (!(await this.take(`${bucket}:ip:h`, ip, HOUR, perHour))) return false;
-    return this.take(`${bucket}:ip:d`, ip, DAY, perDay);
+    const key = ipBucketKey(ip);
+    if (!(await this.take(`${bucket}:ip:h`, key, HOUR, perHour))) return false;
+    return this.take(`${bucket}:ip:d`, key, DAY, perDay);
+  }
+
+  async #release(keyHash: string): Promise<void> {
+    await this.#db.execute(sql`select app.rate_limit_release(${keyHash})`);
+  }
+
+  /**
+   * Giriş: hak parola denetiminden ÖNCE atomik olarak ayrılır (K79): hesap + ağ, hesap geneli, IP saatlik. Biri
+   * doluysa önceden ayrılanlar geri verilir ve null döner (429). Dönen anahtarlar başarılı (401 olmayan) yanıtta
+   * releaseSignIn ile geri verilir; böylece doğru parola sayacı tüketmez, eşzamanlı yanlış parolalar sınırı aşamaz.
+   */
+  async reserveSignIn(ip: string, email: string | undefined): Promise<string[] | null> {
+    const l = this.limits;
+    const w = l.signInFailureWindowSeconds;
+    const steps: [string, string, number, number][] = [];
+    if (email !== undefined) {
+      const account = accountKey(email);
+      steps.push(['sign-in-fail:account-net', `${account}\u0000${ipNetworkKey(ip)}`, w, l.signInFailuresPerAccount]);
+      steps.push(['sign-in-fail:account', account, w, l.signInFailuresPerAccountTotal]);
+    }
+    const reserved: string[] = [];
+    for (const [bucket, value, window, max] of steps) {
+      if (!(await this.take(bucket, value, window, max))) {
+        for (const k of reserved) await this.#release(k);
+        return null;
+      }
+      reserved.push(this.#hash(bucket, value, window));
+    }
+    // IP sayacı başarıda geri verilmez (deneme sayısıdır, başarısızlık değil).
+    if (!(await this.take('sign-in:ip:h', ipBucketKey(ip), HOUR, l.signInPerIpHour))) {
+      for (const k of reserved) await this.#release(k);
+      return null;
+    }
+    return reserved;
+  }
+
+  async releaseSignIn(reserved: string[]): Promise<void> {
+    for (const k of reserved) await this.#release(k);
+  }
+
+  /** Başarılı parola sıfırlama: hesap geneli kilit ve sıfırlayanın ağındaki hesap kilidi kalkar (K79). */
+  async clearAccount(email: string, ip: string): Promise<void> {
+    const w = this.limits.signInFailureWindowSeconds;
+    const account = accountKey(email);
+    for (const [bucket, value] of [['sign-in-fail:account', account], ['sign-in-fail:account-net', `${account}\u0000${ipNetworkKey(ip)}`]] as const) {
+      await this.#db.execute(sql`select app.rate_limit_clear(${this.#hash(bucket, value, w)})`);
+    }
   }
 
   /**
@@ -85,7 +144,7 @@ export class RateLimiter {
    *  - 'ok'      istek geçer
    *  - 'limited' 429 (IP kovası; giriş için hesap kovası — hesabın varlığından bağımsız)
    *  - 'silent'  sıfırlama/doğrulama isteğinde hesap kovası dolu: yanıt değişmez (K51), e-posta gönderilmez
-   * Giriş için hesap kovası yalnız bakılır; başarısız girişte `signInFailed` tüketir.
+   * Giriş bu yoldan değil, reserveSignIn ile (atomik) sınırlanır.
    */
   async beforeAuth(endpoint: string, ip: string, email: string | undefined): Promise<'ok' | 'limited' | 'silent'> {
     const l = this.limits;
@@ -104,17 +163,9 @@ export class RateLimiter {
         if (account !== undefined && !(await this.take('reset:account', account, HOUR, l.resetPerAccountHour))) return 'silent';
         return 'ok';
       }
-      case '/sign-in/email':
-        if (account !== undefined && !(await this.peek('sign-in-fail:account', account, l.signInFailureWindowSeconds, l.signInFailuresPerAccount))) return 'limited';
-        return ipOk(await this.take('sign-in:ip:h', ip, HOUR, l.signInPerIpHour));
       default:
         return 'ok';
     }
-  }
-
-  async signInFailed(email: string): Promise<void> {
-    const l = this.limits;
-    await this.take('sign-in-fail:account', accountKey(email), l.signInFailureWindowSeconds, l.signInFailuresPerAccount);
   }
 
   /** Davet ve davet yeniden gönderme (IP başına). */

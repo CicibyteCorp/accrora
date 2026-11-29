@@ -416,7 +416,7 @@ export const en = {
   "security.password.title": "Change password",
   "security.password.submit": "Change password",
   "security.password.done": "Your password was changed. Other sessions were signed out.",
-  // Marketing site (K78)
+  // Marketing site (K80)
   "nav.site": "Site",
   "nav.account": "Account",
   "nav.features": "Features",

@@ -1,4 +1,4 @@
-// Tanıtım sitesi içerik şekli (DECISIONS K78). İki dilin içeriği aynı türü sağlar; eksik bölüm derlemede yakalanır.
+// Tanıtım sitesi içerik şekli (DECISIONS K80). İki dilin içeriği aynı türü sağlar; eksik bölüm derlemede yakalanır.
 import type { FeatureId } from './features.ts';
 
 /** Paragraf, madde listesi veya tablo. */

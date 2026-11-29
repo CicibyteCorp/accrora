@@ -30,7 +30,7 @@ export function sendError(reply: FastifyReply, status: number, code: string, mes
 
 /**
  * `Cache-Control`'a `no-transform` ekler (varsa korunur, iki kez eklenmez): Cloudflare e-posta gizleme gibi ara
- * katman dönüşümleri yanıtı yeniden yazmasın (K82).
+ * katman dönüşümleri yanıtı yeniden yazmasın (K84).
  */
 export function withNoTransform(value: string | undefined): string {
   const v = (value ?? '').trim();

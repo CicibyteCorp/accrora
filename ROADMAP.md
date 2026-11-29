@@ -159,6 +159,8 @@ Dal: `web-launch` (2026-11-29, `main` = `f328f3a` üzerine; `main`'e birleştiri
 - [ ] Gerçek bir deneme e-postası (kurucu onayı; bu dalda e-posta gönderilmedi)
 - [ ] Yedeğin ikinci makineye kopyası, saklama süresi; ayrıcalıklı kullanıcıya 2FA zorunluluğu
 
+- [x] Hız sınırı inceleme bulguları (bağımsız doğrulama `b831120`; önce başarısız test `77bbaaf`, 6/8; migrasyon `0018_rate_limit_release`, 0017 değişmedi): IPv6 /64 kovası, eşlenmiş IPv4 ve yazım farkları aynı kova, Fastify genel sınırı aynı anahtarla (K78); giriş hakkı parola denetiminden önce atomik, başarıda geri verilir; hesap + ağ (/24, /64) sıkı sınırı, hesap geneli tavan, sıfırlama kilidi kaldırır (K79). 2FA paralel deneme notu SECURITY'de. Üretim yeniden dağıtılmadı (koordinatör). Sonra: api 430/430, web 11, core 43, i18n 6, api-client 8; duman testi geçti; Playwright 12/12. Mutasyon: 11 zorlamanın 9'u yakalandı; yakalanmayan N10 (`rate_limit_release`'te `hits > 0` koşulu: geri verme hep önceki bir ayırmadan sonra gelir, ayrıca `hits >= 0` CHECK'i var — gözlenemez savunma) ve N11 (Fastify `keyGenerator`: @fastify/rate-limit 11.3 varsayılanı da IPv6'yı /64'e indirger — eşdeğer)
+
 Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/launch`):
 `ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/launch bash scripts/remote-test.sh` → core 43, i18n 6, api-client 8, web 11, api 422 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti (yeni: sayfa CSP nonce'u her `<script>`'te, API CSP); Playwright 12/12 (masaüstü + mobil: gider, fatura, parola sıfırlama, CSP, spam notu, 2FA/oturumlar/parola); API/web günlüklerinde belirteç yok. Uçtan uca koşu artık sahte clamd üzerinden gerçek INSTREAM protokolüyle ve proje başına ayrı istemci adresiyle (`TRUST_PROXY=127.0.0.1`, `X-Forwarded-For`) yürür.
 
@@ -172,15 +174,15 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut`, tek konteyner, sonra silindi)
 
 ## Tanıtım sitesi (dal `site`)
 
-Dal: `site` (2026-11-29, `web-launch` `b831120` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve birleştirir). Migrasyon yok. Kararlar K78–K82. Yasal metinler ve yayın kararı: kurucunun gece planı onayı (koordinatör iletti).
+Dal: `site` (2026-11-29, `web-launch` `b831120` üzerine; `main`'e birleştirilmedi — inceleme oturumu doğrular ve birleştirir). Migrasyon yok. Kararlar K80–K84. Yasal metinler ve yayın kararı: kurucunun gece planı onayı (koordinatör iletti).
 
-- [x] `apps/web` içinde TR/EN tanıtım sayfaları: ana sayfa, özellikler, hakkında, iletişim (yalnız `mailto:`/`tel:`, form yok), gizlilik politikası v1 (KVKK + GDPR temel bilgileri, veri sorumlusu, amaç/hukuki sebep tablosu, bugünkü saklama süreleri ve tanımlanmamış olanlar, Cloudflare, kendi sunucumuz ve posta sunucumuz, dış yapay zekâ yok, haklar), kullanım koşulları v1, çerez bildirimi (K78)
-- [x] Özellikler sayfası yalnız kodda doğrulanmış 17 özellik; her biri için kanıt dosyası testte okunur (K79)
+- [x] `apps/web` içinde TR/EN tanıtım sayfaları: ana sayfa, özellikler, hakkında, iletişim (yalnız `mailto:`/`tel:`, form yok), gizlilik politikası v1 (KVKK + GDPR temel bilgileri, veri sorumlusu, amaç/hukuki sebep tablosu, bugünkü saklama süreleri ve tanımlanmamış olanlar, Cloudflare, kendi sunucumuz ve posta sunucumuz, dış yapay zekâ yok, haklar), kullanım koşulları v1, çerez bildirimi (K80)
+- [x] Özellikler sayfası yalnız kodda doğrulanmış 17 özellik; her biri için kanıt dosyası testte okunur (K81)
 - [x] Üst menü (site + hesap), alt bilgide ürün/yasal bağlantılar ve şirket bilgileri, aynı sayfada dil değiştirme, kayıt ekranında koşullar ve gizlilik bağlantısı; giriş yapmış kullanıcının uygulama bağlantıları değişmedi
 - [x] Erişilebilirlik: anlamsal bölgeler, "içeriğe geç" bağlantısı, görünür odak, mobilde yatay taşma yok; axe-core WCAG 2.1 A/AA 0 ihlal (masaüstü + mobil, 8 sayfa × 2 dil)
-- [x] SEO: başlık, açıklama, canonical, hreflang `tr`/`en`/`x-default`, çalışma anında `robots.txt` ve `sitemap.xml`; dizinleme yalnız `PUBLIC_WEB_URL=https://accrora.cicibyte.com` iken ve yalnız tanıtım sayfalarında, başka her ortam `noindex, nofollow` (K80)
-- [x] Yalnız kesinlikle gerekli kimlik çerezleri (`session_token`, `two_factor`), çerez onayı penceresi yok; tanıtım sayfaları çerez koymaz (Playwright gerçek çerezlerle) (K81)
-- [x] Cloudflare e-posta gizlemesine karşı sayfa ve API yanıtlarında `Cache-Control: no-transform`; bölge ayarına dokunulmadı (K82)
+- [x] SEO: başlık, açıklama, canonical, hreflang `tr`/`en`/`x-default`, çalışma anında `robots.txt` ve `sitemap.xml`; dizinleme yalnız `PUBLIC_WEB_URL=https://accrora.cicibyte.com` iken ve yalnız tanıtım sayfalarında, başka her ortam `noindex, nofollow` (K82)
+- [x] Yalnız kesinlikle gerekli kimlik çerezleri (`session_token`, `two_factor`), çerez onayı penceresi yok; tanıtım sayfaları çerez koymaz (Playwright gerçek çerezlerle) (K83)
+- [x] Cloudflare e-posta gizlemesine karşı sayfa ve API yanıtlarında `Cache-Control: no-transform`; bölge ayarına dokunulmadı (K84)
 - [ ] Yasal metinlerin avukat incelemesi; saklama süreleri (denetim kaydı, hız sınırı sayaçları, e-posta kaydı, yedekler) ve uygulama içi hesap/organizasyon silme yolu
 - [ ] Üretime alma: inceleme oturumunun onayıyla (koordinatör başlatır)
 

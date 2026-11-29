@@ -1,4 +1,4 @@
-// Marketing site copy — English (DECISIONS K78). Only features verified in the code (features.ts, K79).
+// Marketing site copy — English (DECISIONS K80). Only features verified in the code (features.ts, K81).
 // No pricing, certification/compliance, e-document, tax filing or bank connection claims (site.test.ts checks this).
 import { company } from './company.ts';
 import type { SiteContent } from './types.ts';

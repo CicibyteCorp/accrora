@@ -1,4 +1,4 @@
-// Tanıtım sitesinde anlatılan özellikler (DECISIONS K79). Yalnız bugün kodda gerçekten var olanlar; her biri için
+// Tanıtım sitesinde anlatılan özellikler (DECISIONS K81). Yalnız bugün kodda gerçekten var olanlar; her biri için
 // en az bir API/veritabanı ve bir ekran kanıtı (dosya + içinde geçmesi gereken ifade). apps/web/test/site.test.ts
 // her kanıtı dosyadan okur: kod kaldırılırsa veya taşınırsa test düşer ve sayfa metni yeniden gözden geçirilir.
 export interface Evidence {

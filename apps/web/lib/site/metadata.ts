@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import type { Locale } from '@accrora/i18n';
 import { pageAlternates, type MarketingSlug } from './seo.ts';
 
-/** Tanıtım sayfası üst verisi: başlık, açıklama, canonical ve hreflang TR/EN/x-default (K80). */
+/** Tanıtım sayfası üst verisi: başlık, açıklama, canonical ve hreflang TR/EN/x-default (K82). */
 export function marketingMetadata(locale: Locale, slug: MarketingSlug, title: string, description: string): Metadata {
   const alternates = pageAlternates(process.env.PUBLIC_WEB_URL, locale, slug);
   return {

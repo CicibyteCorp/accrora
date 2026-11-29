@@ -7,7 +7,7 @@ import { isIndexable, robotsTag } from './lib/site/seo.ts';
 // upgrade-insecure-requests yalnız https'te.
 const https = (process.env.PUBLIC_WEB_URL ?? '').startsWith('https://');
 const dev = process.env.NODE_ENV === 'development';
-// Dizinleme yalnız üretim kökünde ve yalnız tanıtım sayfalarında (K80).
+// Dizinleme yalnız üretim kökünde ve yalnız tanıtım sayfalarında (K82).
 const indexable = isIndexable(process.env.PUBLIC_WEB_URL);
 
 /**

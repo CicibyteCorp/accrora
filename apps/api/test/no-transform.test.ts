@@ -1,4 +1,4 @@
-// Ara katman dönüşümü yok (DECISIONS K82): Cloudflare bölgesinde e-posta gizleme açık; yanıtı yeniden yazıp nonce'suz
+// Ara katman dönüşümü yok (DECISIONS K84): Cloudflare bölgesinde e-posta gizleme açık; yanıtı yeniden yazıp nonce'suz
 // betik ekleyebilir. Her API yanıtı `Cache-Control: no-transform` taşır; var olan değer (ör. `private, no-store`) korunur.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

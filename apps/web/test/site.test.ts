@@ -1,4 +1,4 @@
-// Tanıtım sitesi (DECISIONS K78–K82): sayfalar, gerçekten var olan özellikler, yasaklı ifadeler, yasal bağlantılar,
+// Tanıtım sitesi (DECISIONS K80–K84): sayfalar, gerçekten var olan özellikler, yasaklı ifadeler, yasal bağlantılar,
 // üretim / üretim dışı dizinleme davranışı. Sayfaların gerçekten 200 döndüğünü duman testi (scripts/smoke/check.mjs),
 // tarayıcıda gezinmeyi ve erişilebilirliği Playwright (apps/e2e/tests/site.spec.ts) denetler.
 import { test } from 'node:test';

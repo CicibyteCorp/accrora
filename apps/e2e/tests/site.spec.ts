@@ -1,4 +1,4 @@
-// Tanıtım sitesi (DECISIONS K78–K82), masaüstü ve mobil:
+// Tanıtım sitesi (DECISIONS K80–K84), masaüstü ve mobil:
 //  - üst menü ve alt bilgiyle tüm sayfalar, dil değiştirme aynı sayfada kalır, ana sayfadan kayda gidiş,
 //    kayıt ekranından koşullar ve gizlilik
 //  - klavye: ilk sekme "içeriğe geç" bağlantısı, odak görünür; mobilde yatay taşma yok; CSP ihlali yok

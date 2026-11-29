@@ -390,7 +390,7 @@ describe('PDF', () => {
     assert.match(String(r.headers['content-disposition']), new RegExp(`^attachment; filename="${inv.number}\\.pdf"`));
     assert.equal(r.headers['x-content-type-options'], 'nosniff');
     assert.equal(r.headers['content-security-policy'], "default-src 'none'; sandbox");
-    assert.equal(r.headers['cache-control'], 'private, no-store, no-transform'); // K82: no-transform eklenir
+    assert.equal(r.headers['cache-control'], 'private, no-store, no-transform'); // K84: no-transform eklenir
     const pdf = r.rawPayload;
     assert.equal(pdf.subarray(0, 5).toString(), '%PDF-');
     const raw = pdf.toString('latin1');

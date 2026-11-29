@@ -20,7 +20,7 @@ export async function generateMetadata({ params }: { params: Promise<{ locale: s
     metadataBase: new URL(siteOrigin(publicWebUrl)),
     title: { default: t(locale, 'app.name'), template: `%s · ${t(locale, 'app.name')}` },
     description: t(locale, 'app.tagline'),
-    // Üretim dışı hiçbir ortam dizinlenmez; üretimde uygulama ekranlarını proxy.ts X-Robots-Tag ile kapatır (K80).
+    // Üretim dışı hiçbir ortam dizinlenmez; üretimde uygulama ekranlarını proxy.ts X-Robots-Tag ile kapatır (K82).
     robots: isIndexable(publicWebUrl) ? undefined : { index: false, follow: false },
     applicationName: t(locale, 'app.name'),
   };

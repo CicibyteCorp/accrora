@@ -1,4 +1,4 @@
-// Tanıtım sitesi duman testi (DECISIONS K78–K82). İki web süreci:
+// Tanıtım sitesi duman testi (DECISIONS K80–K84). İki web süreci:
 //   - üretim dışı (PUBLIC_WEB_URL=http://127.0.0.1:8060): her sayfa noindex, robots.txt her şeyi yasaklar
 //   - üretim kipi (PUBLIC_WEB_URL=https://accrora.cicibyte.com, 127.0.0.1:8064): tanıtım sayfaları dizinlenir
 // Her sayfa TR ve EN'de 200, doğru lang/hreflang, her <script> nonce'lu, dış kaynak yok, yasaklı ifade yok,
@@ -59,7 +59,7 @@ async function pageChecks(base, origin, prod) {
       check(`${p} no external origins`, external.length === 0, external.join(' '));
       const visible = text(html);
       for (const w of FORBIDDEN) check(`${p} forbidden ${w}`, !w.test(visible));
-      // Cloudflare e-posta gizleme vb. dönüşümler sayfaya nonce'suz betik eklemesin (K82).
+      // Cloudflare e-posta gizleme vb. dönüşümler sayfaya nonce'suz betik eklemesin (K84).
       check(`${p} cache-control no-transform`, /\bno-transform\b/.test(r.headers.get('cache-control') ?? ''), String(r.headers.get('cache-control')));
       check(`${p} mailto intact`, s !== 'contact' || html.includes('href="mailto:info@cicibyte.com"'));
       const tag = r.headers.get('x-robots-tag');
@@ -102,7 +102,7 @@ for (const l of locales) {
   const html = await (await fetch(`${dev}/${l}/sign-up`)).text();
   check(`${l} sign-up legal links`, html.includes(`href="/${l}/terms"`) && html.includes(`href="/${l}/privacy"`));
 }
-// Uygulama ekranları ve API de dönüştürülmez (K82).
+// Uygulama ekranları ve API de dönüştürülmez (K84).
 for (const p of ['/tr/sign-in', '/en/sign-up', '/tr/organizations', '/en/account/security', '/tr/forgot-password', '/api/v1/health', '/api/v1/me']) {
   const r = await fetch(dev + p);
   check(`${p} cache-control no-transform`, /\bno-transform\b/.test(r.headers.get('cache-control') ?? ''), `${r.status} ${r.headers.get('cache-control')}`);
