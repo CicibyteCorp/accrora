@@ -13,7 +13,7 @@ export function SupportLink({ locale, unread }: { locale: Locale; unread: number
   // Destek sayfalarındayken bağlantı talep listesine gider (yeni talebe değil); başka sayfada yeni talep + geldiği yol.
   const onSupport = pathname === `/${locale}/support` || pathname.startsWith(`/${locale}/support/`);
   const href = onSupport ? `/${locale}/support` : supportNewTicketHref(locale, { from: pathname });
-  // Erişilebilir ad görünür metinden kurulur (aria-label yok: görünür metin ile ad ayrışmasın, WCAG 2.5.3); sayı
+  // Erişilebilir ad görünür metinden kurulur (ayrı etiket özniteliği yok: görünür metin ile ad ayrışmasın, WCAG 2.5.3); sayı
   // görsel rozette, ekran okuyucuya gizli metinle ("Destek, 1 okunmamış güncelleme").
   return (
     <Link href={href} className="za-support-link">
