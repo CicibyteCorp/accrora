@@ -183,8 +183,8 @@ describe('verification mail warns against confirming someone else’s account', 
     test(locale, () => {
       const m = verificationMail(locale, { to: 'a@x.test', name: 'A', url: `${PUBLIC_WEB_URL}/${locale}/verify-email#token=abc` });
       assert.ok(m.text.includes(sentence), m.text);
-      assert.ok(m.html.includes(sentence));
-      assert.equal(m.html.match(/<a /g)?.length, 1, 'link-only content: a single link');
+      assert.ok(m.html!.includes(sentence));
+      assert.equal(m.html!.match(/<a /g)?.length, 1, 'link-only content: a single link');
     });
   }
 });
