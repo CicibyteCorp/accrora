@@ -55,6 +55,12 @@ export function SignUpForm({ locale }: { locale: Locale }) {
       <button className="button primary" type="submit" disabled={busy}>
         {t(locale, 'auth.submitSignUp')}
       </button>
+      <p className="muted legal-note">
+        {t(locale, 'site.signUpLegal')}{' '}
+        <Link href={`/${locale}/terms`}>{t(locale, 'footer.terms')}</Link>
+        {' · '}
+        <Link href={`/${locale}/privacy`}>{t(locale, 'footer.privacy')}</Link>
+      </p>
       <Link href={`/${locale}/sign-in`}>{t(locale, 'auth.haveAccount')}</Link>
     </form>
   );

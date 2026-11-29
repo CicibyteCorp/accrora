@@ -27,3 +27,13 @@ export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
 export function sendError(reply: FastifyReply, status: number, code: string, message: string) {
   return reply.status(status).send({ error: { code, message } });
 }
+
+/**
+ * `Cache-Control`'a `no-transform` ekler (varsa korunur, iki kez eklenmez): Cloudflare e-posta gizleme gibi ara
+ * katman dönüşümleri yanıtı yeniden yazmasın (K82).
+ */
+export function withNoTransform(value: string | undefined): string {
+  const v = (value ?? '').trim();
+  if (!v) return 'no-transform';
+  return /(^|,)\s*no-transform\s*(,|$)/i.test(v) ? v : `${v}, no-transform`;
+}

@@ -1,11 +1,14 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { isLocale, negotiateLocale } from '@accrora/i18n';
 import { contentSecurityPolicy, createNonce, securityHeaders } from './lib/csp.ts';
+import { isIndexable, robotsTag } from './lib/site/seo.ts';
 
 // Kök https mi: çalışma anında PUBLIC_WEB_URL'den (üretimde https://accrora.cicibyte.com). HSTS ve
 // upgrade-insecure-requests yalnız https'te.
 const https = (process.env.PUBLIC_WEB_URL ?? '').startsWith('https://');
 const dev = process.env.NODE_ENV === 'development';
+// Dizinleme yalnız üretim kökünde ve yalnız tanıtım sayfalarında (K80).
+const indexable = isIndexable(process.env.PUBLIC_WEB_URL);
 
 /**
  * Dil öneki olmayan sayfaları tarayıcı diline göre /tr veya /en altına yönlendirir; her sayfa yanıtına istek
@@ -31,6 +34,8 @@ export function proxy(request: NextRequest) {
   }
   response.headers.set('Content-Security-Policy', csp);
   for (const [k, v] of Object.entries(securityHeaders({ https }))) response.headers.set(k, v);
+  const robots = robotsTag(pathname, indexable);
+  if (robots) response.headers.set('X-Robots-Tag', robots);
   return response;
 }
 

@@ -5,7 +5,7 @@ import pg from 'pg';
 import { fromNodeHeaders } from 'better-auth/node';
 import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, invalidateResetTokens } from './auth.ts';
 import { createDb } from './db/client.ts';
-import { HttpError, sendError } from './http.ts';
+import { HttpError, sendError, withNoTransform } from './http.ts';
 import { isPlainAddress, type Mailer } from './mail.ts';
 import { MailService, type MailLimits } from './mail-service.ts';
 import type { MalwareScanner } from './malware.ts';
@@ -308,6 +308,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     crossOriginResourcePolicy: { policy: 'same-origin' },
   });
   await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute' });
+  // Hiçbir API yanıtı ara katmanlarca dönüştürülmez (K82); rotanın kendi Cache-Control değeri korunur.
+  app.addHook('onSend', async (_request, reply, payload) => {
+    const current = reply.getHeader('cache-control');
+    reply.header('cache-control', withNoTransform(current === undefined ? undefined : String(current)));
+    return payload;
+  });
 
   app.setErrorHandler((error, _request, reply) => {
     if (error instanceof HttpError) return sendError(reply, error.status, error.code, error.message);
