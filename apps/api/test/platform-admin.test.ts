@@ -14,7 +14,7 @@ const ADMIN = 'padmin@example.test';
 const ADMIN_LIST = [
   ADMIN, 'nofa@example.test', 'unverified@example.test', 'setup@example.test', 'old@example.test',
   'backup@example.test', 'google-only@example.test', 'reenable@example.test', 'limit@example.test', 'limit2@example.test',
-  'Mixed.Case@Example.TEST', 'audit@example.test', 'origin@example.test', 'logs@example.test',
+  'Mixed.Case@Example.TEST', 'setup2@example.test', 'audit@example.test', 'origin@example.test', 'logs@example.test',
 ];
 const DATA_ROUTES = ['/v1/platform/organizations', '/v1/platform/users', '/v1/platform/health'];
 const ALL_ROUTES = ['/v1/platform/access', ...DATA_ROUTES];
@@ -173,6 +173,20 @@ describe('access condition', () => {
     await enable2fa(s);
     assert.deepEqual((await s.get('/v1/platform/access')).json(), { eligible: false, reasons: ['session_not_two_factor'] });
     for (const url of DATA_ROUTES) await assertLikeMissingRoute(t, await s.get(url), url);
+  });
+
+  test('turning 2FA on while a leftover second-step cookie of another sign-in is in the browser still gives no proof', async () => {
+    // Başka bir 2FA'lı hesabın yarım kalmış girişi tarayıcıda imzalı two_factor çerezi bırakır.
+    const other = await signUp(t, 'leftover-other@example.test');
+    await enable2fa(other);
+    const s = new Session(t, nextIp());
+    assert.equal((await s.post('/auth/sign-in/email', { email: 'leftover-other@example.test', password: PASSWORD })).json().twoFactorRedirect, true);
+    assert.match(s.cookie, /two_factor=/, 'pending second-step cookie present');
+    await signUp(t, 'setup2@example.test');
+    assert.equal((await s.post('/auth/sign-in/email', { email: 'setup2@example.test', password: PASSWORD })).statusCode, 200);
+    await enable2fa(s);
+    assert.match(s.cookie, /two_factor=/, 'the leftover cookie is still sent during the setup step');
+    assert.deepEqual((await s.get('/v1/platform/access')).json(), { eligible: false, reasons: ['session_not_two_factor'] });
   });
 
   test('a session created before 2FA was enabled does not pass, a new 2FA sign-in does', async () => {

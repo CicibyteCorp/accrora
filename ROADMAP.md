@@ -279,7 +279,11 @@ Dal: `platform-admin` (2026-11-29, `app-v2` `4aab1b4` üzerine). Kurucu onayı: 
 - [x] `infra/prod/compose.yaml`: api'ye `platform.env` (`required: false`) ve `ACCRORA_RELEASE` (yalnız depoda; dosya ve yeniden kurulum koordinatörde)
 - [ ] Üretimde açmak: koordinatör `~/accrora/secrets/platform.env` dosyasını yazar ve yığını yeniden kurar
 
-Önce başarısız testler `b17d35e`: API 25 testin 20'si başarısız (5'i 404 beklediği için uygulamasız da geçer).
+Önce başarısız testler `b17d35e`: API 25 testin 20'si başarısız (5'i 404 beklediği için uygulamasız da geçer); web birim 5 testin 5'i başarısız. Playwright önce-başarısız koşusu yapılmadı.
+
+Doğrulama (`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/padmin bash scripts/remote-test.sh`, `origin/main` `5af318d` birleştirildikten sonra): core 47, i18n 6, api-client 8, web 75, api 496 — hepsi geçti; tip denetimi, `next build`, duman testi ve site duman testi (1444) geçti. Playwright ilk koşuda 79/81 (platform testinde giriş yönlendirmesini bekleme yarışı, testte düzeltildi), `6ff2cbc` üzerinde `ACCRORA_E2E_ONLY=1` ile 81/81; platform ekranlarında axe masaüstü 0, mobil 0 ihlal; günlükte belirteç yok. Mutasyon denetimi için eklenen test sonrası platform dosyası 26/26.
+
+Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-padmin`, tek konteyner, sonra silindi): 14 mutasyonun 13'ü yakalandı (2FA oturum denetimini kaldırma, e-posta doğrulamasını kaldırma, 404 yerine 403, organizasyon fonksiyonuna tutar alanı, denetim kaydını atlama, köken denetimi, kardeş alt alan adı denetimi, hesap hız sınırı, veritabanı kapısında 2FA kanıtı, listeyi küçük harfe çevirmeme, menüyü herkese gösterme, web'in tüm başlıkları iletmesi, kurulum dalını işaretleme + veritabanında doğrulanmamış 2FA kaydını kabul). Yaşayan 1: yalnız uygulamadaki "kurulum dalı" denetimini kaldırmak — veritabanı kurulum anında 2FA kaydı henüz doğrulanmadığı için kanıtı zaten yazmıyor (iki bağımsız engel; ikisi birlikte kaldırılınca test yakalıyor).
 
 ## M5 — Banka aktarımı ve mutabakat
 
