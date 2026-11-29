@@ -140,10 +140,11 @@ const MENU = {
 async function expectMenu(page: Page, locale: 'tr' | 'en', signedIn: boolean) {
   const m = MENU[locale];
   const nav = page.getByRole('navigation', { name: m.nav, exact: true });
-  const visible = signedIn ? [['link', m.orgs], ['link', m.security], ['button', m.signOut]] : [['link', m.signIn], ['link', m.signUp]];
-  const hidden = signedIn ? [['link', m.signIn], ['link', m.signUp]] : [['link', m.orgs], ['link', m.security], ['button', m.signOut]];
-  for (const [role, name] of visible) await expect(nav.getByRole(role as 'link' | 'button', { name, exact: true }), `${locale} ${name}`).toBeVisible();
-  for (const [role, name] of hidden) await expect(nav.getByRole(role as 'link' | 'button', { name, exact: true }), `${locale} no ${name}`).toHaveCount(0);
+  type Item = ['link' | 'button', string];
+  const visible: Item[] = signedIn ? [['link', m.orgs], ['link', m.security], ['button', m.signOut]] : [['link', m.signIn], ['link', m.signUp]];
+  const hidden: Item[] = signedIn ? [['link', m.signIn], ['link', m.signUp]] : [['link', m.orgs], ['link', m.security], ['button', m.signOut]];
+  for (const [role, name] of visible) await expect(nav.getByRole(role, { name, exact: true }), `${locale} ${name}`).toBeVisible();
+  for (const [role, name] of hidden) await expect(nav.getByRole(role, { name, exact: true }), `${locale} no ${name}`).toHaveCount(0);
 }
 
 test('signed-out visitor: the account menu shows only sign in and sign up (TR and EN), no cookies', async ({ page }) => {

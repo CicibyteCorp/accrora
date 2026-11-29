@@ -237,3 +237,14 @@ test('the mail server is described accurately: operated by us, hosted by Hosting
     }
   }
 });
+
+test('the account menu reads only whether the session cookie exists (both cookie names); it never sets one', async () => {
+  const { hasSessionCookie } = await import('../lib/session-cookie.ts');
+  assert.equal(hasSessionCookie(['__Host-accrora.session_token']), true);
+  assert.equal(hasSessionCookie(['better-auth.session_token']), true);
+  assert.equal(hasSessionCookie([]), false);
+  assert.equal(hasSessionCookie(['__Host-accrora.two_factor', 'session_token', 'x.session_token']), false);
+  const layout = await readFile(new URL('../app/[locale]/layout.tsx', import.meta.url), 'utf8');
+  assert.match(layout, /hasSessionCookie\(/);
+  assert.doesNotMatch(layout, /\.set\(|\.delete\(/);
+});

@@ -183,6 +183,8 @@ Dal: `site` (2026-11-29, `web-launch` `b831120` üzerine; `main`'e birleştirilm
 - [x] SEO: başlık, açıklama, canonical, hreflang `tr`/`en`/`x-default`, çalışma anında `robots.txt` ve `sitemap.xml`; dizinleme yalnız `PUBLIC_WEB_URL=https://accrora.cicibyte.com` iken ve yalnız tanıtım sayfalarında, başka her ortam `noindex, nofollow` (K82)
 - [x] Yalnız kesinlikle gerekli kimlik çerezleri (`session_token`, `two_factor`), çerez onayı penceresi yok; tanıtım sayfaları çerez koymaz (Playwright gerçek çerezlerle) (K83)
 - [x] Cloudflare e-posta gizlemesine karşı sayfa ve API yanıtlarında `Cache-Control: no-transform`; bölge ayarına dokunulmadı (K84)
+- [x] Gizlilik ve hakkında: posta sunucusunu biz işletiyoruz, Hostinger'dan kiralanan KVM sanal sunucuda barındırılıyor; Hostinger işleyenler listesinde ve yurt dışı aktarımında (TR/EN) — önce başarısız `081fbe6` (14 testin 1'i)
+- [x] Üst menünün hesap bölümü oturuma göre (K85): oturumsuz yalnız giriş/kayıt, oturumlu organizasyonlar/güvenlik/çıkış — önce başarısız `cbd6fb4` (Playwright 21 testin 4'ü)
 - [ ] Yasal metinlerin avukat incelemesi; saklama süreleri (denetim kaydı, hız sınırı sayaçları, e-posta kaydı, yedekler) ve uygulama içi hesap/organizasyon silme yolu
 - [ ] Üretime alma: inceleme oturumunun onayıyla (koordinatör başlatır)
 
@@ -192,6 +194,8 @@ Doğrulama (2026-11-29, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/s
 `ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/site bash scripts/remote-test.sh` → core 43, i18n 6, api-client 8, web 24, api 424 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi geçti; site duman testi 1039/1039 (iki web süreci: üretim dışı ve `PUBLIC_WEB_URL=https://accrora.cicibyte.com`); Playwright 19 geçti, 1 atlandı (klavye testi yalnız masaüstü); axe 0 ihlal; günlüklerde belirteç yok.
 
 `origin/web-launch` (`1a270fe`, 0018) birleştirildikten sonra (`1b64664`) aynı komut: core 43, i18n 6, api-client 8, web 24, api 432 — hepsi geçti; duman testi geçti; site duman testi 1039/1039; Playwright 19 geçti, 1 atlandı; axe 0 ihlal; günlüklerde belirteç yok. Üretime alma yapılmadı (koordinatörün onayı bekleniyor).
+
+İki düzeltmeden sonra (2026-11-29): core 43, i18n 6, api-client 8, web 26, api 432 — hepsi geçti; duman testi geçti; site duman testi 1039/1039; Playwright 21 geçti, 1 atlandı; axe 0 ihlal; günlüklerde belirteç yok.
 
 Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-site`, tek konteyner, sonra silindi; `~/accrora/ci/mut` başka oturumda kullanımda olduğu için ayrı dizin): 22 mutasyonun 21'i testlerle yakalandı (birim 8, site duman testi 9, Playwright 5 — dizinleme başlığı/meta/robots.txt, derleme anı site haritası, yasaklı ifade, doğrulanmamış özellik, eksik özellik, alt bilgi bağlantısı, kayıt ekranı bağlantısı, web ve API `no-transform`, dil değiştirici, atlama bağlantısı, odak çerçevesi, düşük kontrast, çerez önbelleği, iletişim formu, `lang`); 1'i (`x-default` hreflang'in kaldırılması) tip denetiminde/derlemede durdu. Mutasyonsuz kontrol koşusu geçti.
 

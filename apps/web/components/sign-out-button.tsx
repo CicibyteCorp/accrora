@@ -12,6 +12,7 @@ export function SignOutButton({ locale }: { locale: Locale }) {
       onClick={async () => {
         await authPost('/sign-out', {});
         router.push(`/${locale}/sign-in`);
+        router.refresh();
       }}
     >
       {t(locale, 'nav.signOut')}
