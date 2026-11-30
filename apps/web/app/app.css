@@ -190,7 +190,7 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
 
 /* Formlar: her alan etiketinin altında, tek sütun; satır içi alanlar sarar. */
 .za label { display: grid; gap: 6px; font-weight: 600; font-size: 0.92rem; color: var(--za-ink); min-width: 0; }
-.za label.check { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.za label.check { display: flex; align-items: flex-start; gap: 10px; font-weight: 600; }
 .za input, .za select, .za textarea {
   font: inherit; font-weight: 400; color: var(--za-ink); background: var(--za-field-bg);
   border: 1.5px solid var(--za-field-border); border-radius: 10px; min-height: 42px; padding: 0 12px; max-width: 100%; min-width: 0;
@@ -201,6 +201,9 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
 .za input:focus-visible, .za select:focus-visible, .za textarea:focus-visible { border-color: var(--za-focus); }
 .za input:disabled, .za select:disabled, .za textarea:disabled { background: var(--za-canvas); }
 .za .stack > label > input, .za .stack > label > select, .za .stack > label > textarea, .za .stack > select { width: 100%; }
+/* Onay kutusu etiketi: kutu kendi boyunda solda, metin hemen sağında (yukarıdaki %100 genişlik kuralını ezer);
+   metin sararsa kutu ilk satırla hizalı kalır. */
+.za label.check > input[type="checkbox"] { width: 18px; flex: 0 0 auto; margin: 2px 0 0; margin-top: calc((1lh - 18px) / 2); }
 .za fieldset { border: 1px solid var(--za-line); border-radius: 14px; padding: 14px 16px; margin: 0; min-width: 0; }
 .za legend { font-weight: 800; padding: 0 6px; }
 .za fieldset .inline.card { padding: 14px; box-shadow: none; background: var(--za-canvas); }

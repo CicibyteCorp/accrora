@@ -45,7 +45,7 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
   return (
     <div className="stack wide">
       <PageHead title={t(locale, 'ledger.settings.title')} meta={<p className="za-meta">{t(locale, 'ledger.settings.baseCurrency', { currency: settings.baseCurrency })}</p>} />
-      <label className="check card">
+      <label className="check card stack">
         <input type="checkbox" checked={settings.requireApproval}
           onChange={(e) => void run(() => api.setRequireApproval(id, e.target.checked))} />
         {t(locale, 'ledger.settings.requireApproval')}
