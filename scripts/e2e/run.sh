@@ -29,7 +29,7 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 status=0
-(cd /work/apps/e2e && node_modules/.bin/playwright test) || status=$?
+(cd /work/apps/e2e && node_modules/.bin/playwright test ${ACCRORA_E2E_SPEC:+"$ACCRORA_E2E_SPEC"}) || status=$?
 if [ "$status" -ne 0 ]; then echo "--- api log (son satırlar)"; tail -n 30 /tmp/e2e-api.log; fi
 # Günlükte belirteç olmamalı (doğrulama bağlantısı web /api yeniden yazımı üzerinden API'ye gider; davet ve
 # sıfırlama belirteçleri yalnız gövdede veya parçada taşınır).

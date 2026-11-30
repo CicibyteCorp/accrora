@@ -21,6 +21,7 @@
 #   ACCRORA_WEB_TEST_FILES="test/a.test.ts"  (yerel kip) aynısı, web birim testleri için (apps/web)
 #   ACCRORA_E2E_ONLY=1  (ACCRORA_E2E=1 ile) tip denetimi ve birim testleri atlanır, yalnız derleme + Playwright
 #                (önce-başarısız uçtan uca test sayımı için; kopyadaki apps/web/test silinir); tam doğrulama yerine geçmez
+#   ACCRORA_E2E_SPEC=checkbox-layout.spec.ts  (yerel kip, ACCRORA_E2E=1 ile) Playwright yalnız bu spec dosyasını çalıştırır
 #
 # DİKKAT: hedef dizin her koşuda `rm -rf` ile silinir. Bu yüzden hedef yalnız
 # $HOME/accrora/ci/<ad> olabilir; ci kökü, depo (~/accrora/repo) ve başka her yer reddedilir.
@@ -114,6 +115,10 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
   image=node:24-bookworm-slim
   if [ "${ACCRORA_E2E:-}" = 1 ]; then
     if [ "${ACCRORA_E2E_ONLY:-}" = 1 ]; then args+=(-e ACCRORA_E2E_ONLY=1); fi
+    if [ -n "${ACCRORA_E2E_SPEC:-}" ]; then
+      case "$ACCRORA_E2E_SPEC" in *[!A-Za-z0-9._-]*) echo "ACCRORA_E2E_SPEC yalnız dosya adı olmalı: $ACCRORA_E2E_SPEC" >&2; exit 1 ;; esac
+      args+=(-e "ACCRORA_E2E_SPEC=$ACCRORA_E2E_SPEC")
+    fi
     args+=(-e ACCRORA_E2E=1 -e PLAYWRIGHT_BROWSERS_PATH=/ms-playwright -e PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1)
     image=mcr.microsoft.com/playwright:v1.65.1-noble
   fi
