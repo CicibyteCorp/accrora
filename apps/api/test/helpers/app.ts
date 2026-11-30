@@ -71,6 +71,8 @@ export interface TestAppOptions {
   platformLimits?: AppOptions['platformLimits'];
   /** Destek talebi hız ve ek sınırları (src/support.ts). */
   supportLimits?: AppOptions['supportLimits'];
+  /** Dışa aktarma sınırları (src/export.ts). */
+  exportLimits?: AppOptions['exportLimits'];
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -96,6 +98,7 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
     ...(options.platformAdminIds ? { platformAdminIds: options.platformAdminIds } : {}),
     ...(options.platformLimits ? { platformLimits: options.platformLimits } : {}),
     ...(options.supportLimits ? { supportLimits: options.supportLimits } : {}),
+    ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {
