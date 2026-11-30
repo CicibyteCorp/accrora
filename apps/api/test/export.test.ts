@@ -337,7 +337,7 @@ describe('archive content', () => {
 
   test('tenant isolation: nothing from another organization', async () => {
     const all = zip.toString('latin1') + entries.map((e) => e.data.toString('utf8')).join('\n');
-    for (const id of [orgB, ids.bContact, ids.bDoc, ids.bClean, ids.bInvoice, ids.bob]) assert.ok(!all.includes(id), `leaked ${id}`);
+    for (const id of [orgB, ids.bContact, ids.bDoc, ids.bClean, ids.bInvoice, ids.bob]) assert.ok(!all.includes(id!), `leaked ${id}`);
     const data = JSON.parse(entry(entries, 'data.json').data.toString('utf8'));
     assert.deepEqual(data.tables['public.organization'].map((o: { id: string }) => o.id), [orgA]);
     for (const [name, rows] of Object.entries(data.tables) as [string, Record<string, string | null>[]][]) {
