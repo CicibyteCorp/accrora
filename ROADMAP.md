@@ -414,3 +414,11 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum `b13c371` üzerinde: 6/6 yakalandı)
 - [ ] Destek kayıtlarının saklama süresi belirlenmedi; silme istekleri e-postayla gelir ve elle karşılanır
 - [ ] Destek gizlilik metni hukukçu incelemesinden geçmedi
+
+## Veri dışa aktarma — yayın (2026-11-30)
+
+- [x] Bağımsız doğrulama `722befb`: saldırı sondası 7/7, tam testler (API 587, web 93) ve Playwright 95 geçti 5 atlandı. Tam testler ve duman yayın derlemesinde yeniden koşar. Kurucu ekran görüntülerini görüp yayını onayladı
+- [ ] Gerçek hesapla canlıda ve kenar vekili üzerinden büyük indirme henüz denenmedi
+- [ ] Arşiv `attachment.storage_key` ve `organization.billing_account_id` iç alanlarını da içeriyor
+- [ ] Çok yavaş indiren istemci iki eşzamanlı yuvadan birini en çok 30 dakika tutabilir
+- [ ] Defter ayarlarında "onay iste" kutusunun masaüstü yerleşimi bozuk (dışa aktarmadan önce de vardı)
