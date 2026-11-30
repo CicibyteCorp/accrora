@@ -34,6 +34,7 @@ import type { MalwareScanner } from '../malware.ts';
 import type { RateLimiter } from '../rate-limit.ts';
 import type { PlatformGate } from '../platform.ts';
 import { registerSupport, type SupportLimits } from '../support.ts';
+import { registerExport, type ExportLimits } from '../export.ts';
 
 export interface V1Options {
   db: Db;
@@ -46,6 +47,8 @@ export interface V1Options {
   limiter: RateLimiter;
   /** Destek ve geri bildirim (K116–K120); kuyruk platform panelinin kapısıyla (yoksa kuyruk rotaları yok). */
   support: { gate: PlatformGate | null; release: string | null; limits?: Partial<SupportLimits> };
+  /** Veri dışa aktarma sınırları (K123; varsayılan export.ts defaultExportLimits). */
+  exportLimits?: Partial<ExportLimits>;
 }
 
 interface SessionUser {
@@ -472,6 +475,10 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   await registerBookkeeping(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
   await registerReports(app, inTenant);
   await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
+  registerExport(app, {
+    db, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,
+    ...(options.exportLimits ? { limits: options.exportLimits } : {}),
+  });
   await registerSupport(app, {
     db, auth, mail, limiter: options.limiter, publicWebUrl, store: options.store, quarantine: options.quarantine, scanner: options.scanner,
     release: options.support.release, ...(options.support.limits ? { limits: options.support.limits } : {}),

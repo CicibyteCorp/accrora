@@ -430,7 +430,7 @@ describe('archive content', () => {
     const notesCol = contacts[0]!.indexOf('notes');
     const vendor = contacts.find((r) => r[nameCol]!.includes('HYPERLINK'))!;
     assert.equal(vendor[nameCol], `'${FORMULA}`);
-    assert.equal(vendor[notesCol], `'@SUM(1)\n'-2+3\n'\tx A`);
+    assert.equal(vendor[notesCol], `'@SUM(1)\n'-2+3\n\tx A`, 'K43: formula characters escaped on every line; a tab only at the cell start');
     for (const file of entries.filter((e) => e.name.startsWith('csv/'))) {
       for (const row of parseCsv(file.data.toString('utf8')).slice(1)) {
         for (const cell of row) for (const line of cell.split(/\r\n|\r|\n/)) {
@@ -532,30 +532,34 @@ describe('zip entry name rules (unit)', () => {
 
 describe('limits', () => {
   test('rate limit per user and per organization, size cap, short ticket lifetime', async () => {
+    // Kovalar veritabanında: bu uygulama yeni kullanıcı ve organizasyonla çalışır (önceki testlerin sayaçları karışmaz).
     const low = await createTestApp(db, { exportLimits: { requestsPerUserHour: 2, requestsPerUserDay: 50, requestsPerOrgDay: 3, ticketTtlSeconds: 1 } });
     try {
-      const a = new Session(low, nextIp());
-      assert.equal((await a.post('/auth/sign-in/email', { email: 'alice@export.test', password: PASSWORD })).statusCode, 200);
-      const c = new Session(low, nextIp());
-      assert.equal((await c.post('/auth/sign-in/email', { email: 'carol@export.test', password: PASSWORD })).statusCode, 200);
-      await a.put(`/v1/organizations/${orgA}/export/permissions/${ids.carol}`, { allowed: true });
-      const first = await a.post(`/v1/organizations/${orgA}/export`, {});
-      assert.equal(first.statusCode, 201);
+      const a = await signUp(low, 'rl-owner@export.test');
+      const org = await createOrganization(a, 'RL Org');
+      const r0 = await a.post(`/v1/organizations/${org}/invitations`, { email: 'rl-acc@export.test', role: 'accountant' });
+      assert.equal(r0.statusCode, 201);
+      const tokenMail = await lastMailTo(low, 'rl-acc@export.test');
+      const c = await signUp(low, 'rl-acc@export.test');
+      assert.equal((await c.post('/v1/invitations/accept', { token: tokenFrom(tokenMail) })).statusCode, 200);
+      const accId = ((await a.get(`/v1/organizations/${org}/members`)).json() as { userId: string; role: string }[]).find((m) => m.role === 'accountant')!.userId;
+      assert.equal((await a.put(`/v1/organizations/${org}/export/permissions/${accId}`, { allowed: true })).statusCode, 200);
+      const first = await a.post(`/v1/organizations/${org}/export`, {});
+      assert.equal(first.statusCode, 201, first.body);
       await new Promise((r) => setTimeout(r, 1200));
       const late = await a.get(first.json().downloadPath);
       assert.equal(late.statusCode, 403, 'expired ticket');
-      assert.equal((await a.post(`/v1/organizations/${orgA}/export`, {})).statusCode, 201);
-      const third = await a.post(`/v1/organizations/${orgA}/export`, {});
+      assert.equal((await a.post(`/v1/organizations/${org}/export`, {})).statusCode, 201);
+      const third = await a.post(`/v1/organizations/${org}/export`, {});
       assert.equal(third.statusCode, 429, 'per-user hourly limit');
       assert.equal(third.json().error.code, 'rate_limited');
-      assert.equal((await c.post(`/v1/organizations/${orgA}/export`, {})).statusCode, 201);
-      const org = await c.post(`/v1/organizations/${orgA}/export`, {});
-      assert.equal(org.statusCode, 429, 'per-organization daily limit');
-      await a.put(`/v1/organizations/${orgA}/export/permissions/${ids.carol}`, { allowed: false });
+      assert.equal((await c.post(`/v1/organizations/${org}/export`, {})).statusCode, 201);
+      const orgLimit = await c.post(`/v1/organizations/${org}/export`, {});
+      assert.equal(orgLimit.statusCode, 429, 'per-organization daily limit');
     } finally {
       await low.close();
     }
-    const tiny = await createTestApp(db, { exportLimits: { maxBytes: 1000 } });
+    const tiny = await createTestApp(db, { exportLimits: { maxBytes: 1000, requestsPerUserHour: 1000, requestsPerUserDay: 1000, requestsPerOrgDay: 1000 } });
     try {
       const a = new Session(tiny, nextIp());
       assert.equal((await a.post('/auth/sign-in/email', { email: 'alice@export.test', password: PASSWORD })).statusCode, 200);

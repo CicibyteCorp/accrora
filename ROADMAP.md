@@ -308,7 +308,7 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-padmin`, tek konteyner, sonra s
 
 1. **signup-hardening** (yukarıda)
 2. **Destek**
-3. **Veri dışa aktarma:** şirket başına tek ZIP (CSV, tam JSON, ekler, manifest). Sahibi indirir; muhasebeci/danışman yalnız sahibin izniyle. Her indirme denetim kaydına. İlk iş: kiracı yalıtımı testi.
+3. **Veri dışa aktarma:** yapıldı (dal `export`, K121–K123, migrasyon `0022_export`, biçim `docs/export-format.md`). Şirket başına tek ZIP (CSV, tam JSON, ekler, manifest); sahibi indirir, muhasebeci yalnız sahibin izniyle; her istek, indirme ve izin değişikliği denetim kaydında. Kalan: içe aktarma ve Drive yedeği bu biçimi okuyacak; bilet çoklu API sürecinde veritabanına taşınmalı.
 4. **Kullanıcının Google Drive yedeği:** isteğe bağlı; "Şimdi yedekle" + günlük/haftalık zamanlama; bağlantı istenince kesilir. Yalnız `drive.file` kapsamı, girişten ayrı (giriş `openid email profile` kalır). Yenileme belirteci şifreli. İlk sürüm indirilebilir kopya; tek tıkla geri yükleme sonra. Gizlilik metni yayından önce kurucuya gösterilir. Kapsamın Google Cloud'a eklenmesi kurucunun adımı.
 5. **G1**
 6. **İçe aktarma** (G5 hesap planı CSV'si dahil): önce CSV/Excel + sütun eşleme sihirbazı, sonra şablonlar (QuickBooks, Xero, Paraşüt, Logo — araştırmaya dayalı, doğrulanmamış).

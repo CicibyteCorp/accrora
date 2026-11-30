@@ -32,6 +32,9 @@ import {
   JournalEntry,
   JournalEntrySummary,
   LedgerSettings,
+  ExportStatus,
+  ExportTicket,
+  ExportGrant,
   type CreateAccountBody,
   type CreateJournalEntryBody,
   type UpdateAccountBody,
@@ -142,6 +145,10 @@ export function createClient(options: ClientOptions) {
     deleteAccount: (id: string, accountId: string) => call(ok, 'DELETE', `${org(id)}/accounts/${encodeURIComponent(accountId)}`),
     accountLedger: (id: string, accountId: string) =>
       call(AccountLedger, 'GET', `${org(id)}/accounts/${encodeURIComponent(accountId)}/ledger`),
+    exportStatus: (id: string) => call(ExportStatus, 'GET', `${org(id)}/export`),
+    requestExport: (id: string) => call(ExportTicket, 'POST', `${org(id)}/export`, {}),
+    setExportPermission: (id: string, userId: string, allowed: boolean) =>
+      call(ExportGrant, 'PUT', `${org(id)}/export/permissions/${encodeURIComponent(userId)}`, { allowed }),
     ledgerSettings: (id: string) => call(LedgerSettings, 'GET', `${org(id)}/ledger/settings`),
     setRequireApproval: (id: string, requireApproval: boolean) =>
       call(LedgerSettings, 'PATCH', `${org(id)}/ledger/settings`, { requireApproval }),

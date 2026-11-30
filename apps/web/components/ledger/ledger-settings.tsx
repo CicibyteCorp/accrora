@@ -6,6 +6,7 @@ import { api } from '../../lib/api.ts';
 import { PageHead } from '../app/ui.tsx';
 import { errorText } from './common.tsx';
 import { InvoiceProfileForm } from './invoicing.tsx';
+import { ExportDataPanel } from './export-data.tsx';
 
 export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: string }) {
   const [settings, setSettings] = useState<LedgerSettings | null>(null);
@@ -74,6 +75,7 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
       {saved && <p role="status">✓</p>}
       {error && <p className="error" role="alert">{error}</p>}
       <InvoiceProfileForm locale={locale} id={id} />
+      <ExportDataPanel locale={locale} id={id} />
     </div>
   );
 }

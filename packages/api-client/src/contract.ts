@@ -656,3 +656,30 @@ export const SupportTicket = SupportTicketSummary.extend({
 export type SupportTicket = z.infer<typeof SupportTicket>;
 
 export const SupportReplyResult = z.object({ id: z.uuid(), status: SupportStatus });
+
+// ---------------- Veri dışa aktarma (K121–K123) ----------------
+
+export const ExportEstimate = z.object({
+  records: z.number().int(),
+  attachments: z.number().int(),
+  attachmentBytes: z.number().int(),
+  bytes: z.number().int(),
+});
+export type ExportEstimate = z.infer<typeof ExportEstimate>;
+
+export const ExportAccountant = z.object({ userId: z.string(), name: z.string(), email: z.string(), allowed: z.boolean() });
+export type ExportAccountant = z.infer<typeof ExportAccountant>;
+
+export const ExportStatus = z.object({
+  canExport: z.boolean(),
+  owner: z.boolean(),
+  estimate: ExportEstimate,
+  maxBytes: z.number().int(),
+  /** Yalnız sahibe: muhasebeciler ve dışa aktarma izinleri (varsayılan kapalı). */
+  accountants: z.array(ExportAccountant).optional(),
+});
+export type ExportStatus = z.infer<typeof ExportStatus>;
+
+export const ExportTicket = z.object({ downloadPath: z.string(), expiresAt: z.string(), estimate: ExportEstimate });
+export type ExportTicket = z.infer<typeof ExportTicket>;
+export const ExportGrant = z.object({ userId: z.string(), allowed: z.boolean() });

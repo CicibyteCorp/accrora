@@ -15,6 +15,7 @@ import type { MalwareScanner } from './malware.ts';
 import { RateLimiter, type AuthLimits } from './rate-limit.ts';
 import { ipBucketKey } from './client-ip.ts';
 import { registerV1 } from './routes/v1.ts';
+import type { ExportLimits } from './export.ts';
 import { registerPlatform, type PlatformLimits } from './platform.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
 import type { SupportLimits } from './support.ts';
@@ -52,6 +53,8 @@ export interface AppOptions {
   platformLimits?: Partial<PlatformLimits>;
   /** Destek talebi hız ve ek sınırları (varsayılan: support.ts defaultSupportLimits). */
   supportLimits?: Partial<SupportLimits>;
+  /** Veri dışa aktarma sınırları (varsayılan: export.ts defaultExportLimits). */
+  exportLimits?: Partial<ExportLimits>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
   release?: string | null;
 }
@@ -746,6 +749,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     db, store: new AttachmentStore(options.attachmentsDir), quarantine: new QuarantineStore(options.quarantineDir),
     scanner: options.scanner, auth, mail, publicWebUrl, limiter,
     support: { gate: platformGate, release: options.release ?? null, ...(options.supportLimits ? { limits: options.supportLimits } : {}) },
+    ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
   });
   return app;
 }

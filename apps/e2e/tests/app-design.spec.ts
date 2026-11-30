@@ -633,3 +633,30 @@ test('screenshots: overview, journal, invoice, report and security; light and da
     }
   }
 });
+
+test('data export: owner sees the section, downloads a ZIP; screenshots TR desktop and EN mobile', async ({ page }, info) => {
+  test.setTimeout(120_000);
+  const s = await ensureSeed(page, info.project.name);
+  await mkdir(shots, { recursive: true });
+  const locale = info.project.name === 'mobile' ? 'en' : 'tr';
+  await open(page, `/${locale}/organizations/${s.org}/ledger-settings`);
+  const section = page.getByTestId('export-data');
+  await expect(section).toBeVisible();
+  await expect(section.getByRole('heading', { level: 2 })).toHaveText(locale === 'tr' ? 'Verileri dışa aktar' : 'Export data');
+  await expect(page.getByTestId('export-estimate')).toContainText(locale === 'tr' ? 'kayıt' : 'records');
+  const axe = await new AxeBuilder({ page }).include('[data-testid="export-data"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(axe.violations.map((v) => v.id)).toEqual([]);
+  const scroll = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+  expect(scroll).toBeLessThanOrEqual(0);
+  await section.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: join(shots, `app-export-${locale}-${info.project.name}.png`), fullPage: true });
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    section.getByRole('button', { name: locale === 'tr' ? 'Verileri dışa aktar' : 'Export data' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toMatch(/^accrora-export-[0-9a-f]{8}-\d{8}T\d{6}Z\.zip$/);
+  const path = await download.path();
+  const bytes = await readFile(path!);
+  expect(bytes.subarray(0, 2).toString('latin1')).toBe('PK');
+  expect(bytes.includes(Buffer.from('manifest.json'))).toBe(true);
+});
