@@ -6,8 +6,17 @@ import * as schema from './schema.ts';
 export type Db = NodePgDatabase<typeof schema>;
 export type Tx = Parameters<Parameters<Db['transaction']>[0]>[0];
 
-export function createDb(connectionString: string): { db: Db; pool: pg.Pool } {
-  const pool = new pg.Pool({ connectionString, max: 10, application_name: 'accrora-api' });
+/**
+ * Bağlantı havuzu. Bağlantı beklemesi sınırlıdır (varsayılan 10 sn): havuz tükenirse istek asılı kalmaz, hata döner
+ * (inceleme bulgusu: işlem içinden aynı havuza ikinci istek kilitlenmeye yol açıyordu).
+ */
+export function createDb(connectionString: string, options: { max?: number; applicationName?: string; connectionTimeoutMillis?: number } = {}): { db: Db; pool: pg.Pool } {
+  const pool = new pg.Pool({
+    connectionString,
+    max: options.max ?? 10,
+    application_name: options.applicationName ?? 'accrora-api',
+    connectionTimeoutMillis: options.connectionTimeoutMillis ?? 10_000,
+  });
   return { db: drizzle(pool, { schema }), pool };
 }
 

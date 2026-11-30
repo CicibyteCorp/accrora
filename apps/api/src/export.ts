@@ -32,6 +32,10 @@ export interface ExportLimits {
   ticketTtlSeconds: number;
   /** Aynı anda akan dışa aktarma sayısı (sunucu geneli); organizasyon başına en çok bir. */
   maxConcurrent: number;
+  /** İstemci bu kadar saniye hiç okumazsa akış kesilir, işlem geri alınır, yuva bırakılır. */
+  idleTimeoutSeconds: number;
+  /** Tek indirmenin en uzun süresi. */
+  maxDurationSeconds: number;
 }
 
 export const defaultExportLimits: Readonly<ExportLimits> = Object.freeze({
@@ -41,6 +45,8 @@ export const defaultExportLimits: Readonly<ExportLimits> = Object.freeze({
   maxBytes: 2 * 1024 * 1024 * 1024,
   ticketTtlSeconds: 60,
   maxConcurrent: 2,
+  idleTimeoutSeconds: 60,
+  maxDurationSeconds: 1800,
 });
 
 export interface ExportedTable {
@@ -300,6 +306,8 @@ export async function writeExport(tx: Tx, ctx: ExportContext, zip: ZipWriter, de
 
 export interface ExportRouteOptions {
   db: Db;
+  /** Anlık görüntü işlemleri için ayrı küçük havuz (ana havuzu uzun indirme boyunca tutmaz). */
+  exportDb: Db;
   inTenant: InTenant;
   limiter: RateLimiter;
   store: AttachmentStore;
@@ -315,7 +323,7 @@ const RequestBody = z.object({}).strict();
 const TicketQuery = z.object({ ticket: z.string().regex(/^[A-Za-z0-9_-]{43}$/) });
 
 export function registerExport(app: FastifyInstance, options: ExportRouteOptions): void {
-  const { db, inTenant, limiter, meta } = options;
+  const { inTenant, limiter, meta } = options;
   const limits = { ...defaultExportLimits, ...options.limits };
   // Biletler yalnız bellekte, özetleriyle (ham bilet hiçbir yere yazılmaz); süre dolunca ya da kullanılınca silinir.
   const tickets = new Map<string, Ticket>();
@@ -367,13 +375,19 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
 
   app.post('/v1/organizations/:id/export', async (request, reply) => {
     const sessionId = sessionOf(request);
+    // Yetki önce (kısa işlem); hız sınırı işlem DIŞINDA: sınırlayıcı ana havuzu kullanır, işlem içinden çağrılırsa
+    // eşzamanlı isteklerde havuz kendini kilitler (inceleme bulgusu, support.ts ile aynı düzen).
+    const who = await inTenant(request, 'organization.read', async (tx, ctx) => {
+      if (!(await mayExport(tx, ctx))) throw new HttpError(403, 'forbidden', 'not allowed for your role');
+      return ctx;
+    });
+    parse(RequestBody, request.body ?? {});
+    const ok = await limiter.take('export:user:h', who.userId, HOUR, limits.requestsPerUserHour)
+      && await limiter.take('export:user:d', who.userId, DAY, limits.requestsPerUserDay)
+      && await limiter.take('export:org:d', who.tenantId, DAY, limits.requestsPerOrgDay);
+    if (!ok) throw new HttpError(429, 'rate_limited', 'too many export requests; try again later');
     const result = await inTenant(request, 'organization.read', async (tx, ctx) => {
       if (!(await mayExport(tx, ctx))) throw new HttpError(403, 'forbidden', 'not allowed for your role');
-      parse(RequestBody, request.body ?? {});
-      const ok = await limiter.take('export:user:h', ctx.userId, HOUR, limits.requestsPerUserHour)
-        && await limiter.take('export:user:d', ctx.userId, DAY, limits.requestsPerUserDay)
-        && await limiter.take('export:org:d', ctx.tenantId, DAY, limits.requestsPerOrgDay);
-      if (!ok) throw new HttpError(429, 'rate_limited', 'too many export requests; try again later');
       const e = await estimate(tx, ctx.tenantId, ctx.role);
       if (e.bytes > limits.maxBytes) throw new HttpError(413, 'export_too_large', 'the export is larger than the allowed size');
       const ticket = randomBytes(32).toString('base64url');
@@ -395,7 +409,11 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
     const sessionId = sessionOf(request);
     const q = TicketQuery.safeParse(request.query);
     const createdAt = new Date();
-    const { ctx, ticketId } = await inTenant(request, 'organization.read', async (tx, ctx) => {
+    let reserved: string | null = null;
+    const release = () => { if (reserved) { active.delete(reserved); reserved = null; } };
+    let granted;
+    try {
+      granted = await inTenant(request, 'organization.read', async (tx, ctx) => {
       const key = q.success ? hash(q.data.ticket) : '';
       const tk = tickets.get(key);
       // Bilet yalnız onu alan kullanıcının aynı oturumunda ve aynı organizasyonda geçer; uymayan istek bileti yakmaz.
@@ -403,7 +421,10 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
         throw new HttpError(403, 'export_ticket_invalid', 'the download link is invalid or expired; start the export again');
       }
       if (!(await mayExport(tx, ctx))) { tickets.delete(key); throw new HttpError(403, 'forbidden', 'not allowed for your role'); }
+      // Yuva, denetimle AYNI eşzamanlı adımda ayrılır (arada await yok); her yolda bırakılır.
       if (active.size >= limits.maxConcurrent || active.has(ctx.tenantId)) throw new HttpError(429, 'export_busy', 'another export is running; try again shortly');
+      active.add(ctx.tenantId);
+      reserved = ctx.tenantId;
       tickets.delete(key);
       await audit(tx, {
         tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'export.downloaded', targetType: 'organization', targetId: ctx.tenantId,
@@ -411,19 +432,50 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
       });
       return { ctx, ticketId: tk.id };
     });
+    } catch (error) {
+      release();
+      throw error;
+    }
+    const { ctx, ticketId } = granted;
 
-    active.add(ctx.tenantId);
+    // Geri basınç (inceleme bulgusu): parçalar en çok 64 KiB; akış + yanıt + soket arabelleği 1 MiB'ı aşınca yazıcı
+    // bekler. İstemci idleTimeoutSeconds boyunca okumazsa ya da toplam süre aşılırsa akış kesilir; işlem geri alınır.
     const out = new PassThrough({ highWaterMark: 256 * 1024 });
-    reply.raw.on('close', () => { if (!reply.raw.writableFinished) out.destroy(); });
+    const raw = reply.raw;
+    let abortReason: string | null = null;
+    const abort = (why: string) => {
+      if (abortReason) return;
+      abortReason = why;
+      out.destroy();
+      raw.destroy();
+    };
+    raw.on('close', () => { if (!raw.writableFinished) abort('client went away'); });
+    const overall = setTimeout(() => abort('export took too long'), limits.maxDurationSeconds * 1000);
+    overall.unref();
+    const buffered = () => out.writableLength + out.readableLength + (raw.writableLength ?? 0) + (raw.socket?.writableLength ?? 0);
+    const waitForRoom = () => new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(idle);
+        out.off('drain', done); out.off('close', done);
+        raw.off('drain', done); raw.off('close', done); raw.socket?.off('drain', done);
+        resolve();
+      };
+      const idle = setTimeout(() => { abort('client stopped reading'); done(); }, limits.idleTimeoutSeconds * 1000);
+      out.once('drain', done); out.once('close', done);
+      raw.once('drain', done); raw.once('close', done); raw.socket?.once('drain', done);
+    });
+    const CHUNK = 64 * 1024;
+    const ROOM = 1024 * 1024;
     const sink = async (chunk: Buffer) => {
-      if (out.destroyed) throw new Error('client went away');
-      if (!out.write(chunk)) {
-        await new Promise<void>((resolve) => { out.once('drain', resolve); out.once('close', resolve); });
-        if (out.destroyed) throw new Error('client went away');
+      for (let i = 0; i < chunk.length; i += CHUNK) {
+        if (abortReason || out.destroyed) throw new Error(abortReason ?? 'client went away');
+        out.write(chunk.subarray(i, i + CHUNK));
+        while (!abortReason && !out.destroyed && buffered() > ROOM) await waitForRoom();
       }
+      if (abortReason || out.destroyed) throw new Error(abortReason ?? 'client went away');
     };
     const zip = new ZipWriter(sink, createdAt);
-    db.transaction(async (tx) => {
+    options.exportDb.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.user_id', ${ctx.userId}, true), set_config('app.tenant_id', ${ctx.tenantId}, true)`);
       await writeExport(tx, ctx, zip, { store: options.store, scanner: options.scanner, createdAt, maxBytes: limits.maxBytes });
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' }).then(
@@ -432,14 +484,16 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
         request.log.warn({ export: { ticketId, bytes: zip.bytesWritten, error: error instanceof Error ? error.message : 'error' } }, 'export stream aborted');
         out.destroy(error instanceof Error ? error : new Error('export failed'));
       },
-    ).finally(() => active.delete(ctx.tenantId));
+    ).finally(() => { clearTimeout(overall); release(); });
 
     const stamp = createdAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
     reply
       .header('content-type', 'application/zip')
       .header('content-disposition', `attachment; filename="accrora-export-${ctx.tenantId.slice(0, 8)}-${stamp}.zip"`)
       .header('cache-control', 'no-store')
-      .header('x-content-type-options', 'nosniff');
+      .header('x-content-type-options', 'nosniff')
+      // Kenar vekili (nginx) yanıtı ara belleğe/geçici dosyaya almasın, doğrudan aktarsın (K123: geçici dosya yok).
+      .header('x-accel-buffering', 'no');
     return reply.send(out);
   });
 }

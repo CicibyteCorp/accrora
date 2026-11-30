@@ -117,7 +117,8 @@ export function redactRequestUrl(url: string): string {
     } catch {
       name = key;
     }
-    return isAuth || /token/i.test(name) || OAUTH_QUERY_SECRETS.test(name) ? `${key}=[redacted]` : pair;
+    // Dışa aktarma indirme bileti (K123) de belirteçtir.
+    return isAuth || /token|ticket/i.test(name) || OAUTH_QUERY_SECRETS.test(name) ? `${key}=[redacted]` : pair;
   });
   return `${outPath}?${pairs.join('&')}`;
 }
@@ -307,6 +308,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   const { db, pool } = createDb(options.databaseUrl);
+  // Dışa aktarma anlık görüntüleri ayrı küçük havuzda (K123): uzun indirme ana havuzu tutmaz.
+  const exportDb = createDb(options.databaseUrl, { max: 2, applicationName: 'accrora-api-export', connectionTimeoutMillis: 5000 });
   const mail = new MailService({ db, mailer: options.mailer, log: app.log, ...(options.mailLimits ? { limits: options.mailLimits } : {}) });
   mailRegistry.set(app, mail);
   // Parola işlemleri için kullanıcı başına oturum kilidi: ayrı küçük havuz (ana havuzu tıkayıp kilitlenmesin).
@@ -316,6 +319,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     // Arka planda bekleyen gönderimler bitmeden veritabanı havuzu kapanmaz.
     await mail.idle();
     await lockPool.end();
+    await exportDb.pool.end();
     await pool.end();
   });
 
@@ -749,6 +753,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     db, store: new AttachmentStore(options.attachmentsDir), quarantine: new QuarantineStore(options.quarantineDir),
     scanner: options.scanner, auth, mail, publicWebUrl, limiter,
     support: { gate: platformGate, release: options.release ?? null, ...(options.supportLimits ? { limits: options.supportLimits } : {}) },
+    exportDb: exportDb.db,
     ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
   });
   return app;

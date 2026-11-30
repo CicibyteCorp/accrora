@@ -49,6 +49,8 @@ export interface V1Options {
   support: { gate: PlatformGate | null; release: string | null; limits?: Partial<SupportLimits> };
   /** Veri dışa aktarma sınırları (K123; varsayılan export.ts defaultExportLimits). */
   exportLimits?: Partial<ExportLimits>;
+  /** Dışa aktarma anlık görüntüleri için ayrı küçük havuz. */
+  exportDb: Db;
 }
 
 interface SessionUser {
@@ -476,7 +478,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   await registerReports(app, inTenant);
   await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
   registerExport(app, {
-    db, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,
+    db, exportDb: options.exportDb, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,
     ...(options.exportLimits ? { limits: options.exportLimits } : {}),
   });
   await registerSupport(app, {
