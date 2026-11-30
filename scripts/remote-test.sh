@@ -59,7 +59,7 @@ else
 fi
 if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
 if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
-if [ -n "${ACCRORA_TEST_FILES:-}" ]; then cd apps/api && exec node --test --test-concurrency=1 $ACCRORA_TEST_FILES; fi
+if [ -n "${ACCRORA_TEST_FILES:-}" ]; then cd apps/api && exec node --test --test-concurrency=1 --test-timeout=120000 --test-force-exit $ACCRORA_TEST_FILES; fi
 if [ -n "${ACCRORA_WEB_TEST_FILES:-}" ]; then cd apps/web && exec node --test --test-concurrency=1 $ACCRORA_WEB_TEST_FILES; fi
 # E2E_ONLY: kopyadaki web birim testleri derlemeye girmez (next build tip denetimi önce-başarısız testlerde durmasın).
 if [ "${ACCRORA_E2E_ONLY:-}" != 1 ]; then pnpm typecheck; pnpm test; else rm -rf apps/web/test; fi
