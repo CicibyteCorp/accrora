@@ -50,8 +50,11 @@ after(async () => {
   await within((async () => { await t?.close(); await db?.close(); })(), 12_000);
 });
 
+// Dışa aktarma havuzunun açık işlemleri. Test rolü başka oturumların durumunu göremez (pg_stat_activity'de
+// "insufficient privilege"); açık işlem pg_locks'taki virtualxid kilidinden anlaşılır.
 const openExportTx = async () => (await db.owner.query<{ n: number }>(
-  `select count(*)::int n from pg_stat_activity where datname = current_database() and application_name like 'accrora-api%' and xact_start is not null and query ilike '%accrora_export%'`)).rows[0]!.n;
+  `select count(distinct a.pid)::int n from pg_stat_activity a join pg_locks l on l.pid = a.pid and l.locktype = 'virtualxid'
+   where a.datname = current_database() and a.application_name = 'accrora-api-export'`)).rows[0]!.n;
 
 describe('review findings', () => {
   test('2) parallel downloads of one organization: exactly one 200', async () => {
@@ -104,7 +107,7 @@ describe('review findings', () => {
     const grown = (process.memoryUsage().arrayBuffers - mem0) / 1048576;
     const open = await openExportTx();
     assert.ok(grown < 25, `buffered ${grown.toFixed(1)} MB in process memory while the client was paused`);
-    assert.equal(open, 1, 'the export is still waiting for the client (backpressure), not finished in memory');
+    assert.equal(open, 1, `the export is still waiting for the client (backpressure), not finished in memory`);
     // Boşta kalma sınırı (3 sn): akış kesilir, işlem geri alınır, yuva bırakılır.
     await sleep(4500);
     assert.equal(await openExportTx(), 0, 'no transaction held after the idle limit');
