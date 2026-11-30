@@ -421,4 +421,4 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] Gerçek hesapla canlıda ve kenar vekili üzerinden büyük indirme henüz denenmedi
 - [ ] Arşiv `attachment.storage_key` ve `organization.billing_account_id` iç alanlarını da içeriyor
 - [ ] Çok yavaş indiren istemci iki eşzamanlı yuvadan birini en çok 30 dakika tutabilir
-- [ ] Defter ayarlarında "onay iste" kutusunun masaüstü yerleşimi bozuk (dışa aktarmadan önce de vardı)
+- [x] Defter ayarlarında "onay iste" kutusunun masaüstü yerleşimi bozuk (dışa aktarmadan önce de vardı) — düzeltildi ve yayında (`248237f`; Playwright 103 geçti 5 atlandı; muhasebeci izni ve destek iç not kutusunun görünümü ayrıca doğrulanmadı)
