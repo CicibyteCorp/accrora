@@ -407,3 +407,10 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum: 4/4 yakalandı)
 - [ ] Başkasının önceden açtığı adresle yeniden kayıt yeni e-posta göndermiyor; adres sahibi parola sıfırlamayla alıyor
 - [ ] `site.css` hâlâ `system-ui` yazı tipini başa koyuyor; site menüsünde Türkçe harfler başka yazı tipinden çiziliyor
+
+## Destek talepleri — yayın (2026-11-30)
+
+- [x] Bağımsız doğrulama `b30db16`: güvenlik sondası 4/4, Playwright 93 geçti 5 atlandı. Tam testler ve duman yayın derlemesinde koşar. Kurucu gizlilik metnini görüp yayını onayladı
+- [ ] Mutasyon denetimi bağımsız doğrulamada tekrarlanmadı (kodlayan oturum `b13c371` üzerinde: 6/6 yakalandı)
+- [ ] Destek kayıtlarının saklama süresi belirlenmedi; silme istekleri e-postayla gelir ve elle karşılanır
+- [ ] Destek gizlilik metni hukukçu incelemesinden geçmedi
