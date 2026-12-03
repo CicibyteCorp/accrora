@@ -718,7 +718,7 @@ export const en = {
   "import.kind.accounts": "Chart of accounts",
   "import.kind.contacts": "Contacts (customers and suppliers)",
   "import.file.label": "CSV file",
-  "import.file.help": "CSV only (not .xlsx). UTF-8 or Windows-1254 (Turkish Excel); comma, semicolon or tab separated; first row is the header; up to 2 MB and 5,000 rows. The file itself is not stored; the rows are kept for the preview for at most 24 hours.",
+  "import.file.help": "CSV only (not .xlsx). UTF-8 or Windows-1254 (Turkish Excel); comma, semicolon or tab separated; first row is the header; up to 2 MB and 5,000 rows. The file itself is not stored; the rows are kept for the preview for at most {hours} hours.",
   "import.upload.button": "Upload and continue",
   "import.uploaded": "{rows} rows read from {file} ({encoding}, separator {delimiter}).",
   "import.delimiter.comma": "comma",

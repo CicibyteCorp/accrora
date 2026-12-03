@@ -4,6 +4,7 @@
 // dosyadaki hücreler yalnız metin olarak çizilir (React kaçışı), formül olarak yorumlanmaz.
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, type ImportBatch, type ImportKind, type ImportMapping, type ImportPreview, type ImportSummary } from '@accrora/api-client';
+import { IMPORT_PREVIEW_TTL_SECONDS } from '@accrora/core';
 import { catalogs, t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { EmptyState, PageHead, TableScroll } from '../app/ui.tsx';
@@ -128,7 +129,7 @@ export function ImportScreen({ locale, id }: { locale: Locale; id: string }) {
             {t(locale, 'import.file.label')}
             <input name="file" type="file" accept=".csv,text/csv" required aria-describedby="import-file-help" data-testid="import-file" />
           </label>
-          <p className="muted" id="import-file-help">{t(locale, 'import.file.help')}</p>
+          <p className="muted" id="import-file-help">{t(locale, 'import.file.help', { hours: IMPORT_PREVIEW_TTL_SECONDS / 3600 })}</p>
           <div><button className="button primary" type="submit" disabled={busy} data-testid="import-upload">{t(locale, 'import.upload.button')}</button></div>
         </form>
       )}

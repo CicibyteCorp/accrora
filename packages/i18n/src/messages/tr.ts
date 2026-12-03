@@ -718,7 +718,7 @@ export const tr = {
   "import.kind.accounts": "Hesap planı",
   "import.kind.contacts": "Kişiler (müşteriler ve tedarikçiler)",
   "import.file.label": "CSV dosyası",
-  "import.file.help": "Yalnız CSV (.xlsx değil). UTF-8 veya Windows-1254 (Türkçe Excel); virgül, noktalı virgül veya sekmeyle ayrılmış; ilk satır başlık; en çok 2 MB ve 5.000 satır. Dosyanın kendisi saklanmaz; satırlar önizleme için en çok 24 saat tutulur.",
+  "import.file.help": "Yalnız CSV (.xlsx değil). UTF-8 veya Windows-1254 (Türkçe Excel); virgül, noktalı virgül veya sekmeyle ayrılmış; ilk satır başlık; en çok 2 MB ve 5.000 satır. Dosyanın kendisi saklanmaz; satırlar önizleme için en çok {hours} saat tutulur.",
   "import.upload.button": "Yükle ve devam et",
   "import.uploaded": "{file} dosyasından {rows} satır okundu ({encoding}, ayırıcı {delimiter}).",
   "import.delimiter.comma": "virgül",

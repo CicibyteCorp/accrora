@@ -2,11 +2,11 @@
 // uygula (tek işlem, hep ya da hiç) → geri al. Türler: hesap planı ve kişiler. Yalnız sahip/yönetici (`import.manage`).
 // Ham dosya saklanmaz; önizleme için ayrıştırılmış hücreler en çok `ttlSeconds` tutulur (K137).
 import { createHash } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { fromNodeHeaders } from 'better-auth/node';
 import { and, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { accountSubtypes, isAccountType, normalBalance, type AccountType } from '@accrora/core';
+import { accountSubtypes, IMPORT_PREVIEW_TTL_SECONDS, isAccountType, normalBalance, type AccountType } from '@accrora/core';
 import type { Role } from '@accrora/api-client/contract';
 import { audit } from './audit.ts';
 import type { Auth } from './auth.ts';
@@ -37,7 +37,7 @@ export const defaultImportLimits: Readonly<ImportLimits> = Object.freeze({
   maxRows: 5000,
   uploadsPerUserHour: 30,
   uploadsPerOrgDay: 200,
-  ttlSeconds: 24 * 3600,
+  ttlSeconds: IMPORT_PREVIEW_TTL_SECONDS,
 });
 
 export const importKinds = ['accounts', 'contacts'] as const;
@@ -220,9 +220,17 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
   const limits: ImportLimits = { ...defaultImportLimits, ...options.limits };
   const base = '/v1/organizations/:id/imports';
 
-  // Süresi dolan önizleme verisi saatlik ve her içe aktarma isteğinde boşaltılır (K137).
-  const purge = () => db.execute(sql`select app.import_purge_expired()`);
-  const timer = setInterval(() => { purge().catch((error) => app.log.warn({ err: error }, 'import purge failed')); }, 3600_000);
+  // Süresi dolan önizleme verisi saatlik ve her yüklemenin başında boşaltılır (K137). Ana havuz bir işlemin İÇİNDEN
+  // hiç çağrılmaz (iç içe havuz kilitlenmesi, inceleme bulgusu): bu çağrı yalnız işlem dışında, tek başına çalışır.
+  // İstek içinde süresi dolan parti, aynı işlemin bağlantısıyla (expireIfDue) boşaltılır.
+  const purge = async () => {
+    try {
+      await db.execute(sql`select app.import_purge_expired()`);
+    } catch (error) {
+      app.log.warn({ err: error }, 'import purge failed');
+    }
+  };
+  const timer = setInterval(() => { void purge(); }, 3600_000);
   timer.unref();
   app.addHook('onClose', async () => clearInterval(timer));
 
@@ -233,12 +241,25 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
   };
 
   const view = (b: BatchRow) => ({
-    id: b.id, kind: b.kind, status: b.status, fileName: b.file_name, encoding: b.encoding, delimiter: b.delimiter,
+    id: b.id, kind: b.kind, status: due(b) ? 'expired' : b.status, fileName: b.file_name, encoding: b.encoding, delimiter: b.delimiter,
     rowCount: b.row_count, headers: b.headers, summary: b.summary, mapping: b.mapping,
-    sample: (b.staged_rows ?? []).slice(0, 5).map(([, cells]) => cells),
+    sample: due(b) ? [] : (b.staged_rows ?? []).slice(0, 5).map(([, cells]) => cells),
     suggestedMapping: suggestMapping(b.kind, b.headers),
     createdAt: iso(b.created_at)!, expiresAt: iso(b.expires_at)!, appliedAt: iso(b.applied_at), undoneAt: iso(b.undone_at),
   });
+
+  const due = (b: BatchRow) => b.status === 'staged' && new Date(b.expires_at).getTime() <= Date.now();
+
+  /** Süresi dolmuş hazırlık partisini aynı işlemde boşaltır; true dönerse çağıran 410 yanıtını işlemi geri almadan verir. */
+  async function expireIfDue(tx: Tx, b: BatchRow): Promise<boolean> {
+    if (b.status === 'expired') return true;
+    if (!due(b)) return false;
+    await tx.execute(sql`update app.import_batch set status = 'expired', staged_rows = null, headers = '[]'::jsonb
+      where tenant_id = ${b.tenant_id}::uuid and id = ${b.id}::uuid and status = 'staged'`);
+    return true;
+  }
+  const EXPIRED = Symbol('expired');
+  const expiredReply = (reply: FastifyReply) => reply.status(410).send({ error: { code: 'import_expired', message: 'the import preview expired; upload the file again' } });
 
   async function load(tx: Tx, tenantId: string, id: string, lock = false): Promise<BatchRow> {
     const r = await tx.execute<BatchRow>(sql`select * from app.import_batch where tenant_id = ${tenantId}::uuid and id = ${id}::uuid ${lock ? sql`for update` : sql``}`);
@@ -307,6 +328,7 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
     if (!Buffer.isBuffer(body)) throw new HttpError(415, 'unsupported_media_type', 'send the file as application/octet-stream');
     if (body.length > limits.maxBytes) throw new HttpError(413, 'file_too_large', 'the file is too large');
     const who = await inTenant(request, 'import.manage', async (_tx, ctx) => ctx);
+    await purge();
     const ok = await limiter.take('import:user:h', who.userId, 3600, limits.uploadsPerUserHour)
       && await limiter.take('import:org:d', who.tenantId, 86400, limits.uploadsPerOrgDay);
     if (!ok) throw new HttpError(429, 'rate_limited', 'too many imports; try again later');
@@ -329,7 +351,6 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
       raw = '';
     }
     const created = await inTenant(request, 'import.manage', async (tx, ctx) => {
-      await purge();
       const dup = await tx.execute(sql`select 1 from app.import_batch where tenant_id = ${ctx.tenantId}::uuid and kind = ${kind}
         and content_sha256 = ${digest} and status = 'applied'`);
       if (dup.rows.length) throw duplicateImport();
@@ -364,7 +385,6 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
 
   app.get(base, async (request) =>
     inTenant(request, 'import.manage', async (tx, ctx) => {
-      await purge();
       const r = await tx.execute<BatchRow>(sql`select * from app.import_batch where tenant_id = ${ctx.tenantId}::uuid order by created_at desc limit 50`);
       return r.rows.map((b) => {
         const v = view(b);
@@ -375,27 +395,30 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
 
   app.get(`${base}/:batchId`, async (request) =>
     inTenant(request, 'import.manage', async (tx, ctx) => {
-      await purge();
-      return view(await load(tx, ctx.tenantId, idParam(request, 'batchId')));
+      const b = await load(tx, ctx.tenantId, idParam(request, 'batchId'));
+      await expireIfDue(tx, b);
+      return view(b);
     }));
 
-  app.post(`${base}/:batchId/preview`, async (request) =>
-    inTenant(request, 'import.manage', async (tx, ctx) => {
-      await purge();
+  app.post(`${base}/:batchId/preview`, async (request, reply) => {
+    const out = await inTenant(request, 'import.manage', async (tx, ctx) => {
       const b = await load(tx, ctx.tenantId, idParam(request, 'batchId'));
       const body = parse(MappingBody, request.body);
+      if (await expireIfDue(tx, b)) return EXPIRED;
       const rows = staging(b);
       checkMapping(b.kind, b.headers, body.mapping);
       const result = validate(b.kind, b.headers, rows, body.mapping, await existing(tx, ctx.tenantId, b.kind));
       return { ...result, items: result.items.slice(0, 500) };
-    }));
+    });
+    return out === EXPIRED ? expiredReply(reply) : out;
+  });
 
-  app.post(`${base}/:batchId/apply`, async (request) =>
-    inTenant(request, 'import.manage', async (tx, ctx) => {
-      await purge();
+  app.post(`${base}/:batchId/apply`, async (request, reply) => {
+    const out = await inTenant(request, 'import.manage', async (tx, ctx) => {
       const batchId = idParam(request, 'batchId');
       const b = await load(tx, ctx.tenantId, batchId, true);
       const body = parse(ApplyBody, request.body);
+      if (await expireIfDue(tx, b)) return EXPIRED;
       const rows = staging(b);
       checkMapping(b.kind, b.headers, body.mapping);
       const dup = await tx.execute(sql`select 1 from app.import_batch where tenant_id = ${ctx.tenantId}::uuid and kind = ${b.kind}
@@ -426,7 +449,9 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
         metadata: { kind: b.kind, ...summary }, ...meta(request),
       });
       return { id: batchId, status: 'applied' as const, ...summary };
-    }));
+    });
+    return out === EXPIRED ? expiredReply(reply) : out;
+  });
 
   // Geri alma (K136): kullanılmamış hesap silinir; geçmişi veya bağı olan hesap arşivlenir (A12); kişiler arşivlenir.
   app.post(`${base}/:batchId/undo`, async (request) =>
