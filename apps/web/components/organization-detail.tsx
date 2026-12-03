@@ -124,7 +124,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
 
       {manager && (
         <>
-          <form className="stack card" onSubmit={onInvite}>
+          <form className="stack card" onSubmit={onInvite} id="members">
             <h2>{t(locale, 'org.invite.title')}</h2>
             <label>
               {t(locale, 'org.invite.email')}

@@ -33,6 +33,8 @@ export const authUser = pgTable('auth_user', {
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
   twoFactorEnabled: boolean('two_factor_enabled').default(false),
+  /** Kullanıcı türü (K147, 0026): business | accountant | advisor | null. Yetki vermez. */
+  accountType: text('account_type'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 });

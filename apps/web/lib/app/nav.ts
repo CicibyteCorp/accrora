@@ -75,6 +75,9 @@ export function appNav(locale: Locale, pathname: string, section: NavSectionHint
     : null;
   const general = ([
     ['organizations', `/${locale}/organizations`, 'nav.organizations', 'orgs'],
+    // Müşteri paneli ve hesap türü/rehber profili (K148, K147): herkese görünür; tür yetki vermez, panel yalnız üyelikleri gösterir.
+    ['clients', `/${locale}/clients`, 'nav.clients', 'team'],
+    ['profile', `/${locale}/account/profile`, 'nav.profile', 'contacts'],
     ['security', `/${locale}/account/security`, 'nav.security', 'security'],
   ] as const).map(([key, href, label, icon]): NavItem => {
     const current = mark(path, href, true);

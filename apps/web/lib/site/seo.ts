@@ -35,6 +35,11 @@ export function guidePath(locale: Locale, id: GuideId | null): string {
   return id ? `/${locale}/guides/${id}` : `/${locale}/guides`;
 }
 
+/** Muhasebeci ve mali müşavir rehberi (K150): herkese açık site sayfası; alt yolu yok. */
+export function directoryPath(locale: Locale): string {
+  return `/${locale}/directory`;
+}
+
 function isGuidePath(p: string): boolean {
   const m = /^\/([a-z]{2})\/guides(?:\/([^/]+))?$/.exec(p);
   return Boolean(m && (locales as readonly string[]).includes(m[1]!) && (m[2] === undefined || isGuideId(m[2])));
@@ -43,7 +48,8 @@ function isGuidePath(p: string): boolean {
 /** Dizinlenebilir herkese açık sayfa: tanıtım sayfaları ve var olan rehberler (bilinmeyen rehber yolu değil). */
 export function isMarketingPath(pathname: string): boolean {
   const p = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
-  return locales.some((l) => marketingSlugs.some((s) => marketingPath(l, s) === p)) || isGuidePath(p);
+  return locales.some((l) => marketingSlugs.some((s) => marketingPath(l, s) === p)) || isGuidePath(p)
+    || locales.some((l) => directoryPath(l) === p);
 }
 
 /** X-Robots-Tag değeri; null = başlık yok (dizinlenebilir). */
@@ -63,6 +69,8 @@ export function robotsRules(publicWebUrl: string | undefined): RobotsRules {
   for (const l of locales) for (const s of marketingSlugs) allow.push(s ? marketingPath(l, s) : `/${l}$`);
   // Rehberler (K143): dizin ve her rehber açıkça listelenir; bilinmeyen rehber yolu 404 ve noindex döner.
   for (const l of locales) for (const id of [null, ...guideIds]) allow.push(guidePath(l, id));
+  // Rehber (dizin) sayfası (K150); girişler tarayıcıda yüklenir, sayfa kabuğu dizinlenir.
+  for (const l of locales) allow.push(directoryPath(l));
   return { rules: { userAgent: '*', allow, disallow: ['/'] }, sitemap: `${PRODUCTION_ORIGIN}/sitemap.xml` };
 }
 
@@ -102,6 +110,8 @@ export function sitemapEntries(publicWebUrl: string | undefined): { url: string;
       const a = guideAlternates(publicWebUrl, l, id);
       out.push({ url: a.canonical, alternates: { languages: a.languages } });
     }
+    const origin = siteOrigin(publicWebUrl);
+    out.push({ url: origin + directoryPath(l), alternates: { languages: { tr: origin + directoryPath('tr'), en: origin + directoryPath('en'), 'x-default': origin + directoryPath('tr') } } });
   }
   return out;
 }

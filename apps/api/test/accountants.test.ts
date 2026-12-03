@@ -259,8 +259,8 @@ describe('directory (K149–K152)', () => {
     const anon = new Session(t, nextIp());
     assert.equal((await anon.get('/v1/directory')).json().items.some((e: { id: string }) => e.id === entryId), false);
     const mine = await pro.get('/v1/directory/me');
-    assert.equal(mine.json().published, false);
-    assert.equal(mine.json().displayName, 'Ayşe Defter', 'data kept');
+    assert.equal(mine.json().profile.published, false);
+    assert.equal(mine.json().profile.displayName, 'Ayşe Defter', 'data kept');
     const raw = await db.owner.query('select count(*)::int as n from app.directory_profile where id = $1', [entryId]);
     assert.equal(raw.rows[0].n, 1);
     assert.equal((await pro.post('/v1/directory/me/publish', {})).statusCode, 200);

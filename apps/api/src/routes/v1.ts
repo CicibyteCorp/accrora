@@ -11,6 +11,7 @@ import {
   ChangeRoleBody,
   CreateInvitationBody,
   CreateOrganizationBody,
+  SetAccountTypeBody,
   UpdateOrganizationBody,
   UpdateOrganizationSettingsBody,
   type InvitableRole,
@@ -37,6 +38,7 @@ import type { PlatformGate } from '../platform.ts';
 import { registerSupport, type SupportLimits } from '../support.ts';
 import { registerExport, type ExportLimits } from '../export.ts';
 import { registerImport, type ImportLimits } from '../import.ts';
+import { registerDirectory, type DirectoryLimits } from '../directory.ts';
 
 export interface V1Options {
   db: Db;
@@ -53,6 +55,8 @@ export interface V1Options {
   exportLimits?: Partial<ExportLimits>;
   /** İçe aktarma sınırları (K134; varsayılan import.ts defaultImportLimits). */
   importLimits?: Partial<ImportLimits>;
+  /** Rehber hız sınırları (K152; varsayılan directory.ts defaultDirectoryLimits). */
+  directoryLimits?: Partial<DirectoryLimits>;
   /** Dışa aktarma anlık görüntüleri için ayrı küçük havuz. */
   exportDb: Db;
 }
@@ -105,7 +109,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   app.addHook('preHandler', async (request) => {
     const route = request.routeOptions.url;
     // Oturumsuz uçlar: sağlık ve hangi giriş yöntemlerinin açık olduğu (Google, K86).
-    if (!route?.startsWith('/v1/') || route === '/v1/health' || route === '/v1/auth/providers') return;
+    // Muhasebeci/mali müşavir rehberinin herkese açık listesi (K150) de oturumsuzdur.
+    if (!route?.startsWith('/v1/') || route === '/v1/health' || route === '/v1/auth/providers' || route === '/v1/directory') return;
     // Platform paneli kendi kapısını uygular (src/platform.ts): oturumsuz istek de 401 değil, eksik rota gibi 404 (K110).
     if (route.startsWith('/v1/platform/')) return;
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
@@ -167,8 +172,46 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   // ---------------------------------------------------------------- kullanıcı
   app.get('/v1/me', async (request) => {
     const me = user(request);
+    const [type] = await db.select({ accountType: authUser.accountType }).from(authUser).where(eq(authUser.id, me.id));
     const organizations = await withContext(db, { userId: me.id }, (tx) => organizationsOf(tx, me.id));
-    return { user: me, organizations };
+    return { user: { ...me, accountType: type?.accountType ?? null }, organizations };
+  });
+
+  // Kullanıcı türü (K147): yalnız görünüm ve gezinti; hiçbir yetki kararı bu değeri okumaz (permissions.ts, RLS).
+  app.put('/v1/me/account-type', async (request) => {
+    const me = user(request);
+    const { accountType } = parse(SetAccountTypeBody, request.body);
+    await db.update(authUser).set({ accountType, updatedAt: new Date() }).where(eq(authUser.id, me.id));
+    return { accountType };
+  });
+
+  // Müşteri paneli (K148): yalnız üyelik + RLS'nin zaten gösterdiği veri. Her organizasyon için kiracı bağlamı aynı işlemde
+  // değiştirilir (setTenant); sayılar ledger_reader politikasından geçer. Onay sayısı yalnız onaylayabilen role (ledger.approve)
+  // ve dört göz kuralıyla (kullanıcının katkıda bulunmadığı onay bekleyen kayıtlar); aksi null. Son etkinlik: görülebilen
+  // yevmiye kayıtlarının en son değişikliği (belgeler ve faturalar yevmiye kaydı üretir).
+  app.get('/v1/me/clients', async (request) => {
+    const me = user(request);
+    const items = await withContext(db, { userId: me.id }, async (tx) => {
+      const orgs = await organizationsOf(tx, me.id);
+      const out = [];
+      for (const o of orgs.slice(0, 500)) {
+        await setTenant(tx, o.id);
+        const r = await tx.execute<{ role: Role | null; pending: number; last: Date | string | null }>(sql`
+          select app.member_role(${o.id}::uuid) as role,
+                 (select count(*)::int from journal_entry where tenant_id = ${o.id}::uuid and status = 'pending_approval'
+                     and not (${me.id} = any(contributors))) as pending,
+                 (select max(updated_at) from journal_entry where tenant_id = ${o.id}::uuid) as last`);
+        const row = r.rows[0];
+        if (!row?.role) continue;
+        out.push({
+          id: o.id, displayName: o.displayName, country: o.country, baseCurrency: o.baseCurrency, role: row.role,
+          pendingApprovals: can(row.role, 'ledger.approve') ? Number(row.pending) : null,
+          lastActivityAt: row.last ? iso(row.last) : null,
+        });
+      }
+      return out;
+    });
+    return { items };
   });
 
   // ---------------------------------------------------------------- oturumlar (K75)
@@ -538,6 +581,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     db, exportDb: options.exportDb, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,
     ...(options.exportLimits ? { limits: options.exportLimits } : {}),
   });
+  registerDirectory(app, { db, limiter: options.limiter, ...(options.directoryLimits ? { limits: options.directoryLimits } : {}) });
   registerImport(app, {
     db, auth, inTenant, limiter: options.limiter, scanner: options.scanner, quarantine: options.quarantine, meta,
     ...(options.importLimits ? { limits: options.importLimits } : {}),

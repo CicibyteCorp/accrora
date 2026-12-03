@@ -8,6 +8,7 @@ import { api } from '../lib/api.ts';
 import { AppIcon } from './app/icons.tsx';
 import { EmptyState, PageHead } from './app/ui.tsx';
 import { RegionFields, type RegionValues } from './region-fields.tsx';
+import { AccountTypePrompt } from './account-type-prompt.tsx';
 
 export function Organizations({ locale }: { locale: Locale }) {
   const router = useRouter();
@@ -47,6 +48,7 @@ export function Organizations({ locale }: { locale: Locale }) {
   return (
     <div className="stack wide">
       <PageHead title={t(locale, 'org.list.title')} />
+      <AccountTypePrompt locale={locale} />
       {error && <p className="error" role="alert">{error}</p>}
       {orgs && orgs.length === 0 && <EmptyState icon="orgs" text={t(locale, 'org.list.empty')} />}
       {orgs && orgs.length > 0 && (
@@ -60,7 +62,7 @@ export function Organizations({ locale }: { locale: Locale }) {
           ))}
         </ul>
       )}
-      <form className="stack card" onSubmit={onCreate}>
+      <form className="stack card" onSubmit={onCreate} id="create">
         <h2>{t(locale, 'org.create.title')}</h2>
         <label>
           {t(locale, 'org.create.displayName')}

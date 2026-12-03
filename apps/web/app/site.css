@@ -547,3 +547,20 @@ body:has(.zm) { background: #fff; color: #0d1b2a; }
   .zm *, .zm *::before, .zm *::after { animation: none !important; transition: none !important; }
   html:has(.zm) { scroll-behavior: auto; }
 }
+
+/* ---------- Muhasebeci ve mali müşavir rehberi (K149–K152) ---------- */
+.zm .zm-directory { display: grid; gap: 24px; }
+.zm .zm-directory-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px; align-items: end; }
+.zm .zm-directory-filters label { display: grid; gap: 6px; font-weight: 600; font-size: 0.92rem; color: var(--z-ink); }
+.zm .zm-directory-filters input, .zm .zm-directory-filters select {
+  font: inherit; font-weight: 400; min-height: 46px; padding: 0 12px; border-radius: 12px; width: 100%; box-sizing: border-box;
+  border: 1.5px solid var(--z-line); background: var(--z-paper); color: var(--z-ink);
+}
+.zm .zm-directory-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; }
+.zm .zm-directory-entry { display: grid; gap: 6px; align-content: start; overflow-wrap: anywhere; }
+.zm .zm-directory-entry h2 { font-size: 1.15rem; margin: 0; }
+.zm .zm-directory-entry p { margin: 0; color: var(--z-ink); }
+.zm .zm-directory-meta { font-weight: 600; }
+.zm .zm-directory-contact { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.zm .zm-directory-entry a { color: var(--z-link); }
+.zm .zm-directory-unverified { font-size: 0.85rem; font-weight: 700; color: var(--z-danger); }

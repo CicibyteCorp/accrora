@@ -465,3 +465,12 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [x] Bağımsız doğrulama `a6b72a4`: referans uç durumları (guide:/rule:, 19 durum) ve veritabanı CHECK'i, kötü adres sondaları (404), site haritası, ham yer tutucu yok; tam testler (core 63, web 106, API 627) geçti; kurucu herkese açık yayını onayladı (2026-12-03). Migrasyon 0025 yalnız CHECK genişletir
 - [ ] Bozuk yüzde kodlu adres (`%E0%A4%A`) sitenin her sayfasında 500 (canlıda 520) veriyor; rehbere özgü değil, küçük iş
 - [ ] Rehber metinlerinin ürünle doğruluğu her özellik değişiminde yeniden gözden geçirilmeli (K142 test denetler)
+
+## G2 — Muhasebeci ve mali müşavir (dal `g2-accountants`, 2026-12-03; birleştirilmedi)
+
+K147–K154, migrasyon `0026_accountants`. Kullanıcı türü (kayıtta / ilk açılışta / ayarlarda; yetki vermez), müşteri paneli
+(`/clients`: üyelikler, rol, onayınızı bekleyen, son etkinlik), muhasebeci/mali müşavir rehberi (`/directory`, açık rızayla yayın,
+yayından kaldırma, süzgeçler, "Bilgiler doğrulanmamıştır", "Bildir" → `directory:` referansı), bozuk yüzde kodlu adres 400.
+Açık sorular: profil silme (K152), sahiplik devri önerisi (K153), rehber girişlerinin arama motorunda görünmesi (K150),
+gizlilik metni taslağı (yayımlanmadı, kurucu onayı bekliyor).
+

@@ -301,7 +301,8 @@ export function createAuth(options: AuthOptions) {
     },
     // Google ile giriş (K86–K93): yalnız doğrulanmış e-posta; bağlama yalnız iki tarafta da doğrulanmış aynı
     // adresle (requireLocalEmailVerified, varsayılan); bağlı hesapta her girişte belirteç yazılmaz.
-    user: { validateUserInfo: validateGoogleUser },
+    // Kullanıcı türü (K147): kayıt formunda seçilir; değer app.ts'te üç değerle sınırlanır. Yetki vermez.
+    user: { validateUserInfo: validateGoogleUser, additionalFields: { accountType: { type: 'string', required: false, input: true } } },
     account: {
       updateAccountOnSignIn: false,
       accountLinking: { enabled: true, requireLocalEmailVerified: true, allowDifferentEmails: false, updateUserInfoOnLink: false },
