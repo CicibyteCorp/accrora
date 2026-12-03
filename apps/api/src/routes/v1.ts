@@ -36,6 +36,7 @@ import type { RateLimiter } from '../rate-limit.ts';
 import type { PlatformGate } from '../platform.ts';
 import { registerSupport, type SupportLimits } from '../support.ts';
 import { registerExport, type ExportLimits } from '../export.ts';
+import { registerImport, type ImportLimits } from '../import.ts';
 
 export interface V1Options {
   db: Db;
@@ -50,6 +51,8 @@ export interface V1Options {
   support: { gate: PlatformGate | null; release: string | null; limits?: Partial<SupportLimits> };
   /** Veri dışa aktarma sınırları (K123; varsayılan export.ts defaultExportLimits). */
   exportLimits?: Partial<ExportLimits>;
+  /** İçe aktarma sınırları (K134; varsayılan import.ts defaultImportLimits). */
+  importLimits?: Partial<ImportLimits>;
   /** Dışa aktarma anlık görüntüleri için ayrı küçük havuz. */
   exportDb: Db;
 }
@@ -534,6 +537,10 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   registerExport(app, {
     db, exportDb: options.exportDb, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,
     ...(options.exportLimits ? { limits: options.exportLimits } : {}),
+  });
+  registerImport(app, {
+    db, auth, inTenant, limiter: options.limiter, scanner: options.scanner, quarantine: options.quarantine, meta,
+    ...(options.importLimits ? { limits: options.importLimits } : {}),
   });
   await registerSupport(app, {
     db, auth, mail, limiter: options.limiter, publicWebUrl, store: options.store, quarantine: options.quarantine, scanner: options.scanner,

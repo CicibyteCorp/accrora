@@ -16,6 +16,8 @@ import { RateLimiter, type AuthLimits } from './rate-limit.ts';
 import { ipBucketKey } from './client-ip.ts';
 import { registerV1 } from './routes/v1.ts';
 import type { ExportLimits } from './export.ts';
+import type { ImportLimits } from './import.ts';
+import { pgError, referenceError } from './db-errors.ts';
 import { registerPlatform, type PlatformLimits } from './platform.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
 import type { SupportLimits } from './support.ts';
@@ -55,6 +57,8 @@ export interface AppOptions {
   supportLimits?: Partial<SupportLimits>;
   /** Veri dışa aktarma sınırları (varsayılan: export.ts defaultExportLimits). */
   exportLimits?: Partial<ExportLimits>;
+  /** İçe aktarma sınırları (varsayılan: import.ts defaultImportLimits). */
+  importLimits?: Partial<ImportLimits>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
   release?: string | null;
 }
@@ -179,19 +183,6 @@ export function registeredRoutes(app: FastifyInstance): RouteInfo[] {
   return routeRegistry.get(app) ?? [];
 }
 
-/** PostgreSQL hatasını (Drizzle sarmalı olsa da) bulur. */
-function pgError(error: unknown): { code?: string; message?: string; constraint?: string } | undefined {
-  let current: unknown = error;
-  for (let i = 0; i < 4 && current; i++) {
-    const e = current as { code?: unknown; message?: string; cause?: unknown; severity?: unknown; constraint?: string };
-    if (typeof e.code === 'string' && e.severity !== undefined) {
-      return { code: e.code, ...(e.message ? { message: e.message } : {}), ...(e.constraint ? { constraint: e.constraint } : {}) };
-    }
-    current = e.cause;
-  }
-  return undefined;
-}
-
 const domainErrors: Record<string, [number, string]> = {
   last_owner: [409, 'the organization must keep at least one owner'],
   invitation_invalid: [400, 'this invitation is not valid for your account'],
@@ -215,6 +206,7 @@ const domainErrors: Record<string, [number, string]> = {
   reopen_reason_required: [400, 'reopening a locked period needs a reason'],
   account_archived: [409, 'the account is archived'],
   account_has_history: [409, 'an account with history cannot be deleted; archive it'],
+  import_invalid_transition: [409, 'the import is not in a state that allows this step'],
   account_type_locked: [409, 'the type of an account with history cannot change'],
   account_subtype_locked: [409, 'the subtype of an account with history cannot change'],
   account_identity_immutable: [400, 'this field cannot change'],
@@ -273,6 +265,7 @@ const uniqueErrors: Record<string, [number, string, string]> = {
   journal_entry_reversal_uq: [409, 'already_reversed', 'this entry has already been reversed'],
   journal_entry_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
   account_tenant_code_uq: [409, 'account_code_taken', 'an account with this code already exists'],
+  import_batch_applied_uq: [409, 'duplicate_import', 'this file was already imported into this organization'],
   ledger_document_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
   invoice_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
   payment_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
@@ -464,7 +457,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (known) return sendError(reply, known[0], known[1], known[2]);
       return sendError(reply, 409, 'conflict', 'already exists');
     }
-    if (dbError?.code === '23503') return sendError(reply, 400, 'invalid_reference', 'a referenced record does not exist in this organization');
+    if (dbError?.code === '23503') {
+      const [status, code, message] = referenceError(dbError);
+      return sendError(reply, status, code, message);
+    }
     if (dbError?.code === '22003') return sendError(reply, 400, 'invalid_amount', 'the amount is out of range');
     if (dbError?.code === '22008' || dbError?.code === '22007') return sendError(reply, 400, 'invalid_request', 'the date is out of range');
     if (dbError?.code === '40001' || dbError?.code === '40P01') return sendError(reply, 409, 'concurrent_change', 'a concurrent change happened; retry');
@@ -488,7 +484,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // adlarını aynı site saydığı için tek başına yetmez. Gövde ayrıştırılmadan önce çalışır.
   const allowedOrigin = new URL(publicWebUrl).origin;
   const UPLOAD_ROUTES = new Set(['/v1/organizations/:id/documents/:documentId/attachments', '/v1/organizations/:id/invoices/:invoiceId/attachments',
-    '/v1/support/tickets/:ticketId/attachments']);
+    '/v1/support/tickets/:ticketId/attachments', '/v1/organizations/:id/imports']);
   app.addHook('onRequest', async (request) => {
     // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
     const route = request.routeOptions.url;
@@ -756,6 +752,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     support: { gate: platformGate, release: options.release ?? null, ...(options.supportLimits ? { limits: options.supportLimits } : {}) },
     exportDb: exportDb.db,
     ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
+    ...(options.importLimits ? { importLimits: options.importLimits } : {}),
   });
   return app;
 }

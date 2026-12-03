@@ -6,7 +6,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
 import { asApp, createTestDatabase, type TestDatabase } from './helpers/db.ts';
-import { createTestApp, EICAR, lastMailTo, nextIp, PUBLIC_WEB_URL, Session, signUp, tokenFrom, type TestApp } from './helpers/app.ts';
+import { createTestApp, EICAR, lastMailTo, PUBLIC_WEB_URL, Session, signUp, tokenFrom, type TestApp } from './helpers/app.ts';
 import { parseCsv, unzip } from './helpers/unzip.ts';
 
 let db: TestDatabase;
@@ -163,11 +163,12 @@ describe('import security', () => {
   test('uploads are rate limited per user', async () => {
     const lt = await createTestApp(db, { importLimits: { ...LIMITS, uploadsPerUserHour: 2 } });
     try {
-      const s = new Session(lt, nextIp());
-      s.cookie = alice.cookie;
-      assert.equal((await upload(s, orgA, 'accounts', accountsCsv())).statusCode, 201);
-      assert.equal((await upload(s, orgA, 'accounts', accountsCsv())).statusCode, 201);
-      const third = await upload(s, orgA, 'accounts', accountsCsv());
+      // Yeni kullanıcı: kovası önceki testlerin yüklemeleriyle dolu olmasın.
+      const s = await signUp(lt, 'rate@import.test');
+      const org = await newOrg(s, 'Import rate');
+      assert.equal((await upload(s, org, 'accounts', accountsCsv())).statusCode, 201);
+      assert.equal((await upload(s, org, 'accounts', accountsCsv())).statusCode, 201);
+      const third = await upload(s, org, 'accounts', accountsCsv());
       assert.equal(third.statusCode, 429, third.body);
       assert.equal(third.json().error.code, 'rate_limited');
     } finally {

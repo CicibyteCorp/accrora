@@ -169,6 +169,13 @@
       "when": 1796020000000,
       "tag": "0023_global",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1796025000000,
+      "tag": "0024_import",
+      "breakpoints": true
     }
   ]
 }

@@ -25,9 +25,11 @@ export async function scanUpload(
   scanner: MalwareScanner,
   onInfected: (body: Buffer, signature: string) => Promise<void>,
   label: string,
+  /** Taranacak gövde mi? Varsayılan: izinli ek türü (K40). İçe aktarma CSV'si kendi metin denetimini verir (K138). */
+  accepts: (body: Buffer) => boolean = (body) => body.length <= MAX_ATTACHMENT_BYTES && detectFileType(body) !== null,
 ): Promise<void> {
   const body = request.body;
-  if (!Buffer.isBuffer(body) || body.length === 0 || body.length > MAX_ATTACHMENT_BYTES || !detectFileType(body)) return;
+  if (!Buffer.isBuffer(body) || body.length === 0 || !accepts(body)) return;
   let verdict;
   try {
     verdict = await scanner.scan(body);

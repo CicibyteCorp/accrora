@@ -334,6 +334,8 @@ export const account = pgTable(
     status: text('status').notNull().default('active'),
     description: text('description'),
     templateKey: text('template_key'),
+    /** İçe aktarma partisi (0024; yabancı anahtar app.import_batch, Drizzle şemasının dışında). */
+    importBatchId: uuid('import_batch_id'),
     createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -439,6 +441,8 @@ export const contact = pgTable(
     taxId: text('tax_id'),
     notes: text('notes'),
     status: text('status').notNull().default('active'),
+    /** İçe aktarma partisi (0024). */
+    importBatchId: uuid('import_batch_id'),
     createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

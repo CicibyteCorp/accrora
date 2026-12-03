@@ -17,6 +17,7 @@ export const auditActions = [
   'payment.recorded', 'payment.voided',
   'invoice_profile.updated',
   'export.requested', 'export.downloaded', 'export.permission_changed',
+  'import.started', 'import.applied', 'import.undone',
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];

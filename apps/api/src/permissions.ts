@@ -16,6 +16,7 @@ export const permissionMatrix = {
   'ledger.write': bookkeepers,
   'ledger.approve': managers,
   'ledger.settings': managers,
+  'import.manage': managers,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof permissionMatrix;
