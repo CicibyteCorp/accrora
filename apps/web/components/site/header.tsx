@@ -14,6 +14,7 @@ export function ZmHeader({ locale, children }: { locale: Locale; children: React
         <Link href={`/${locale}`} className="zm-logo"><Mark />{t(locale, 'app.name')}</Link>
         <nav aria-label={t(locale, 'nav.site')} className="zm-nav">
           <Link href={`/${locale}/features`}>{t(locale, 'nav.features')}</Link>
+          <Link href={`/${locale}/guides`}>{t(locale, 'nav.guides')}</Link>
           <Link href={`/${locale}/about`}>{t(locale, 'nav.about')}</Link>
           <Link href={`/${locale}/contact`}>{t(locale, 'nav.contact')}</Link>
         </nav>

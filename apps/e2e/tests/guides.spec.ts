@@ -88,6 +88,8 @@ test('guide index and every guide open in TR and EN: CSP holds, axe 0, no horizo
       await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
       const report = page.locator('[data-guide-report]');
       await expect(report).toHaveAttribute('href', `/${locale}/support/new?type=correction&ref=guide%3A${id}`);
+      // Degrade zeminde axe karşıtlığı ölçemez: düğme yazısı açık renk belirteci (#fff) olmalı, bağlantı rengine dönmemeli.
+      await expect(report).toHaveCSS('color', 'rgb(255, 255, 255)');
       await noOverflow(page);
       await axe(page, found);
       if (shotIndex && id === 'journal-approval') await page.screenshot({ path: join(shots, `guide-${id}-${locale}-${info.project.name}.png`), fullPage: true });

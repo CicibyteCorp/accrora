@@ -481,6 +481,20 @@ body:has(.zm) { background: #fff; color: #0d1b2a; }
 .zm .google-button:focus-visible { outline: 3px solid var(--z-focus); outline-offset: 2px; }
 
 /* ---------- Duyarlı yerleşim ---------- */
+/* Rehberler (K141–K146): dizin kutucukları, numaralı adımlar, not ve "Bildir" kutusu. Renkler mevcut belirteçlerden. */
+.zm .zm-guide-title { font-size: 1.12rem; display: flex; gap: 10px; align-items: flex-start; }
+.zm .zm-guide-title .zm-i { width: 22px; height: 22px; flex: none; margin-top: 2px; }
+.zm .zm-guide-title a { text-decoration: underline; text-underline-offset: 3px; }
+.zm .zm-guide-back { color: var(--z-kicker); font-weight: 700; text-decoration: underline; text-underline-offset: 3px; }
+.zm .zm-doc ol.zm-steps { padding-left: 1.6em; }
+.zm .zm-steps li { margin-bottom: 10px; padding-left: 4px; overflow-wrap: anywhere; }
+.zm .zm-steps b { color: var(--z-ink); font-weight: 800; }
+.zm .zm-guide-note { display: flex; gap: 10px; align-items: flex-start; background: var(--z-wash); border: 1px solid #d3eee3; border-radius: 14px; padding: 12px 14px; }
+.zm .zm-guide-note .zm-i { width: 20px; height: 20px; flex: none; margin-top: 2px; color: var(--z-kicker); }
+.zm .zm-guide-report { margin-top: 40px; padding: 20px; border-radius: 18px; border: 1px solid #d3eee3; background: var(--z-wash); }
+.zm .zm-guide-report p { margin-bottom: 12px; }
+.zm .zm-doc .zm-guide-report .zm-btn { color: var(--z-on-dark); text-decoration: none; max-width: 100%; white-space: normal; text-align: center; padding-top: 10px; padding-bottom: 10px; }
+
 @media (max-width: 1000px) {
   .zm .zm-hero-body, .zm .zm-row { grid-template-columns: minmax(0, 1fr); }
   .zm .zm-row-rev > :first-child { order: 0; }

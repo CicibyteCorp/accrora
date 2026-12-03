@@ -1,10 +1,11 @@
 // Uygulamanın yan menüsü (K100): organizasyonun içindeyken organizasyon sayfaları (eski üst alt menünün sayfalarının
 // hepsi, aynı sırayla ve başta genel bakış), her zaman organizasyonlar ve hesap güvenliği; platform yöneticisine ayrı
-// "Platform" bölümü (K110), her zaman "Destek ve geri bildirim" bölümü (K116). Etkin öğe yoldan bulunur:
+// "Platform" bölümü (K110), her zaman "Destek ve geri bildirim" bölümü (K116) ve aynı "Yardım" başlığı altında rehberler,
+// destek talebi ve web sitesi (K144). Etkin öğe yoldan bulunur:
 // sayfanın kendisi `aria-current="page"`, alt sayfası (ör. yeni kayıt, ayrıntı, düzenleme) `aria-current="true"`.
 import type { Locale, MessageKey } from '@accrora/i18n';
 
-export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security' | 'team' | 'pulse' | 'support';
+export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security' | 'team' | 'pulse' | 'support' | 'book' | 'globe';
 
 export interface NavItem {
   key: string;
@@ -56,7 +57,7 @@ const PLATFORM_PAGES: [key: string, path: string, label: MessageKey, icon: NavIc
 export type NavSectionHint = 'bills' | null;
 
 export function appNav(locale: Locale, pathname: string, section: NavSectionHint = null): {
-  org: NavItem[] | null; general: NavItem[]; support: NavItem[];
+  org: NavItem[] | null; general: NavItem[]; support: NavItem[]; help: NavItem[];
 } {
   const path = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname;
   const id = orgIdFromPath(path);
@@ -83,7 +84,16 @@ export function appNav(locale: Locale, pathname: string, section: NavSectionHint
   const supportHref = `/${locale}/support`;
   const supportCurrent = mark(path, supportHref, false);
   const support: NavItem[] = [{ key: 'support', href: supportHref, label: 'support.nav', icon: 'support', ...(supportCurrent ? { current: supportCurrent } : {}) }];
-  return { org, general, support };
+  // Yardım (K144): rehberler (herkese açık site sayfası), yeni destek talebi, web sitesi; "Yardım" bölümünde destekle birlikte.
+  const help = ([
+    ['guides', `/${locale}/guides`, 'help.guides', 'book'],
+    ['newRequest', `/${locale}/support/new`, 'help.supportRequest', 'support'],
+    ['website', `/${locale}`, 'help.website', 'globe'],
+  ] as const).map(([key, href, label, icon]): NavItem => {
+    const current = mark(path, href, true);
+    return { key, href, label, icon, ...(current ? { current } : {}) };
+  });
+  return { org, general, support, help };
 }
 
 /** Platform bölümü (K110): yalnız API izin verdiyse (`allowed`), aksi null. */

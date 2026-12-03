@@ -62,14 +62,14 @@ test('there is a guide for every working module, in TR and EN, with the same str
 test('every screen a guide mentions exists as a route, every feature has code evidence', T, async () => {
   const { guideMeta } = await guidesLib();
   const { verifiedFeatures } = await import('../lib/site/features.ts');
-  const known = new Set(verifiedFeatures.map((f) => f.id));
+  const known = new Set<string>(verifiedFeatures.map((f) => f.id));
   assert.deepEqual(guideMeta.map((g) => g.id), EXPECTED);
   for (const g of guideMeta) {
     assert.ok(g.routes.length >= 1, `${g.id}: at least one screen`);
     for (const r of g.routes) {
       assert.doesNotMatch(r, /^\/|\.\./, `${g.id}: ${r}`);
-      const group = r.startsWith('guides') || r === '' ? '(site)' : '(app)';
-      await access(new URL(`app/[locale]/${group}/${r ? `${r}/` : ''}page.tsx`, web)).catch(() => assert.fail(`${g.id}: route ${r} has no page`));
+      const page = (group: string) => access(new URL(`app/[locale]/${group}/${r ? `${r}/` : ''}page.tsx`, web)).then(() => true, () => false);
+      assert.ok(await page('(app)') || await page('(site)'), `${g.id}: route ${r} has no page`);
     }
     for (const f of g.features) assert.ok(known.has(f), `${g.id}: feature ${f} is not in features.ts`);
     for (const e of g.evidence) {
@@ -81,7 +81,7 @@ test('every screen a guide mentions exists as a route, every feature has code ev
 
 test('every interface label a guide names exists in both catalogs and is rendered by a screen', T, async () => {
   const { guideContent, guideIds, labelKeys } = await guidesLib();
-  const screens = (await Promise.all([walk(new URL('components/', web)), walk(new URL('app/', web))])).flat().join('\n');
+  const screens = (await Promise.all([walk(new URL('components/', web)), walk(new URL('app/', web)), walk(new URL('lib/app/', web))])).flat().join('\n');
   const used = new Set<string>();
   for (const l of locales) {
     for (const id of guideIds) {
@@ -95,7 +95,9 @@ test('every interface label a guide names exists in both catalogs and is rendere
   assert.ok(used.size >= 40, `labels referenced: ${used.size}`);
   for (const key of used) {
     for (const l of locales) assert.ok(key in catalogs[l], `${l}: ${key} missing in catalog`);
-    assert.ok(screens.includes(`'${key}'`) || screens.includes(`"${key}"`), `${key} is not used by any screen`);
+    // Ekranda sabit anahtar ya da son bölümü değişken olan şablon (ör. `doc.category.${docKind}`).
+    const dynamic = '`' + key.slice(0, key.lastIndexOf('.') + 1) + '${';
+    assert.ok(screens.includes(`'${key}'`) || screens.includes(`"${key}"`) || screens.includes(dynamic), `${key} is not used by any screen`);
   }
 });
 

@@ -316,7 +316,7 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-padmin`, tek konteyner, sonra s
    - Sıra: hesap planı → kişiler → açılış bakiyeleri → geçmiş faturalar/makbuzlar.
    - Önizleme, hatalı satır listesi, borç = alacak, hep ya da hiç, tekrar içe aktarma engeli, ters kayıtla geri alma.
    - Çok dövizli geçmiş G4'ten sonra; doğrudan API bağlantıları daha sonra.
-7. Sonra: rehberler, G2, G3, G4, ülke paketleri (tr, us), M5.
+7. Sonra: rehberler (dal `guides`, K141–K146; aşağıda), G2, G3, G4, ülke paketleri (tr, us), M5.
 
 Forum: ertelendi.
 
@@ -446,3 +446,16 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [ ] İkinci aşama: açılış bakiyeleri, geçmiş fatura/makbuz, Excel, QuickBooks/Xero/Paraşüt/Logo şablonları (araştırmaya dayalı, doğrulanmamış etiketli), çoklu para geçmişi (G4 sonrası)
 - [ ] Gerçek hesapla canlıda içe aktarma ekranı denenmedi
 - [ ] platform.spec mobil TOTP ve export-review testi aralıklı kararsız
+
+## Rehberler (dal `guides`, 2026-12-03; birleştirilmedi)
+
+- [x] Uygulamanın yan menüsünde "Yardım": Rehberler, Destek talebi (`/support/new`), Web sitesi; sitenin üst menüsünde "Rehberler" (K144)
+- [x] 13 modül rehberi TR/EN, yalnız bugün çalışan özellikler; ekran etiketleri katalogdan, rotalar ve kod kanıtı testli (K142, K145)
+- [x] Herkese açık `/<dil>/guides` ve `/<dil>/guides/<kimlik>`, üretimde dizinlenir (hreflang, site haritası, robots.txt) (K143)
+- [x] "Bu rehber yanlış/eksik mi? Bildir" → `support/new?type=correction&ref=guide:<kimlik>`; destek referansı `guide:` kabul eder, migrasyon `0025_support_guide_ref` (K141)
+- [ ] `main`'e birleştirme (kurucu onayı; migrasyon içerir)
+- [ ] Forum: ertelendi (K115)
+
+## Kararsız testler (not; düzeltilmedi)
+
+- [ ] Kararsız testler: `export-review.test.ts` (kapanışta veritabanı bağlantısı kapanması) ve `platform.spec` mobil TOTP

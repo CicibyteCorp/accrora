@@ -50,7 +50,7 @@ export function AppSideNav({ locale, platform = false, unread = null }: { locale
   const pathname = usePathname() ?? `/${locale}`;
   const { section } = useContext(NavSection);
   // Platform bölümü (K110) yalnız sunucu tarafındaki API yoklaması izin verdiyse (yerleşim karar verir).
-  const { org, general, support } = appNav(locale, pathname, section);
+  const { org, general, support, help } = appNav(locale, pathname, section);
   const platformItems = platformNav(locale, pathname, platform);
   const [open, setOpen] = useState(false);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -79,7 +79,8 @@ export function AppSideNav({ locale, platform = false, unread = null }: { locale
         {org ? <Items locale={locale} items={org} labelId="za-side-org" label={t(locale, 'app.nav.organization')} /> : null}
         <Items locale={locale} items={general} labelId="za-side-general" label={t(locale, 'app.nav.general')} />
         {/* Destek ve geri bildirim (K116): her oturumlu sayfada; okunmamış destek hareketi sayısıyla. */}
-        <Items locale={locale} items={support} labelId="za-side-support" label={t(locale, 'support.section')} unread={unread} />
+        {/* Yardım (K144): destek talepleri, rehberler, yeni destek talebi, web sitesi; tek "Yardım" listesi. */}
+        <Items locale={locale} items={[...support, ...help]} labelId="za-side-support" label={t(locale, 'support.section')} unread={unread} />
         {platformItems ? <Items locale={locale} items={platformItems} labelId="za-side-platform" label={t(locale, 'app.nav.platform')} /> : null}
       </nav>
     </aside>

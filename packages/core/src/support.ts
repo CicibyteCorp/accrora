@@ -39,14 +39,15 @@ export function isSupportStatus(value: unknown): value is SupportStatus {
 }
 
 /**
- * "Bu kural yanlış mı?" referansı: `rule:` + küçük harf, rakam, nokta, alt çizgi, tire; harf/rakamla başlar ve biter,
- * art arda nokta yok, en çok 64 karakter. Veritabanındaki CHECK aynı desendir.
+ * Düzeltme referansı: "Bu kural yanlış mı?" için `rule:`, "Bu rehber yanlış/eksik mi?" için `guide:` (K141) + küçük harf,
+ * rakam, nokta, alt çizgi, tire; harf/rakamla başlar ve biter, art arda nokta yok, en çok 64 karakter. Veritabanındaki
+ * CHECK aynı desendir (0025).
  */
-export const SUPPORT_REF_PATTERN = /^rule:[a-z0-9](?:[a-z0-9_-]|\.(?!\.)){0,63}(?<![._-])$/;
-export const SUPPORT_REF_SQL = '^rule:[a-z0-9]([a-z0-9_.-]{0,62}[a-z0-9])?$';
+export const SUPPORT_REF_PATTERN = /^(?:rule|guide):[a-z0-9](?:[a-z0-9_-]|\.(?!\.)){0,63}(?<![._-])$/;
+export const SUPPORT_REF_SQL = '^(rule|guide):[a-z0-9]([a-z0-9_.-]{0,62}[a-z0-9])?$';
 
 export function isSupportRef(value: unknown): value is string {
-  return typeof value === 'string' && value.length <= 69 && SUPPORT_REF_PATTERN.test(value) && !value.includes('..');
+  return typeof value === 'string' && value.length <= 70 && SUPPORT_REF_PATTERN.test(value) && !value.includes('..');
 }
 
 /**

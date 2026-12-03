@@ -57,7 +57,7 @@ export function NewTicket({ locale, prefill }: { locale: Locale; prefill: NewTic
     <div className="stack wide">
       <PageHead title={t(locale, 'support.new.title')} meta={<p className="muted">{t(locale, 'support.new.lead')}</p>} />
       <form className="stack card za-support-form" onSubmit={onSubmit}>
-        {prefill.ref ? <p className="za-support-ref">{t(locale, 'support.new.ref', { ref: prefill.ref })}</p> : null}
+        {prefill.ref ? <p className="za-support-ref">{t(locale, prefill.ref.startsWith('guide:') ? 'support.new.refGuide' : 'support.new.ref', { ref: prefill.ref })}</p> : null}
         <label>
           {t(locale, 'support.field.type')}
           <select name="type" defaultValue={prefill.type} required>
