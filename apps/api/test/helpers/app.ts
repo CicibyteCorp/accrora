@@ -73,6 +73,8 @@ export interface TestAppOptions {
   supportLimits?: AppOptions['supportLimits'];
   /** Dışa aktarma sınırları (src/export.ts). */
   exportLimits?: AppOptions['exportLimits'];
+  /** İçe aktarma sınırları (src/import.ts). */
+  importLimits?: AppOptions['importLimits'];
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -99,6 +101,7 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
     ...(options.platformLimits ? { platformLimits: options.platformLimits } : {}),
     ...(options.supportLimits ? { supportLimits: options.supportLimits } : {}),
     ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
+    ...(options.importLimits ? { importLimits: options.importLimits } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {
