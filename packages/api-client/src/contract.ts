@@ -719,3 +719,29 @@ export type ExportStatus = z.infer<typeof ExportStatus>;
 export const ExportTicket = z.object({ downloadPath: z.string(), expiresAt: z.string(), estimate: ExportEstimate });
 export type ExportTicket = z.infer<typeof ExportTicket>;
 export const ExportGrant = z.object({ userId: z.string(), allowed: z.boolean() });
+
+// ---------------------------------------------------------------- içe aktarma (K134–K138)
+export const ImportKind = z.enum(['accounts', 'contacts']);
+export type ImportKind = z.infer<typeof ImportKind>;
+export const ImportStatus = z.enum(['staged', 'applied', 'undone', 'expired']);
+export const ImportSummary = z.object({
+  id: z.string(), kind: ImportKind, status: ImportStatus, fileName: z.string(), rowCount: z.number(),
+  summary: z.record(z.string(), z.unknown()), createdAt: z.string(), expiresAt: z.string(),
+  appliedAt: z.string().nullable(), undoneAt: z.string().nullable(),
+});
+export type ImportSummary = z.infer<typeof ImportSummary>;
+export const ImportBatch = ImportSummary.extend({
+  encoding: z.string(), delimiter: z.string(), headers: z.array(z.string()), sample: z.array(z.array(z.string())),
+  mapping: z.record(z.string(), z.number().nullable()).nullable(), suggestedMapping: z.record(z.string(), z.number()),
+});
+export type ImportBatch = z.infer<typeof ImportBatch>;
+export const ImportRowError = z.object({ row: z.number(), reason: z.string(), field: z.string().optional() });
+export type ImportRowError = z.infer<typeof ImportRowError>;
+export const ImportPreview = z.object({
+  total: z.number(), valid: z.number(), skipped: z.number(), errors: z.array(ImportRowError),
+  items: z.array(z.object({ row: z.number(), action: z.enum(['create', 'skip']), reason: z.string().optional(), values: z.record(z.string(), z.unknown()) })),
+});
+export type ImportPreview = z.infer<typeof ImportPreview>;
+export const ImportApplied = z.object({ id: z.string(), status: z.literal('applied'), created: z.number(), skipped: z.number() });
+export const ImportUndone = z.object({ id: z.string(), status: z.literal('undone'), removed: z.number(), archived: z.number() });
+export type ImportMapping = Record<string, number | null>;

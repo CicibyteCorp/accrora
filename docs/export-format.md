@@ -27,6 +27,8 @@ Tek ZIP, organizasyon başına. Dosya adı: `accrora-export-<org kimliğinin ilk
 `public.invoice_profile`, `public.invoice`, `public.invoice_line`, `public.payment`, `public.document_void`,
 `public.attachment`, `public.audit_log`.
 
+- `public.account` ve `public.contact` 0024'ten beri `import_batch_id` sütununu taşır (içe aktarma partisi, K134; elle
+  girilen kayıtta boş). `app.import_batch` dışa aktarılmaz (dosya özeti, sayılar ve kısa ömürlü önizleme verisi).
 - Sütunlar veritabanındaki sırayla, adları veritabanı adlarıdır; türleri `manifest.tables[t].columns[].type`
   (PostgreSQL `format_type`). Satırlar birincil anahtara göre sıralıdır.
 - `public.audit_log`: `ip_address` ve `user_agent` sütunları **yoktur**; yalnız sahibin dışa aktarımında doludur

@@ -35,6 +35,9 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 
 A14 bir varsayımdır ve muhasebe incelemesinde doğrulanmalıdır.
 
+İçe aktarmanın geri alınması (K136) A12'ye uyar: içe aktarılan hesap yalnız hiç kullanılmadıysa silinir, satırı veya bağı varsa
+arşivlenir; test `import.test.ts` "undo: …".
+
 M4 kuralları `apps/api/drizzle/0015_invoicing_rules.sql` ve `0016_review_fixes_m4.sql` ile zorlanır. Testler (adları kural numarasıyla başlar):
 
 | Kural | Test |

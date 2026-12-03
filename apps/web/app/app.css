@@ -393,3 +393,10 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
   .za *, .za *::before, .za *::after { animation: none !important; transition: none !important; }
   html:has(.za) { scroll-behavior: auto; }
 }
+
+/* İçe aktarma sihirbazı (K134): sütun eşleme alanları geniş ekranda iki sütun, telefonda tek sütun. */
+.za .za-import-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 16px; }
+.za .za-import-grid select { width: 100%; }
+@media (max-width: 600px) {
+  .za .za-import-grid { grid-template-columns: 1fr; }
+}

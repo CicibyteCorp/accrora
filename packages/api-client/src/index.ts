@@ -33,6 +33,13 @@ import {
   JournalEntrySummary,
   LedgerSettings,
   ExportStatus,
+  ImportApplied,
+  ImportBatch,
+  ImportPreview,
+  ImportSummary,
+  ImportUndone,
+  type ImportKind,
+  type ImportMapping,
   ExportTicket,
   ExportGrant,
   type CreateAccountBody,
@@ -151,6 +158,27 @@ export function createClient(options: ClientOptions) {
     accountLedger: (id: string, accountId: string) =>
       call(AccountLedger, 'GET', `${org(id)}/accounts/${encodeURIComponent(accountId)}/ledger`),
     exportStatus: (id: string) => call(ExportStatus, 'GET', `${org(id)}/export`),
+    listImports: (id: string) => call(z.array(ImportSummary), 'GET', `${org(id)}/imports`),
+    getImport: (id: string, batchId: string) => call(ImportBatch, 'GET', `${org(id)}/imports/${encodeURIComponent(batchId)}`),
+    /** CSV yükler: gövde ham dosya (K134); dosya sunucuda saklanmaz. */
+    uploadImport: async (id: string, kind: ImportKind, file: Blob, name: string) => {
+      const response = await doFetch(`${options.baseUrl}${org(id)}/imports?kind=${kind}`, {
+        method: 'POST', credentials: 'include', body: file,
+        headers: { ...options.headers, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
+      });
+      const json: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const parsed = ErrorBody.safeParse(json);
+        throw new ApiError(response.status, parsed.success ? parsed.data.error.code : 'http_error', parsed.success ? parsed.data.error.message : `HTTP ${response.status}`);
+      }
+      return ImportBatch.parse(json);
+    },
+    previewImport: (id: string, batchId: string, mapping: ImportMapping) =>
+      call(ImportPreview, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/preview`, { mapping }),
+    applyImport: (id: string, batchId: string, mapping: ImportMapping) =>
+      call(ImportApplied, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/apply`, { mapping, confirm: true }),
+    undoImport: (id: string, batchId: string) =>
+      call(ImportUndone, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/undo`, {}),
     requestExport: (id: string) => call(ExportTicket, 'POST', `${org(id)}/export`, {}),
     setExportPermission: (id: string, userId: string, allowed: boolean) =>
       call(ExportGrant, 'PUT', `${org(id)}/export/permissions/${encodeURIComponent(userId)}`, { allowed }),
