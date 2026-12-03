@@ -102,8 +102,8 @@ describe('cross-site requests with a valid session cookie', () => {
     assert.deepEqual(await snapshot(), before);
   });
 
-  test('octet-stream is accepted only on the attachment upload route', async () => {
-    for (const r of stateChanging().filter((x) => !x.url.endsWith('/attachments'))) {
+  test('octet-stream is accepted only on the attachment and import upload routes', async () => {
+    for (const r of stateChanging().filter((x) => !x.url.endsWith('/attachments') && x.url !== '/v1/organizations/:id/imports')) {
       const res = await owner.request({ method: r.method, url: r.path, payload: Buffer.from('x'), headers: { 'content-type': 'application/octet-stream' } });
       assert.equal(res.statusCode, 415, `${r.method} ${r.url}: ${res.statusCode}`);
     }

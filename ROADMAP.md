@@ -312,6 +312,7 @@ Mutasyon denetimi (2026-11-29, `~/accrora/ci/mut-padmin`, tek konteyner, sonra s
 4. **Kullanıcının Google Drive yedeği:** isteğe bağlı; "Şimdi yedekle" + günlük/haftalık zamanlama; bağlantı istenince kesilir. Yalnız `drive.file` kapsamı, girişten ayrı (giriş `openid email profile` kalır). Yenileme belirteci şifreli. İlk sürüm indirilebilir kopya; tek tıkla geri yükleme sonra. Gizlilik metni yayından önce kurucuya gösterilir. Kapsamın Google Cloud'a eklenmesi kurucunun adımı.
 5. **G1**
 6. **İçe aktarma** (G5 hesap planı CSV'si dahil): önce CSV/Excel + sütun eşleme sihirbazı, sonra şablonlar (QuickBooks, Xero, Paraşüt, Logo — araştırmaya dayalı, doğrulanmamış).
+   - **Faz 1 (dal `import-core`, K134–K139, migrasyon `0024_import`):** CSV çekirdeği yapıldı: yükle → sütun eşleme → önizleme (hatalı satır numarası + neden) → onay → hep ya da hiç uygulama → geri alma; hesap planı ve kişiler; tekrar engeli (SHA-256 + organizasyon); yalnız sahip/yönetici; tarama yolu; 24 saatlik önizleme verisi (**K137 saklama kararı kurucu onayı bekliyor**). Giriş: defter ayarlarında "Veri içe aktar" kartı. Kalan: .xlsx, açılış bakiyeleri, geçmiş faturalar, şablonlar, TR/EN sayı-tarih ayrıştırma (bu türlerle gelecek), gizlilik metninde içe aktarma cümlesi (kurucu kararı).
    - Sıra: hesap planı → kişiler → açılış bakiyeleri → geçmiş faturalar/makbuzlar.
    - Önizleme, hatalı satır listesi, borç = alacak, hep ya da hiç, tekrar içe aktarma engeli, ters kayıtla geri alma.
    - Çok dövizli geçmiş G4'ten sonra; doğrudan API bağlantıları daha sonra.
