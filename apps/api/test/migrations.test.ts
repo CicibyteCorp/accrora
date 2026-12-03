@@ -215,3 +215,81 @@ test('upgrading from 0007 keeps posted entries and adds bookkeeping with a defau
     await rm(old, { recursive: true, force: true });
   }
 });
+
+test('G1 upgrading from 0022 keeps existing organizations, their currency and entries; new columns are null', async () => {
+  const { bootstrapCluster, createDatabase, dropDatabase } = await import('../src/db/bootstrap.ts');
+  const { runMigrations } = await import('../src/db/migrate.ts');
+  const { default: pg } = await import('pg');
+  const { mkdir, writeFile, copyFile, readFile } = await import('node:fs/promises');
+  const { supportedCurrencies } = await import('@accrora/core');
+  const admin = process.env.DATABASE_ADMIN_URL!;
+  const ownerPassword = process.env.ACCRORA_OWNER_PASSWORD!;
+  const appPassword = process.env.ACCRORA_APP_PASSWORD!;
+  const name = `accrora_test_upgrade_${randomBytes(4).toString('hex')}`;
+  const url = (user: string, password: string) => {
+    const u = new URL(admin); u.username = user; u.password = password; u.pathname = `/${name}`; return u.toString();
+  };
+  const rel = `.upgrade-${randomBytes(4).toString('hex')}`;
+  const old = join(apiDir, rel);
+  await mkdir(join(old, 'meta'), { recursive: true });
+  const journal = JSON.parse(await readFile(join(apiDir, 'drizzle/meta/_journal.json'), 'utf8'));
+  journal.entries = journal.entries.filter((e: { idx: number }) => e.idx <= 22);
+  await writeFile(join(old, 'meta/_journal.json'), JSON.stringify(journal));
+  for (const e of journal.entries) await copyFile(join(apiDir, 'drizzle', `${e.tag}.sql`), join(old, `${e.tag}.sql`));
+  await bootstrapCluster(admin, { ownerPassword, appPassword });
+  await createDatabase(admin, name);
+  const ownerPool = new pg.Pool({ connectionString: url('accrora_owner', ownerPassword) });
+  const appPool = new pg.Pool({ connectionString: url('accrora_app', appPassword) });
+  const inTenant = async <T>(tenant: string, fn: (c: import('pg').PoolClient) => Promise<T>) => {
+    const c = await appPool.connect();
+    try {
+      await c.query('begin');
+      await c.query(`select set_config('app.user_id', 'u22', true), set_config('app.tenant_id', $1, true)`, [tenant]);
+      const r = await fn(c);
+      await c.query('commit');
+      return r;
+    } catch (e) { await c.query('rollback'); throw e; } finally { c.release(); }
+  };
+  try {
+    await runMigrations(url('accrora_owner', ownerPassword), old);
+    await ownerPool.query(`insert into auth_user (id, name, email, email_verified) values ('u22', 'U22', 'u22@u.test', true)`);
+    // Canlıdaki gibi: biri defterli (TRY, kesinleşmiş kayıt), biri boş (JPY) iki organizasyon.
+    const busy = await inTenant('', async (c) => (await c.query(`select app.create_organization('Busy', 'Busy Ltd', 'TRY', 'tr', 'Europe/Istanbul') as id`)).rows[0].id as string);
+    const empty = await inTenant('', async (c) => (await c.query(`select app.create_organization('Empty', null, 'JPY', 'en', 'Asia/Tokyo') as id`)).rows[0].id as string);
+    await inTenant(busy, async (c) => {
+      const a = (code: string, type: string, subtype: string) => c.query(
+        `insert into account (tenant_id, code, name, type, subtype) values ($1, $2, $2, $3, $4) returning id`, [busy, code, type, subtype]);
+      const cash = (await a('1000', 'asset', 'cash_bank')).rows[0].id;
+      const sales = (await a('4000', 'income', 'sales')).rows[0].id;
+      const e = (await c.query(`insert into journal_entry (tenant_id, entry_date, currency) values ($1, '2026-11-28', 'TRY') returning id`, [busy])).rows[0].id;
+      await c.query(`insert into journal_line (tenant_id, entry_id, line_no, account_id, amount_minor, currency) values ($1, $2, 1, $3, 150000, 'TRY'), ($1, $2, 2, $4, -150000, 'TRY')`, [busy, e, cash, sales]);
+      await c.query(`update journal_entry set status = 'posted' where id = $1`, [e]);
+    });
+
+    await runMigrations(url('accrora_owner', ownerPassword));
+
+    const orgs = await ownerPool.query(
+      `select id, display_name, legal_name, base_currency, locale, timezone, country, country_pack_id, country_pack_version from organization order by display_name`);
+    assert.deepEqual(orgs.rows.map((o) => [o.display_name, o.legal_name, o.base_currency, o.locale, o.timezone, o.country, o.country_pack_id, o.country_pack_version]), [
+      ['Busy', 'Busy Ltd', 'TRY', 'tr', 'Europe/Istanbul', null, null, null],
+      ['Empty', null, 'JPY', 'en', 'Asia/Tokyo', null, null, null],
+    ]);
+    const lines = await ownerPool.query(`select amount_minor::text as m from journal_line where tenant_id = $1 order by line_no`, [busy]);
+    assert.deepEqual(lines.rows.map((r) => r.m), ['150000', '-150000']);
+    const currencies = await ownerPool.query(`select code from currency order by code`);
+    assert.deepEqual(currencies.rows.map((r) => r.code), [...supportedCurrencies]);
+    // Eski organizasyonlarda ülke ve saat dilimi değişir; defterli olanın para birimi kilitli, boş olanınki değil.
+    await inTenant(busy, (c) => c.query(`update organization set country = 'TR', timezone = 'UTC', updated_at = now() where id = $1`, [busy]));
+    await assert.rejects(inTenant(busy, (c) => c.query(`update organization set base_currency = 'USD' where id = $1`, [busy])), /base_currency_locked/);
+    await inTenant(empty, (c) => c.query(`update organization set base_currency = 'KWD', country = 'KW' where id = $1`, [empty]));
+    // Eski beş bağımsız değişkenli kurulum işlevi hâlâ çalışır (eski API sürümü yükseltme sırasında).
+    const legacy = await inTenant('', async (c) => (await c.query(`select app.create_organization('Legacy', null, 'USD', 'en', 'UTC') as id`)).rows[0].id as string);
+    const row = await ownerPool.query(`select country from organization where id = $1`, [legacy]);
+    assert.equal(row.rows[0].country, null);
+  } finally {
+    await ownerPool.end();
+    await appPool.end();
+    await dropDatabase(admin, name);
+    await rm(old, { recursive: true, force: true });
+  }
+});

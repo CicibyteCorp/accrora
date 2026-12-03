@@ -105,7 +105,10 @@ test('rejects weights that cannot share an amount', () => {
 
 test('exposes the supported currencies with their decimal places', async () => {
   const { supportedCurrencies, currencyExponent, isSupportedCurrency } = await import('../src/money.ts');
-  assert.deepEqual([...supportedCurrencies], ['EUR', 'GBP', 'JPY', 'KWD', 'TRY', 'USD']);
+  // G1: ISO 4217'nin etkin listesi (K125); eski altı para birimi hâlâ içinde.
+  for (const c of ['EUR', 'GBP', 'JPY', 'KWD', 'TRY', 'USD']) assert.ok(supportedCurrencies.includes(c), c);
+  assert.ok(supportedCurrencies.length >= 150, String(supportedCurrencies.length));
+  assert.deepEqual([...supportedCurrencies], [...supportedCurrencies].sort());
   assert.equal(currencyExponent('JPY'), 0);
   assert.equal(currencyExponent('KWD'), 3);
   assert.equal(isSupportedCurrency('USD'), true);
