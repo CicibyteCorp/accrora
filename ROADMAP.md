@@ -439,3 +439,10 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [ ] Gerçek hesapla canlıda kayıt ve ayar ekranı denenmedi
 - [ ] Para birimi değişimiyle yarışan belge `invalid_reference` (400) ile reddediliyor; ileti kullanıcıya yanıltıcı olabilir (tutarlılık ve kilit sağlam)
 - [ ] Kapsam dışı: ülke paketi, çoklu para (G4), tr/en dışında dil
+
+## İçe aktarma çekirdeği (CSV, hesap planı ve kişiler) — yayın (2026-12-03)
+
+- [x] Bağımsız doğrulama `a2d5cc0`: 9 sonda (60 paralel okuma 135 ms'de 200 — havuz-işlem-içi hatası düzeltildi; çift uygulama, yarış, formül koruması, Windows-1254, bozuk dosya, geri alma, süre dolumu, kiracı yalıtımı) ve tam testler (core 62, web 99, API 626) ile Playwright 115 geçti 5 atlandı. Önizleme saklama 24 saat ve gizlilik cümleleri kurucu onaylı (K137); kalıcı izinle yayınlandı
+- [ ] İkinci aşama: açılış bakiyeleri, geçmiş fatura/makbuz, Excel, QuickBooks/Xero/Paraşüt/Logo şablonları (araştırmaya dayalı, doğrulanmamış etiketli), çoklu para geçmişi (G4 sonrası)
+- [ ] Gerçek hesapla canlıda içe aktarma ekranı denenmedi
+- [ ] platform.spec mobil TOTP ve export-review testi aralıklı kararsız
