@@ -459,3 +459,9 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 ## Kararsız testler (not; düzeltilmedi)
 
 - [ ] Kararsız testler: `export-review.test.ts` (kapanışta veritabanı bağlantısı kapanması) ve `platform.spec` mobil TOTP
+
+## Rehberler (13 rehber, TR/EN) — yayın (2026-12-03)
+
+- [x] Bağımsız doğrulama `a6b72a4`: referans uç durumları (guide:/rule:, 19 durum) ve veritabanı CHECK'i, kötü adres sondaları (404), site haritası, ham yer tutucu yok; tam testler (core 63, web 106, API 627) geçti; kurucu herkese açık yayını onayladı (2026-12-03). Migrasyon 0025 yalnız CHECK genişletir
+- [ ] Bozuk yüzde kodlu adres (`%E0%A4%A`) sitenin her sayfasında 500 (canlıda 520) veriyor; rehbere özgü değil, küçük iş
+- [ ] Rehber metinlerinin ürünle doğruluğu her özellik değişiminde yeniden gözden geçirilmeli (K142 test denetler)
