@@ -38,6 +38,14 @@ test('rule reference pattern', () => {
   }
 });
 
+test('guide reference pattern (K141): guide:<id> is accepted like rule:<id>, nothing looser', () => {
+  for (const ok of ['guide:getting-started', 'guide:a', `guide:${'a'.repeat(64)}`]) assert.equal(isSupportRef(ok), true, ok);
+  for (const bad of ['guide:', 'guide:-a', 'guide:A', 'guide:a/b', 'guide:a..b', 'Guide:a', 'guides:a', `guide:${'a'.repeat(65)}`, 'guide:<x>', 'rule:guide:a']) {
+    assert.equal(isSupportRef(bad), false, JSON.stringify(bad));
+  }
+  assert.equal(supportNewTicketHref('en', { type: 'correction', ref: 'guide:import' }), '/en/support/new?type=correction&ref=guide%3Aimport');
+});
+
 test('context path: a same-site app path under /tr or /en only, no query, no scheme, bounded', () => {
   for (const ok of ['/en', '/tr/', '/en/organizations', '/tr/organizations/0f8fad5b-d9cb-469f-a165-70867728950e/reports', '/en/account/security']) {
     assert.equal(isSupportContextPath(ok), true, ok);

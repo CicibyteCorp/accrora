@@ -81,7 +81,8 @@ test('robots.txt: production allows the marketing pages and lists the sitemap; e
 test('sitemap lists every marketing page in both languages with hreflang alternates', async () => {
   const { sitemapEntries } = await seo();
   const entries = sitemapEntries(PROD);
-  assert.equal(entries.length, MARKETING.length * locales.length);
+  // Tanıtım sayfaları + rehber dizini ve 13 rehber (K143).
+  assert.equal(entries.length, (MARKETING.length + 1 + 13) * locales.length);
   for (const locale of locales) {
     for (const slug of MARKETING) {
       const url = `${PROD}/${locale}${slug ? `/${slug}` : ''}`;

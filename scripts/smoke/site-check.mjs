@@ -8,6 +8,12 @@ const prodLocal = 'http://127.0.0.1:8064';
 const PROD = 'https://accrora.cicibyte.com';
 const locales = ['tr', 'en'];
 const slugs = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies'];
+// Rehberler (K141–K146): dizin ve 13 rehber; aynı denetimler (200, lang, hreflang, nonce, yasaklı ifade, dizinleme).
+const GUIDES = [
+  'getting-started', 'chart-of-accounts', 'journal-approval', 'period-lock', 'contacts', 'income-expenses',
+  'invoices-payments', 'reports-csv', 'data-export', 'import', 'team-roles', 'security-2fa', 'support-tickets',
+];
+slugs.push('guides', ...GUIDES.map((g) => `guides/${g}`));
 const FEATURES = [
   'ledger', 'chart-of-accounts', 'journal-approval', 'period-lock', 'contacts', 'income-expense-receipts',
   'sales-invoices', 'credit-notes', 'supplier-bills', 'payments', 'pdf-invoices', 'aging', 'reports',
@@ -18,6 +24,7 @@ const FORBIDDEN = [
   /e-?fatura/i, /e-?invoice/i, /e-?arşiv/i, /e-?defter/i, /\bcomplian/i, /uyumlu/i, /beyanname/i,
   /tax filing/i, /bank (feed|connection|sync)/i, /banka (bağlantı|entegrasyon)/i, /testimonial/i,
 ];
+const GUIDE_FORBIDDEN = [/\bverified\b/i, /doğrulanmış/i, /guarantee/i, /garanti/i];
 
 let failed = 0;
 let checks = 0;
@@ -59,6 +66,10 @@ async function pageChecks(base, origin, prod) {
       check(`${p} no external origins`, external.length === 0, external.join(' '));
       const visible = text(html);
       for (const w of FORBIDDEN) check(`${p} forbidden ${w}`, !w.test(visible));
+      if (s.startsWith('guides/')) {
+        for (const w of GUIDE_FORBIDDEN) check(`${p} guide forbidden ${w}`, !w.test(visible));
+        check(`${p} guide report link`, html.includes(`href="/${l}/support/new?type=correction&amp;ref=guide%3A${s.slice(7)}"`));
+      }
       // Cloudflare e-posta gizleme vb. dönüşümler sayfaya nonce'suz betik eklemesin (K84).
       check(`${p} cache-control no-transform`, /\bno-transform\b/.test(r.headers.get('cache-control') ?? ''), String(r.headers.get('cache-control')));
       check(`${p} mailto intact`, s !== 'contact' || html.includes('href="mailto:info@cicibyte.com"'));

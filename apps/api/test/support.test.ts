@@ -208,6 +208,14 @@ describe('"is this rule wrong?" reference', () => {
     }
   });
 
+  test('a guide reference (K141) is stored with type correction; a malformed one is refused', async () => {
+    const s = await signUp(t, 'guideref@example.test');
+    const r = await newTicket(s, { type: 'correction', ref: 'guide:getting-started' });
+    assert.equal(r.statusCode, 201, r.body);
+    assert.equal(r.json().ref, 'guide:getting-started');
+    for (const ref of ['guide:', 'guide:A', 'guide:a/b', 'guides:x']) assert.equal((await newTicket(s, { type: 'correction', ref })).statusCode, 400, ref);
+  });
+
   test('anything outside the pattern is refused', async () => {
     const s = await signUp(t, 'badref@example.test');
     for (const ref of ['rule:', 'rule:-x', 'rule:x-', 'rule:X', 'rule:a b', 'rule:a/b', 'Rule:x', 'doc:x', 'rule:a\u0000', `rule:${'a'.repeat(65)}`, 'rule:<script>', 'rule:%2e%2e']) {
