@@ -3,7 +3,7 @@
 export const auditActions = [
   'auth.user_created', 'auth.session_created', 'auth.session_revoked', 'auth.sessions_revoked', 'auth.password_reset', 'auth.email_verified',
   'auth.google_signed_up', 'auth.google_signed_in', 'auth.google_linked', 'auth.google_link_refused',
-  'organization.created', 'organization.updated',
+  'organization.created', 'organization.updated', 'organization.settings_changed',
   'membership.role_changed', 'membership.removed',
   'invitation.created', 'invitation.resent', 'invitation.revoked', 'invitation.accepted',
   'account.created', 'account.updated', 'account.deleted', 'account.archived', 'account.unarchived', 'accounts.template_applied',

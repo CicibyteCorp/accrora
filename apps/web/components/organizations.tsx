@@ -7,11 +7,15 @@ import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
 import { AppIcon } from './app/icons.tsx';
 import { EmptyState, PageHead } from './app/ui.tsx';
+import { RegionFields, type RegionValues } from './region-fields.tsx';
 
 export function Organizations({ locale }: { locale: Locale }) {
   const router = useRouter();
   const [orgs, setOrgs] = useState<Organization[] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Başlangıç değerleri görünür seçicilerde durur; ülke seçilince öneriler doldurulur (K127). Saat dilimi tarayıcıdan
+  // sessizce alınmaz: UTC ile başlar, kullanıcı ülkeyi veya saat dilimini kendisi seçer.
+  const [region, setRegion] = useState<RegionValues>({ country: '', baseCurrency: locale === 'tr' ? 'TRY' : 'USD', timezone: 'UTC', locale });
 
   useEffect(() => {
     api.listOrganizations().then(setOrgs, (e: unknown) => {
@@ -28,9 +32,10 @@ export function Organizations({ locale }: { locale: Locale }) {
       const org = await api.createOrganization({
         displayName: String(form.get('displayName')),
         ...(legalName ? { legalName } : {}),
-        baseCurrency: String(form.get('baseCurrency')),
-        locale,
-        timezone: Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC',
+        baseCurrency: region.baseCurrency,
+        locale: region.locale,
+        timezone: region.timezone,
+        country: region.country || null,
       });
       router.push(`/${locale}/organizations/${org.id}`);
     } catch {
@@ -65,12 +70,8 @@ export function Organizations({ locale }: { locale: Locale }) {
           {t(locale, 'org.create.legalName')}
           <input name="legalName" maxLength={300} />
         </label>
-        <label>
-          {t(locale, 'org.create.baseCurrency')}
-          <select name="baseCurrency" defaultValue={locale === 'tr' ? 'TRY' : 'USD'}>
-            {['TRY', 'USD', 'EUR', 'GBP'].map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-        </label>
+        <RegionFields locale={locale} values={region} onChange={setRegion} />
+        <p className="muted">{t(locale, 'org.countryPack.none')}</p>
         <p className="muted">{t(locale, 'org.create.settingsWarning')}</p>
         <button className="button primary" type="submit">{t(locale, 'org.create.submit')}</button>
       </form>

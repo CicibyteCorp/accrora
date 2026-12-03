@@ -52,6 +52,8 @@ import {
   type CreateInvitationBody,
   type CreateOrganizationBody,
   type UpdateOrganizationBody,
+  OrganizationSettings,
+  type UpdateOrganizationSettingsBody,
   type Role,
 } from './contract.ts';
 
@@ -117,6 +119,9 @@ export function createClient(options: ClientOptions) {
     createOrganization: (body: CreateOrganizationBody) => call(Organization, 'POST', '/v1/organizations', body),
     getOrganization: (id: string) => call(Organization, 'GET', org(id)),
     updateOrganization: (id: string, body: UpdateOrganizationBody) => call(Organization, 'PATCH', org(id), body),
+    organizationSettings: (id: string) => call(OrganizationSettings, 'GET', `${org(id)}/settings`),
+    updateOrganizationSettings: (id: string, body: UpdateOrganizationSettingsBody) =>
+      call(OrganizationSettings, 'PATCH', `${org(id)}/settings`, body),
     listMembers: (id: string) => call(z.array(Member), 'GET', `${org(id)}/members`),
     changeMemberRole: (id: string, userId: string, role: Role) =>
       call(ok, 'PATCH', `${org(id)}/members/${encodeURIComponent(userId)}`, { role }),

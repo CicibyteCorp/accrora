@@ -1,6 +1,6 @@
 // /v1 API sözleşmesi: sunucu (apps/api) ve istemciler aynı şemaları kullanır.
 import { z } from 'zod';
-import { accountSubtypes, accountTypes, isSupportedDate, isValidSubtype, SUPPORT_STATUSES, SUPPORT_TYPES, supportedCurrencies } from '@accrora/core';
+import { accountSubtypes, accountTypes, isCountryCode, isSupportedDate, isValidSubtype, isValidTimeZone, SUPPORT_STATUSES, SUPPORT_TYPES, supportedCurrencies, uiLanguages } from '@accrora/core';
 
 export const roles = ['owner', 'admin', 'accountant', 'member', 'viewer'] as const;
 export const Role = z.enum(roles);
@@ -22,6 +22,13 @@ export const CurrencyCode = z
   .string()
   .refine((code) => supportedCurrencies.includes(code), { message: 'unsupported currency' });
 
+/** ISO 3166-1 alpha-2 (K126). */
+export const CountryCode = z.string().refine((code) => isCountryCode(code), { message: 'unknown country' });
+/** IANA saat dilimi (K128). */
+export const TimeZone = z.string().max(64).refine((zone) => isValidTimeZone(zone), { message: 'invalid time zone' });
+/** Arayüz/belge dili, BCP 47 (K129): şimdilik tr, en. */
+export const UiLanguage = z.enum(uiLanguages);
+
 export const Organization = z.object({
   id: z.uuid(),
   displayName: z.string(),
@@ -29,6 +36,10 @@ export const Organization = z.object({
   baseCurrency: z.string().regex(/^[A-Z]{3}$/),
   locale: z.string(),
   timezone: z.string(),
+  country: z.string().nullable(),
+  /** Ülke paketi kancası (K132): henüz paket yok, ikisi de null. */
+  countryPackId: z.string().nullable(),
+  countryPackVersion: z.string().nullable(),
   role: Role,
 });
 export type Organization = z.infer<typeof Organization>;
@@ -37,8 +48,10 @@ export const CreateOrganizationBody = z.object({
   displayName: z.string().trim().min(1).max(200),
   legalName: z.string().trim().min(1).max(300).optional(),
   baseCurrency: CurrencyCode,
-  locale: z.enum(['tr', 'en']),
-  timezone: z.string().min(1).max(64),
+  locale: UiLanguage,
+  timezone: TimeZone,
+  /** Eski istemciler göndermeyebilir (K133); gönderilirse ISO 3166-1 alpha-2 veya null. */
+  country: CountryCode.nullable().optional(),
 });
 export type CreateOrganizationBody = z.infer<typeof CreateOrganizationBody>;
 
@@ -49,6 +62,29 @@ export const UpdateOrganizationBody = z
   })
   .refine((v) => v.displayName !== undefined || v.legalName !== undefined, 'nothing to update');
 export type UpdateOrganizationBody = z.infer<typeof UpdateOrganizationBody>;
+
+/** Bölgesel ayarlar (K131): ülke, saat dilimi ve dil her zaman; ana para birimi yalnız kayıt/belge yokken. */
+export const UpdateOrganizationSettingsBody = z
+  .strictObject({
+    country: CountryCode.nullable().optional(),
+    baseCurrency: CurrencyCode.optional(),
+    timezone: TimeZone.optional(),
+    locale: UiLanguage.optional(),
+  })
+  .refine((v) => Object.values(v).some((x) => x !== undefined), 'nothing to update');
+export type UpdateOrganizationSettingsBody = z.infer<typeof UpdateOrganizationSettingsBody>;
+
+export const OrganizationSettings = z.object({
+  country: z.string().nullable(),
+  baseCurrency: z.string(),
+  timezone: z.string(),
+  locale: z.string(),
+  countryPackId: z.string().nullable(),
+  countryPackVersion: z.string().nullable(),
+  /** Kayıt veya belge varsa ana para birimi değişmez (API 409 ve veritabanı tetikleyicisi). */
+  baseCurrencyLocked: z.boolean(),
+});
+export type OrganizationSettings = z.infer<typeof OrganizationSettings>;
 
 export const Me = z.object({
   user: z.object({ id: z.string(), email: z.email(), name: z.string(), emailVerified: z.boolean(), twoFactorEnabled: z.boolean() }),

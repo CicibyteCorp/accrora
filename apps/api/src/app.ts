@@ -198,6 +198,7 @@ const domainErrors: Record<string, [number, string]> = {
   already_member: [409, 'you are already a member'],
   email_not_verified: [403, 'verify your email first'],
   invalid_timezone: [400, 'unknown timezone'],
+  base_currency_locked: [409, 'the base currency cannot change after entries or documents exist'],
   not_authenticated: [401, 'sign in required'],
   // Defter (drizzle/0005_ledger_rules.sql)
   entry_unbalanced: [400, 'the lines do not sum to zero'],

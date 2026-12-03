@@ -15,7 +15,7 @@ const orgId = '7c4f6b2e-9a51-4d3e-8f60-2b1a9c8d7e6f';
 
 test('sends JSON with cookies and validates the response', async () => {
   const seen: Seen[] = [];
-  const org = { id: orgId, displayName: 'Acme', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'UTC', role: 'owner' };
+  const org = { id: orgId, displayName: 'Acme', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'UTC', country: null, countryPackId: null, countryPackVersion: null, role: 'owner' };
   const client = createClient({ baseUrl: '/api', fetch: fakeFetch(200, org, seen) });
   const result = await client.createOrganization({ displayName: 'Acme', baseCurrency: 'USD', locale: 'en', timezone: 'UTC' });
   assert.deepEqual(result, org);

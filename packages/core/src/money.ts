@@ -1,14 +1,7 @@
 // Money is held as an integer count of the currency's smallest unit.
-// Rounding happens only in divideRounded.
+// Rounding happens only in divideRounded (A4: the one place; formatting never rounds).
 
-const EXPONENTS = new Map<string, number>([
-  ['EUR', 2],
-  ['GBP', 2],
-  ['JPY', 0],
-  ['KWD', 3],
-  ['TRY', 2],
-  ['USD', 2],
-]);
+import { ISO_4217_EXPONENTS as EXPONENTS } from './currencies.ts';
 
 /** Çekirdeğin tanıdığı para birimleri (alfabetik). API sözleşmesi ve veritabanı kısıtı bu listeden üretilir. */
 export const supportedCurrencies: readonly string[] = Object.freeze([...EXPONENTS.keys()].sort());

@@ -205,6 +205,7 @@ body:has(.za) { background: #f4f8f6; color: #0d1b2a; }
    metin sararsa kutu ilk satırla hizalı kalır. */
 .za label.check > input[type="checkbox"] { width: 18px; flex: 0 0 auto; margin: 2px 0 0; margin-top: calc((1lh - 18px) / 2); }
 .za fieldset { border: 1px solid var(--za-line); border-radius: 14px; padding: 14px 16px; margin: 0; min-width: 0; }
+.za fieldset.region-fields { border: 0; padding: 0; }
 .za legend { font-weight: 800; padding: 0 6px; }
 .za fieldset .inline.card { padding: 14px; box-shadow: none; background: var(--za-canvas); }
 

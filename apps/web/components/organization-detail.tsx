@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, type AgingReport, type AuditEntry, type Invitation, type Member, type Organization } from '@accrora/api-client';
+import { formatInstant } from '@accrora/core';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
 import { auditActionLabel } from '../lib/app/audit.ts';
@@ -87,7 +88,6 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!org) return <p>{t(locale, 'common.loading')}</p>;
   const manager = org.role === 'owner' || org.role === 'admin';
-  const dateFormat = new Intl.DateTimeFormat(locale, { dateStyle: 'short', timeStyle: 'short' });
 
   return (
     <div className="stack wide">
@@ -168,7 +168,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
                 <tbody>
                   {audit.map((a) => (
                     <tr key={a.id}>
-                      <td>{dateFormat.format(new Date(a.createdAt))}</td>
+                      <td>{formatInstant(a.createdAt, locale, org.timezone)}</td>
                       <td data-action={a.action}>{auditActionLabel(locale, a.action)}</td>
                     </tr>
                   ))}

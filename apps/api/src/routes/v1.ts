@@ -12,6 +12,7 @@ import {
   CreateInvitationBody,
   CreateOrganizationBody,
   UpdateOrganizationBody,
+  UpdateOrganizationSettingsBody,
   type InvitableRole,
   type Role,
 } from '@accrora/api-client/contract';
@@ -148,6 +149,9 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         baseCurrency: organization.baseCurrency,
         locale: organization.locale,
         timezone: organization.timezone,
+        country: organization.country,
+        countryPackId: organization.countryPackId,
+        countryPackVersion: organization.countryPackVersion,
         role: membership.role,
       })
       .from(organization)
@@ -215,13 +219,13 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     if (!me.emailVerified) throw new HttpError(403, 'email_not_verified', 'verify your email first');
     const created = await withContext(db, { userId: me.id }, async (tx) => {
       const r = await tx.execute<{ id: string }>(sql`select app.create_organization(
-        ${body.displayName}, ${body.legalName ?? null}, ${body.baseCurrency}, ${body.locale}, ${body.timezone}) as id`);
+        ${body.displayName}, ${body.legalName ?? null}, ${body.baseCurrency}, ${body.locale}, ${body.timezone}, ${body.country ?? null}) as id`);
       const id = r.rows[0]!.id;
       await setTenant(tx, id);
       await audit(tx, {
         tenantId: id, actorUserId: me.id, action: 'organization.created',
         targetType: 'organization', targetId: id,
-        metadata: { baseCurrency: body.baseCurrency, locale: body.locale, timezone: body.timezone },
+        metadata: { baseCurrency: body.baseCurrency, locale: body.locale, timezone: body.timezone, country: body.country ?? null },
         ...meta(request),
       });
       return (await organizationsOf(tx, me.id, id))[0]!;
@@ -245,6 +249,56 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         targetType: 'organization', targetId: ctx.tenantId, metadata: { fields: Object.keys(body) }, ...meta(request),
       });
       return (await organizationsOf(tx, ctx.userId, ctx.tenantId))[0]!;
+    }));
+
+  // ---------------------------------------------------------------- bölgesel ayarlar (G1, K131)
+  /** Ana para birimini kilitleyen kayıt/belge var mı (veritabanı tetikleyicisi app.base_currency_in_use ile aynı soru). */
+  async function baseCurrencyLocked(tx: Tx, tenantId: string): Promise<boolean> {
+    const r = await tx.execute<{ locked: boolean }>(sql`select app.base_currency_in_use(${tenantId}::uuid) as locked`);
+    return r.rows[0]?.locked === true;
+  }
+
+  async function settingsOf(tx: Tx, tenantId: string) {
+    const [o] = await tx
+      .select({
+        country: organization.country, baseCurrency: organization.baseCurrency, timezone: organization.timezone,
+        locale: organization.locale, countryPackId: organization.countryPackId, countryPackVersion: organization.countryPackVersion,
+      })
+      .from(organization).where(eq(organization.id, tenantId));
+    if (!o) throw notFound();
+    return { ...o, baseCurrencyLocked: await baseCurrencyLocked(tx, tenantId) };
+  }
+
+  app.get('/v1/organizations/:id/settings', async (request) =>
+    inTenant(request, 'organization.read', (tx, ctx) => settingsOf(tx, ctx.tenantId)));
+
+  app.patch('/v1/organizations/:id/settings', async (request) =>
+    inTenant(request, 'organization.update', async (tx, ctx) => {
+      const body = parse(UpdateOrganizationSettingsBody, request.body);
+      // Satır kilidi: eşzamanlı iki ayar değişikliği denetim kaydında doğru "önce" değerini görür.
+      await tx.execute(sql`select id from organization where id = ${ctx.tenantId}::uuid for update`);
+      const before = await settingsOf(tx, ctx.tenantId);
+      const changes: Record<string, { from: string | null; to: string | null }> = {};
+      for (const key of ['country', 'baseCurrency', 'timezone', 'locale'] as const) {
+        const to = body[key];
+        if (to !== undefined && to !== before[key]) changes[key] = { from: before[key], to };
+      }
+      if (changes.baseCurrency && before.baseCurrencyLocked) {
+        throw new HttpError(409, 'base_currency_locked', 'the base currency cannot change after entries or documents exist');
+      }
+      if (Object.keys(changes).length > 0) {
+        const set: Partial<typeof organization.$inferInsert> = { updatedAt: new Date() };
+        if (changes.country) set.country = body.country ?? null;
+        if (changes.baseCurrency) set.baseCurrency = body.baseCurrency!;
+        if (changes.timezone) set.timezone = body.timezone!;
+        if (changes.locale) set.locale = body.locale!;
+        await tx.update(organization).set(set).where(eq(organization.id, ctx.tenantId));
+        await audit(tx, {
+          tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'organization.settings_changed',
+          targetType: 'organization', targetId: ctx.tenantId, metadata: { changes }, ...meta(request),
+        });
+      }
+      return settingsOf(tx, ctx.tenantId);
     }));
 
   // ---------------------------------------------------------------- üyeler

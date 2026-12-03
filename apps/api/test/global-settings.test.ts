@@ -171,7 +171,8 @@ describe('base currency lock', () => {
     assert.equal(r.statusCode, 200, r.body);
     assert.equal(r.json().baseCurrency, 'EUR');
     const audit = AuditEntry.array().parse((await owner.get(`/v1/organizations/${org}/audit`)).json());
-    assert.ok(audit.some((a) => a.action === 'organization.settings_changed' && JSON.stringify(a.metadata) === JSON.stringify({ changes: { baseCurrency: { from: 'TRY', to: 'EUR' } } })));
+    const last = audit.find((a) => a.action === 'organization.settings_changed');
+    assert.deepEqual(last?.metadata, { changes: { baseCurrency: { from: 'TRY', to: 'EUR' } } });
   });
 
   test('after an entry exists the API refuses with 409 base_currency_locked and a clear TR/EN message key', async () => {

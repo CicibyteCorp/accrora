@@ -1,7 +1,7 @@
 // Veritabanı şeması (Drizzle). Migrasyonlar `drizzle/` altındaki SQL dosyalarıdır;
 // RLS politikaları, roller ve güvenlik fonksiyonları elle yazılmış migrasyondadır (0001_rls.sql).
 import { sql } from 'drizzle-orm';
-import { accountSubtypes, accountTypes, supportedCurrencies } from '@accrora/core';
+import { accountSubtypes, accountTypes, countryCodes, supportedCurrencies } from '@accrora/core';
 import {
   bigint,
   boolean,
@@ -141,6 +141,11 @@ export const organization = pgTable(
     baseCurrency: text('base_currency').notNull(),
     locale: text('locale').notNull(),
     timezone: text('timezone').notNull(),
+    /** ISO 3166-1 alpha-2 (K126); 0023'ten önceki organizasyonlarda null. */
+    country: text('country'),
+    /** Gelecekteki ülke paketi kancası (K132): paket yok, null. Uygulama rolü yazamaz. */
+    countryPackId: text('country_pack_id'),
+    countryPackVersion: text('country_pack_version'),
     status: text('status').notNull().default('active'),
     createdBy: text('created_by').notNull().references(() => authUser.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
@@ -157,6 +162,15 @@ export const organization = pgTable(
       sql.raw(`base_currency in (${supportedCurrencies.map((c) => `'${c}'`).join(', ')})`),
     ),
     check('organization_locale_check', sql`${t.locale} in ('tr', 'en')`),
+    // Liste packages/core'dan (region.ts); ülke eklemek/çıkarmak yeni migrasyon ister (kayma testi).
+    check(
+      'organization_country_supported_check',
+      sql.raw(`country is null or country in (${countryCodes.map((c) => `'${c}'`).join(', ')})`),
+    ),
+    check(
+      'organization_country_pack_check',
+      sql`(${t.countryPackId} is null) = (${t.countryPackVersion} is null) and (${t.countryPackId} is null or ${t.countryPackId} ~ '^[a-z]{2}(-[a-z0-9]{1,20})?$') and (${t.countryPackVersion} is null or ${t.countryPackVersion} ~ '^[0-9A-Za-z.+-]{1,40}$')`,
+    ),
     check('organization_display_name_check', sql`length(btrim(${t.displayName})) between 1 and 200`),
     check(
       'organization_status_check',

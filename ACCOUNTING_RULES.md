@@ -7,7 +7,7 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | # | Kural | Çekirdek | Veritabanı |
 |---|---|---|---|
 | A1 | Tutarlar en küçük para biriminde tam sayıdır (`bigint`); kayan nokta kullanılmaz | M0 | M2 |
-| A2 | Her para birimi kendi ondalık basamak sayısını taşır (USD 2, JPY 0, KWD 3) | M0 | M2 |
+| A2 | Her para birimi kendi ondalık basamak sayısını taşır (USD 2, JPY 0, KWD 3; ISO 4217 etkin listesi, K125) | M0 | M2 |
 | A3 | Farklı para birimleri toplanamaz | M0 | — |
 | A4 | Yuvarlama açıkça ve tek yerde yapılır; paylaştırmada tek kuruş kaybolmaz | M0 | — |
 | A5 | Yevmiye kaydında en az iki satır vardır | M0 | M2 |
