@@ -306,7 +306,7 @@ export const en: SiteContent = {
   privacy: {
     title: 'Privacy policy',
     description: 'Accrora privacy policy: which personal data we process, for what purposes and on which legal bases, how long we keep it, who we share it with and your rights (GDPR and KVKK).',
-    updated: '2026-11-29',
+    updated: '2026-12-03',
     intro: [
       'This policy explains how your personal data is processed when you use the Accrora website and application. It covers the basic information required by the EU General Data Protection Regulation (GDPR, 2016/679) and the Turkish Personal Data Protection Law No. 6698 (KVKK).',
       'This is the first version. Where something is not defined yet (for example some retention periods) we say so plainly; we will update this page when it is.',
@@ -371,6 +371,7 @@ export const en: SiteContent = {
               'The temporary cookie used during a two-factor sign-in is valid for 10 minutes.',
               'Server container logs rotate by size: at most 5 × 10 MB per service, after which the oldest is overwritten.',
               'Account, organization and accounting data is kept for as long as your account and organization exist. Posted accounting records are, by design, never changed or deleted; corrections are made with reversing entries.',
+              "The file you upload for import is not stored; it is only read in memory while it is processed. The rows parsed for the preview are kept for at most 24 hours and are deleted when you apply the import or when the time runs out. Only the file name, the file's SHA-256 hash, row counts, and who ran the import and when are kept permanently; this record is needed to prevent duplicate uploads and to undo an import.",
             ],
           },
           'Not defined yet: the audit log, rate limit counters, email delivery records and encrypted daily database backups are currently kept without an end date; their retention periods have not been set. There is no in-app way to delete an account or an organization yet; we take deletion requests by email and handle each one individually. We will update this section when the periods are set.',

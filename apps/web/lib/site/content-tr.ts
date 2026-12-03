@@ -306,7 +306,7 @@ export const tr: SiteContent = {
   privacy: {
     title: 'Gizlilik politikası',
     description: 'Accrora gizlilik politikası: hangi kişisel verileri hangi amaçla ve hukuki sebeple işlediğimiz, ne kadar sakladığımız, kimlerle paylaştığımız ve haklarınız (KVKK ve GDPR).',
-    updated: '2026-11-29',
+    updated: '2026-12-03',
     intro: [
       'Bu politika, Accrora web sitesini ve uygulamasını kullandığınızda kişisel verilerinizin nasıl işlendiğini açıklar. 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) ve Avrupa Birliği Genel Veri Koruma Tüzüğü (GDPR, 2016/679) kapsamındaki temel bilgileri içerir.',
       'Bu ilk sürümdür. Henüz tanımlanmamış konuları (ör. bazı saklama süreleri) açıkça belirttik; tanımlandıklarında bu sayfayı güncelleyeceğiz.',
@@ -371,6 +371,7 @@ export const tr: SiteContent = {
               'İki adımlı doğrulama girişi sırasındaki geçici çerez 10 dakika geçerlidir.',
               'Sunucu konteyner günlükleri boyuta göre döner: her hizmet için en çok 5 × 10 MB tutulur, eskisinin üzerine yazılır.',
               'Hesap, organizasyon ve muhasebe verileri hesabınız ve organizasyonunuz var olduğu sürece saklanır. Kesinleşmiş muhasebe kayıtları tasarım gereği değiştirilemez ve silinemez; düzeltmeler ters kayıtla yapılır.',
+              'İçe aktarma sırasında yüklediğiniz dosya saklanmaz; yalnızca işlem sırasında bellekte okunur. Önizleme için ayrıştırılan satırlar en çok 24 saat tutulur, onayladığınızda ya da süre dolduğunda silinir. Kalıcı olarak yalnızca dosya adı, dosyanın SHA-256 özeti, satır sayıları ve işlemi kimin ne zaman yaptığı kaydedilir; bu kayıt tekrarlı yüklemeyi engellemek ve geri almak için gereklidir.',
             ],
           },
           'Henüz tanımlanmamış olanlar: denetim kaydı, hız sınırı sayaçları, e-posta gönderim kaydı ve şifreli günlük veritabanı yedekleri şu anda süresiz tutulmaktadır; saklama süreleri belirlenmedi. Uygulama içinden hesap veya organizasyon silme yolu henüz yoktur; silme taleplerini e-postayla alır ve tek tek değerlendiririz. Süreler belirlendiğinde bu bölümü güncelleyeceğiz.',
