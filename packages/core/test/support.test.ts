@@ -63,3 +63,12 @@ test('the pre-filled ticket link (country packs will use it)', () => {
   assert.throws(() => supportNewTicketHref('en', { type: 'correction', ref: 'rule:../x' }));
   assert.equal(supportNewTicketHref('en', { from: 'https://evil.test' }), '/en/support/new', 'an unsafe from path is dropped');
 });
+
+test('directory reference pattern (K151): directory:<id> is accepted like guide:<id>, nothing looser', () => {
+  const id = '0b6f5c1e-8d2a-4b7e-9f3c-1a2b3c4d5e6f';
+  for (const ok of [`directory:${id}`, 'directory:a']) assert.equal(isSupportRef(ok), true, ok);
+  for (const bad of ['directory:', 'directory:A', 'directory:a/b', 'directories:a', 'Directory:a', `directory:${id}/x`, 'dir:a']) {
+    assert.equal(isSupportRef(bad), false, JSON.stringify(bad));
+  }
+  assert.equal(supportNewTicketHref('tr', { type: 'correction', ref: `directory:${id}` }), `/tr/support/new?type=correction&ref=directory%3A${id}`);
+});
