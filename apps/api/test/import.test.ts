@@ -20,7 +20,7 @@ let bob: Session; // B sahibi
 let orgA: string;
 let orgB: string;
 
-const LIMITS = { maxBytes: 64 * 1024, maxRows: 50, uploadsPerUserHour: 1000, uploadsPerOrgDay: 1000, ttlSeconds: 86400 };
+const LIMITS = { maxBytes: 64 * 1024, maxRows: 50, uploadsPerUserHour: 1000, uploadsPerOrgDay: 1000, ttlSeconds: 600 };
 
 async function member(owner: Session, org: string, email: string, role: string): Promise<Session> {
   const r = await owner.post(`/v1/organizations/${org}/invitations`, { email, role });
@@ -403,22 +403,35 @@ describe('import parsing and rules', () => {
 
   test('retention: the raw file is never stored, staged rows are cleared on apply and expire after the TTL', async () => {
     const id = await staged(alice, orgA, 'accounts', accountsCsv());
-    const row = async () => (await db.owner.query('select status, staged_rows, headers from app.import_batch where id = $1', [id])).rows[0];
-    assert.ok((await row()).staged_rows, 'staged for the preview');
+    const row = async (batch: string) => (await db.owner.query('select status, staged_rows, headers from app.import_batch where id = $1', [batch])).rows[0];
+    assert.ok((await row(id)).staged_rows, 'staged for the preview');
     assert.equal((await alice.post(`${imports(orgA)}/${id}/apply`, { mapping: ACCOUNT_MAP, confirm: true })).statusCode, 200);
-    assert.equal((await row()).staged_rows, null);
-    assert.deepEqual((await row()).headers, []);
+    assert.equal((await row(id)).staged_rows, null);
+    assert.deepEqual((await row(id)).headers, []);
     assert.deepEqual(await readdir(t.attachmentsDir), [], 'no file written to storage');
-    const old = await staged(alice, orgA, 'accounts', accountsCsv());
-    await db.owner.query(`update app.import_batch set expires_at = now() - interval '1 second' where id = $1`, [old]);
-    const late = await alice.post(`${imports(orgA)}/${old}/preview`, { mapping: ACCOUNT_MAP });
-    assert.equal(late.statusCode, 410);
-    assert.equal(late.json().error.code, 'import_expired');
-    const purged = (await db.owner.query('select status, staged_rows from app.import_batch where id = $1', [old])).rows[0];
-    assert.equal(purged.status, 'expired');
-    assert.equal(purged.staged_rows, null);
-    const n = (await db.owner.query('select app.import_purge_expired() as n')).rows[0].n;
-    assert.equal(typeof n, 'number');
+    // Kısa ömür test uygulamasına verilir: test, üretimdeki süre değerine bağlı değildir (K137).
+    const st = await createTestApp(db, { importLimits: { ...LIMITS, ttlSeconds: 1 } });
+    try {
+      const s = await signUp(st, 'ttl@import.test');
+      const org = await newOrg(s, 'Import TTL');
+      const old = (await s.upload(`${imports(org)}?kind=accounts`, accountsCsv(), 'ttl.csv')).json().id as string;
+      assert.ok((await row(old)).staged_rows, 'staged');
+      await new Promise((r) => setTimeout(r, 1500));
+      const late = await s.post(`${imports(org)}/${old}/preview`, { mapping: ACCOUNT_MAP });
+      assert.equal(late.statusCode, 410);
+      assert.equal(late.json().error.code, 'import_expired');
+      const purged = await row(old);
+      assert.equal(purged.status, 'expired');
+      assert.equal(purged.staged_rows, null);
+      const other = (await s.upload(`${imports(org)}?kind=accounts`, accountsCsv(), 'ttl2.csv')).json().id as string;
+      await new Promise((r) => setTimeout(r, 1500));
+      const n = (await db.owner.query('select app.import_purge_expired() as n')).rows[0].n;
+      assert.ok(n >= 1);
+      assert.equal((await row(other)).staged_rows, null, 'the periodic purge clears expired previews of every tenant');
+      assert.equal((await s.get(`${imports(org)}/${other}`)).json().status, 'expired');
+    } finally {
+      await st.close();
+    }
   });
 
   test('the application role cannot read another tenant\'s batches or delete batches', async () => {
@@ -447,5 +460,26 @@ describe('base currency race (G1 follow-up)', () => {
       assert.equal(referenceError({ code: '23503', constraint: c })[1], 'base_currency_changed');
     }
     assert.equal(referenceError({ code: '23503', constraint: 'journal_line_account_fk' })[1], 'invalid_reference');
+  });
+});
+
+describe('import under load (review finding: nested pool use)', () => {
+  test('60 parallel list and preview requests never return 5xx and an unrelated user is answered within 8 s', { timeout: 60_000 }, async () => {
+    const id = await staged(alice, orgA, 'accounts', accountsCsv());
+    const deadline = <T>(p: Promise<T>, ms: number, label: string) => Promise.race([
+      p, new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${label} did not answer within ${ms} ms`)), ms).unref()),
+    ]);
+    const burst = Array.from({ length: 60 }, (_, i) => (i % 2 === 0
+      ? alice.get(imports(orgA))
+      : alice.post(`${imports(orgA)}/${id}/preview`, { mapping: ACCOUNT_MAP })));
+    await new Promise((r) => setTimeout(r, 50));
+    const started = Date.now();
+    const other = await deadline(bob.get(imports(orgB)), 8_000, 'unrelated user');
+    assert.equal(other.statusCode, 200);
+    assert.ok(Date.now() - started < 8_000);
+    const results = await deadline(Promise.all(burst), 45_000, 'burst');
+    const bad = results.filter((r) => r.statusCode >= 500).map((r) => `${r.statusCode} ${r.body.slice(0, 120)}`);
+    assert.deepEqual(bad, [], 'no 5xx');
+    assert.ok(results.every((r) => r.statusCode === 200), results.map((r) => r.statusCode).join(','));
   });
 });
