@@ -422,3 +422,12 @@ PROJECT.md §13 "Public launch gate" ve §18'deki 16 kabul koşulunun tamamı. E
 - [ ] Arşiv `attachment.storage_key` ve `organization.billing_account_id` iç alanlarını da içeriyor
 - [ ] Çok yavaş indiren istemci iki eşzamanlı yuvadan birini en çok 30 dakika tutabilir
 - [x] Defter ayarlarında "onay iste" kutusunun masaüstü yerleşimi bozuk (dışa aktarmadan önce de vardı) — düzeltildi ve yayında (`248237f`; Playwright 103 geçti 5 atlandı; muhasebeci izni ve destek iç not kutusunun görünümü ayrıca doğrulanmadı)
+
+## G1 — Küresel temel (dal `g1-global`, 2026-12-03; birleştirilmedi)
+
+Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` tablosu = organizasyon kısıtı), ISO 3166-1 ülke, IANA saat dilimi (API + veritabanı), BCP 47 dil (tr/en), ülkeye göre statik öneriler, tek yerde metin tabanlı biçimlendirme (`packages/core/src/format.ts`), denetim zamanları organizasyon saat diliminde, `GET/PATCH /v1/organizations/:id/settings`, ana para birimi kilidi (API 409 + tetikleyici), ülke paketi kancası (null) ve "doğrulanmadı" notu, migrasyon 0023. Ülkeye özgü muhasebe/vergi kuralı yok.
+
+- Önce başarısız testler `0d7c059`: core 2 başarısız (global.test.ts dosyası, para listesi), API 2 (global-settings.test.ts dosyası — 22 test, içe aktarma hatası; 0022'den yükseltme), web 5/5.
+- Tam koşu (`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/g1`) `50ecc10`: core 62, i18n 6, api-client 8, web 98, api 608 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi ve site duman testi 1444/1444 geçti; Playwright 111 geçti, 5 atlandı (yeni `global.spec.ts` dahil).
+- Ekran görüntüleri: `~/accrora/ci/g1-shots/` (kurulum ve ayarlar, TR masaüstü, EN mobil).
+- Yapılmadı: ülke paketleri, çoklu para işlemleri (G4), tr/en dışı dil ve ayırıcılar.
