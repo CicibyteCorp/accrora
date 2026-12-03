@@ -431,3 +431,10 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - Tam koşu (`ACCRORA_SMOKE=1 ACCRORA_E2E=1 ACCRORA_NET=accrora-net REMOTE_DIR=accrora/ci/g1`) `50ecc10`: core 62, i18n 6, api-client 8, web 98, api 608 — hepsi geçti; tip denetimi ve `next build` başarılı; duman testi ve site duman testi 1444/1444 geçti; Playwright 111 geçti, 5 atlandı (yeni `global.spec.ts` dahil).
 - Ekran görüntüleri: `~/accrora/ci/g1-shots/` (kurulum ve ayarlar, TR masaüstü, EN mobil).
 - Yapılmadı: ülke paketleri, çoklu para işlemleri (G4), tr/en dışı dil ve ayırıcılar.
+
+## Küresel temel (G1) — yayın (2026-12-03)
+
+- [x] Bağımsız doğrulama `20949c5`: 5 sonda (basamaklar JPY 0, USD 2, KWD 3, CLF 4; saat dilimi listeleri; denetim kaydı; kiracı yalıtımı) ve 24 yarış denemesi (para birimi değişimi ile eşzamanlı belge): tutarsızlık yok; tam testler (core 62, web 98, API 608) ve Playwright 111 geçti 5 atlandı. Kurucunun kalıcı izniyle yayınlandı
+- [ ] Gerçek hesapla canlıda kayıt ve ayar ekranı denenmedi
+- [ ] Para birimi değişimiyle yarışan belge `invalid_reference` (400) ile reddediliyor; ileti kullanıcıya yanıltıcı olabilir (tutarlılık ve kilit sağlam)
+- [ ] Kapsam dışı: ülke paketi, çoklu para (G4), tr/en dışında dil
