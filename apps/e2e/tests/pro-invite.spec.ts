@@ -107,7 +107,7 @@ for (const locale of ['tr', 'en'] as const) {
     await shot(page, 'invalid', locale, info.project.name);
 
     // 4) Doğru hesap: tek düğmeyle kabul, o şirketin genel bakışında hoş geldin kartı.
-    const ctx = await browser.newContext({ viewport: page.viewportSize() ?? undefined, extraHTTPHeaders: { 'x-forwarded-for': info.project.name === 'mobile' ? '198.51.100.98' : '198.51.100.97' } });
+    const ctx = await browser.newContext({ viewport: page.viewportSize() ?? null, extraHTTPHeaders: { 'x-forwarded-for': info.project.name === 'mobile' ? '198.51.100.98' : '198.51.100.97' } });
     const p2 = await ctx.newPage();
     await signUpVerified(p2, invitee, 'Ada Accountant');
     await p2.goto(path);
