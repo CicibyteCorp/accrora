@@ -13,6 +13,7 @@
 #   ACCRORA_ENV_FILE  (yerel kip) test konteynerine --env-file ile verilir (veritabanı bağlantıları);
 #                varsayılan ~/accrora/secrets/test.env varsa o. Yalnız ~/accrora/secrets altı kabul edilir.
 #                Değerler komut satırına yazılmaz, böylece `ps` çıktısında görünmez.
+#   ACCRORA_CONTAINER  test konteynerinin adı (varsayılan accrora-test); aynı anda iki oturum koşarken ayrı ad
 #   ACCRORA_E2E=1  Playwright imajında (aynı tek sınırlı konteyner) derleme + uçtan uca test (scripts/e2e/run.sh)
 #   ACCRORA_SMOKE=1  derlemeden sonra uçtan uca duman testini (scripts/smoke/run.sh) da çalıştır
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
@@ -29,6 +30,7 @@ set -euo pipefail
 
 host="${REMOTE_HOST:-doku}"
 dir="${REMOTE_DIR:-accrora/ci/test}"
+case "${ACCRORA_CONTAINER:-accrora-test}" in accrora*) ;; *) echo "ACCRORA_CONTAINER 'accrora' ile başlamalı" >&2; exit 1 ;; esac
 net="${ACCRORA_NET:-}"
 
 # --- Hedef dizin koruması (iki kipte de geçerli) ---
@@ -95,10 +97,10 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
     tar --null -cf - -T - | tar -xf - -C "$target_real"
 
   # Bağımlılık önbelleği (adı accrora ile başlayan birim); ilk kullanımda sahipliği ver.
-  docker run --rm --name accrora-store-init -v accrora-pnpm-store:/pnpm-store \
+  docker run --rm --name "${ACCRORA_CONTAINER:-accrora-test}-store-init" -v accrora-pnpm-store:/pnpm-store \
     node:24-bookworm-slim chown "$(id -u):$(id -g)" /pnpm-store
 
-  args=(--rm -i --name accrora-test --cpus 4 --memory 4g
+  args=(--rm -i --name "${ACCRORA_CONTAINER:-accrora-test}" --cpus 4 --memory 4g
     --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=true
     -v accrora-pnpm-store:/pnpm-store -v "$target_real":/work -w /work)
   if [ -n "$net" ]; then args+=(--network "$net"); fi

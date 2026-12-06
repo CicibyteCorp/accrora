@@ -9,6 +9,7 @@ import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEA
 import type { GoogleSignInConfig } from './google.ts';
 import { createDb } from './db/client.ts';
 import { HttpError, sendError, withNoTransform } from './http.ts';
+import { challengeFrom, cookieValue, NATIVE_AUTH_ENDPOINTS, NATIVE_CLIENT_HEADER, registerNativeClient, TWO_FACTOR_HEADER } from './native.ts';
 import { isPlainAddress, SmtpMailer, type Mailer } from './mail.ts';
 import { MailService, type MailLimits } from './mail-service.ts';
 import type { MalwareScanner } from './malware.ts';
@@ -435,8 +436,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // Genel sınır da IPv6'da /64 kovasıyla (K78).
   await app.register(rateLimit, { global: true, max: 300, timeWindow: '1 minute', keyGenerator: (request) => ipBucketKey(request.ip) });
   // Hiçbir API yanıtı ara katmanlarca dönüştürülmez (K84); rotanın kendi Cache-Control değeri korunur.
-  app.addHook('onSend', async (_request, reply, payload) => {
-    const current = reply.getHeader('cache-control');
+  app.addHook('onSend', async (request, reply, payload) => {
+    // Telefonun HTTP önbelleğinde mali veri kalmaz (K153).
+    const current = request.native ? 'no-store' : reply.getHeader('cache-control');
     reply.header('cache-control', withNoTransform(current === undefined ? undefined : String(current)));
     return payload;
   });
@@ -479,6 +481,9 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   app.setNotFoundHandler((_request, reply) => sendError(reply, 404, 'not_found', 'not found'));
 
+  // Yerel (mobil) istemci ayrımı köken denetiminden önce yapılır (K153).
+  registerNativeClient(app);
+
   // Köken (CSRF) denetimi: çerezle kimliklenen her durum değiştiren /v1 isteği yalnız web uygulamasının
   // kökeninden ve yalnız JSON gövdeyle (ek yüklemede ham dosya) kabul edilir. SameSite=Lax alt alan
   // adlarını aynı site saydığı için tek başına yetmez. Gövde ayrıştırılmadan önce çalışır.
@@ -492,7 +497,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     // Platform paneli kendi kapısını uygular (src/platform.ts, src/support.ts): yanlış/eksik köken orada da reddedilir,
     // ama 403 yerine eksik rotayla aynı 404 (yönetici olmayana panelin varlığı belli olmaz; K110).
     if (route.startsWith('/v1/platform/')) return;
-    if (request.headers.origin !== allowedOrigin) {
+    // Yerel istemcide köken yerine belirteç aranır (çerez zaten yok sayıldı, K153).
+    if (request.native) {
+      if (!request.headers.authorization) throw new HttpError(401, 'unauthenticated', 'sign in required');
+    } else if (request.headers.origin !== allowedOrigin) {
       throw new HttpError(403, 'origin_forbidden', 'cross-origin requests are not allowed');
     }
     const type = String(request.headers['content-type'] ?? '').split(';')[0]!.trim().toLowerCase();
@@ -576,6 +584,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (rawEndpoint.includes('%') || rawEndpoint.includes('//')) return sendError(reply, 404, 'not_found', 'not found');
       const authEndpoint = rawEndpoint.replace(/\/+$/, '').toLowerCase();
       if (BLOCKED_AUTH_ENDPOINTS.has(authEndpoint)) return sendError(reply, 404, 'not_found', 'not found');
+      if (request.native && !NATIVE_AUTH_ENDPOINTS.has(`${request.method} ${authEndpoint}`)) return sendError(reply, 404, 'not_found', 'not found');
       const isSocial = authEndpoint === '/sign-in/social';
       const isCallback = authEndpoint === '/callback' || authEndpoint.startsWith('/callback/');
       // Google kapalıyken sosyal uçlar yoktur; açıkken geri dönüş yalnız GET /callback/google.
@@ -583,7 +592,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       if (isCallback && (request.method !== 'GET' || authEndpoint !== '/callback/google')) return sendError(reply, 404, 'not_found', 'not found');
       // Köken (K45): durum değiştiren her kimlik isteği yalnız web kökeninden; kardeş alt alan adı da reddedilir.
       // Better Auth çerezsiz isteklerde kökeni denetlemediği için (ör. parola sıfırlama isteği) burada zorlanır.
-      if (request.method !== 'GET' && request.headers.origin !== allowedOrigin) {
+      if (!request.native && request.method !== 'GET' && request.headers.origin !== allowedOrigin) {
         return sendError(reply, 403, 'origin_forbidden', 'cross-origin requests are not allowed');
       }
       // Yönlendirme ve geri dönüş adresleri yalnız PUBLIC_WEB_URL'e.
@@ -666,6 +675,17 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       // Hesap kovası dolu sıfırlama/doğrulama isteği: yanıt aynı kalır (K51), yalnız e-posta gönderilmez.
       if (limit === 'silent') headers.set(MAIL_SUPPRESS_HEADER, '1');
       if (locale === 'tr' || locale === 'en') headers.set(MAIL_LOCALE_HEADER, locale);
+      // Yerel istek yukarıdaki denetimlerden geçti: Better Auth'un kendi köken denetimi için web kökeni yazılır,
+      // ikinci adım durumu başlıktan çereze çevrilir (K153).
+      let twoFactorCookie: string | undefined;
+      if (request.native) {
+        headers.set('origin', allowedOrigin);
+        headers.delete(NATIVE_CLIENT_HEADER);
+        headers.delete(TWO_FACTOR_HEADER);
+        twoFactorCookie = (await auth.$context).createAuthCookie('two_factor').name;
+        const challenge = challengeFrom(request.headers[TWO_FACTOR_HEADER]);
+        if (challenge && authEndpoint.startsWith('/two-factor/verify-')) headers.set('cookie', `${twoFactorCookie}=${challenge}`);
+      }
       const init: RequestInit = { method: request.method, headers };
       if (request.body !== undefined && request.method !== 'GET') init.body = JSON.stringify(request.body);
       const endpoint = url.pathname.replace(/\/+$/, '');
@@ -733,10 +753,15 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       }
       reply.status(response.status);
       response.headers.forEach((value, key) => {
-        if (key !== 'set-cookie') reply.header(key, value);
+        // Belirteç başlığı yalnız yerel istemciye gider: tarayıcı betiği oturum belirtecini göremez (K153).
+        if (key === 'set-cookie' || (!request.native && (key === 'set-auth-token' || key === 'access-control-expose-headers'))) return;
+        reply.header(key, value);
       });
       const cookies = lastCookieWins(response.headers.getSetCookie());
-      if (cookies.length) reply.header('set-cookie', cookies);
+      if (twoFactorCookie) {
+        const challenge = cookieValue(cookies, twoFactorCookie);
+        if (challenge) reply.header(TWO_FACTOR_HEADER, challenge);
+      } else if (cookies.length) reply.header('set-cookie', cookies);
       return reply.send(response.body ? await response.text() : null);
     },
   });
