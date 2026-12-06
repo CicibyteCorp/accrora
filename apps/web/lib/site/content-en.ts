@@ -306,7 +306,7 @@ export const en: SiteContent = {
   privacy: {
     title: 'Privacy policy',
     description: 'Accrora privacy policy: which personal data we process, for what purposes and on which legal bases, how long we keep it, who we share it with and your rights (GDPR and KVKK).',
-    updated: '2026-12-03',
+    updated: '2026-12-06',
     intro: [
       'This policy explains how your personal data is processed when you use the Accrora website and application. It covers the basic information required by the EU General Data Protection Regulation (GDPR, 2016/679) and the Turkish Personal Data Protection Law No. 6698 (KVKK).',
       'This is the first version. Where something is not defined yet (for example some retention periods) we say so plainly; we will update this page when it is.',
@@ -327,7 +327,7 @@ export const en: SiteContent = {
           {
             list: [
               'Account data: name, email address, a one-way hash of your password (the password itself is not stored), email verification status and, if two-factor authentication is on, the encrypted authenticator secret and backup codes.',
-              'Organization and team data: organization display and legal name, currency, invoice details (address, tax number, email, phone), memberships, roles and invitations (the invited email address).',
+              'Organization and team data: organization display and legal name, company logo (if uploaded), currency, invoice details (address, tax number, email, phone), memberships, roles and invitations (the invited email address).',
               'Accounting data: chart of accounts, journal entries, income and expense documents, customer and vendor records, invoices, credit notes, receipts and payments, and the reports and PDFs generated from them.',
               'Uploaded files: receipt, invoice and document attachments (PDF and image files).',
               'Session and security data: sessions (IP address, browser information, start and last activity time), the audit log (who did what and when, IP address and browser information), rate limit counters (attempt counts per IP address and per account) and malware scan results.',

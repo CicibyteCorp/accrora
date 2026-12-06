@@ -1,6 +1,6 @@
 # Accrora dışa aktarma biçimi (sürüm 1)
 
-Kararlar: DECISIONS K121–K123. Kod: `apps/api/src/export.ts`, `apps/api/src/zip.ts`. Testler: `apps/api/test/export.test.ts`.
+Kararlar: DECISIONS K121–K123, K152 (logo). Kod: `apps/api/src/export.ts`, `apps/api/src/zip.ts`. Testler: `apps/api/test/export.test.ts`.
 Bu biçim ileride içe aktarma ve Google Drive yedeği tarafından okunacaktır; **sürüm 1 içinde yalnız geriye uyumlu
 eklemeler** yapılır (yeni tablo listenin sonuna, yeni sütun tablonun sonuna, yeni manifest alanı). Sütun silme, yeniden
 adlandırma, tür veya anlam değişikliği `formatVersion` artırır. Okuyucular bilmedikleri alanları ve tabloları yok saymalıdır.
@@ -14,10 +14,12 @@ Tek ZIP, organizasyon başına. Dosya adı: `accrora-export-<org kimliğinin ilk
 | `csv/<tablo>.csv` | Tablo başına bir CSV, aşağıdaki sırayla | DEFLATE |
 | `data.json` | Bütün tabloların tam JSON'u | DEFLATE |
 | `attachments/<ek kimliği>-<temizlenmiş ad>` | Temiz taranmış belge/fatura ekleri, bayt bayt | STORE |
+| `logo/<temizlenmiş organizasyon adı>.<png\|jpg\|webp>` | Görünür şirket logosu (varsa, temiz taranmışsa), bayt bayt (K152) | STORE |
 | `manifest.json` | Üst veri ve her dosyanın SHA-256'sı; **son giriş** | STORE |
 
 - ZIP: adlar UTF-8 (genel amaçlı bayrak 11), ZIP64 yok (arşiv < 4 GiB; sunucu sınırı `maxBytes`, varsayılan 2 GiB).
 - Giriş adları: göreli, `/` ayraçlı; boş, `.` veya `..` bölümü, baştaki `/`, `\`, `:` ve denetim/yön karakteri yoktur.
+  Logo adı ek adıyla aynı kuralla temizlenir (`safeEntryName`; boşsa `file`).
   Ek adı `<uuid>-<ad>`: ad Unicode NFC, `\ / : * ? " < > |` → `_`, baştaki nokta/boşluk atılır, en çok 120 karakter.
 
 ## Tablolar (sıra sözleşmedir)
@@ -73,6 +75,7 @@ Satırlar sütun adı → değer nesneleridir; CSV kaçışı uygulanmaz (ham me
   "tables": { "public.account": { "file": "csv/account.csv", "records": 42, "columns": [{ "name": "id", "type": "uuid" }] } },
   "omitted": { "public.audit_log": "role" },
   "attachments": { "included": 3, "skipped": [{ "id": "…", "documentId": "…", "invoiceId": null, "displayName": "…", "reason": "quarantined" }] },
+  "logo": { "id": "<uuid>", "path": "logo/Örnek A.Ş.png", "contentType": "image/png", "bytes": 2048, "sha256": "…" },
   "checks": { "journal": { "entries": 10, "lines": 24, "debitMinor": "…", "creditMinor": "…", "balanced": true } },
   "files": [{ "path": "csv/organization.csv", "bytes": 512, "sha256": "…" }]
 }
@@ -82,6 +85,12 @@ Satırlar sütun adı → değer nesneleridir; CSV kaçışı uygulanmaz (ham me
 - `snapshot.isolation` veritabanının bildirdiği değerdir: bütün dosyalar tek bir REPEATABLE READ, READ ONLY işleminden okunur.
 - `skipped[].reason`: `quarantined` (tarayıcı zararlı buldu), `unscanned` (tarayıcıya ulaşılamadı), `integrity`
   (dosyanın SHA-256'sı kayıttakinden farklı), `missing` (depoda dosya yok). Atlanan ekin kaydı `attachment` tablosunda kalır.
+- `logo` (K152, sürüm 1'e geriye uyumlu ek; eski arşivlerde alan yoktur): görünür logo yoksa `null`. Varsa `id`,
+  `contentType` (`image/png`, `image/jpeg`, `image/webp`), `bytes`, `sha256` (kayıttaki değerler) ve ya `path` (arşivdeki
+  dosya; `files[]`'te de listelenir) ya da `skipped` (eklerle aynı nedenler: `quarantined`, `unscanned`, `integrity` —
+  özet veya içerikten okunan tür kayıttakinden farklı —, `missing`). Logo eklerle aynı kuralla yeniden taranır.
+  Kaldırılmış veya değiştirilmiş (yumuşak gizli) logolar arşive ve manifest'e **girmez**; `public.organization_logo`
+  tablosu dışa aktarılmaz (K122 `EXCLUDED_TENANT_TABLES`). Logo boyut tahminine katılmaz (en çok 1 MiB; akış sınırı korur).
 - `checks.journal`: aynı anlık görüntüde her kaydın satır toplamı 0 ve toplam borç = toplam alacak ise `balanced: true`.
 
 ## Doğrulama (okuyucu için)
