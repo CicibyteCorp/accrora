@@ -16,15 +16,20 @@ test('the accept page previews the invitation and shows every state', async () =
   assert.match(src, /OrgAvatar/);
   assert.match(src, /welcome=1/);
   assert.doesNotMatch(src, /style=\{|dangerouslySetInnerHTML|console\.log/);
-  // Belirteç bağlantılara yazılmaz (HTML'de görünmez): dönüş adresi belirteçsiz, belirteç sekmenin oturum belleğinde.
+  // Belirteç bağlantılara yazılmaz (HTML'de görünmez): dönüş adresi belirteçsiz, belirteç yalnız modül belleğinde
+  // (tarayıcı deposu yok, site.test.ts çerez kuralı).
   assert.doesNotMatch(src, /accept\?token=/);
-  assert.match(src, /sessionStorage/);
+  assert.match(src, /let remembered: string \| null = null/);
   // Sayfa belirteci sunucuda okumaz (sunucu HTML'ine girmez).
   assert.doesNotMatch(await read('app/[locale]/(app)/invitations/accept/page.tsx'), /searchParams/);
 });
 
 test('no Referer leaves the accept page: proxy header, next.config header and page metadata', async () => {
-  assert.match(await read('proxy.ts'), /no-referrer/);
+  const proxy = await read('proxy.ts');
+  assert.match(proxy, /no-referrer/);
+  // Belirteç sorgu dizesinden parçaya taşınır (Next.js sayfa adresini sunucu HTML'ine gömer).
+  assert.match(proxy, /url\.hash = `token=/);
+  assert.match(proxy, /url\.search = ''/);
   assert.match(await read('next.config.ts'), /invitations\/accept[\s\S]{0,200}no-referrer/);
   assert.match(await read('app/[locale]/(app)/invitations/accept/page.tsx'), /referrer: 'no-referrer'/);
 });

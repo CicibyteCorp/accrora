@@ -28,6 +28,9 @@ export interface AuthLimits {
   /** Davet ve davet yeniden gönderme: IP başına (gönderen/organizasyon sınırları K50'de). */
   invitePerIpHour: number;
   invitePerIpDay: number;
+  /** Davet önizlemesi ve davetli logosu (K151): IP başına, ortak kova. */
+  invitePreviewPerIpHour: number;
+  invitePreviewPerIpDay: number;
   /** Google ile girişi başlatma (POST /sign-in/social) ve geri dönüş (GET /callback/google): IP başına (K78 kovası). */
   googleStartPerIpHour: number;
   googleStartPerIpDay: number;
@@ -50,6 +53,8 @@ export const defaultAuthLimits: Readonly<AuthLimits> = Object.freeze({
   signInFailureWindowSeconds: 15 * 60,
   invitePerIpHour: 20,
   invitePerIpDay: 60,
+  invitePreviewPerIpHour: 60,
+  invitePreviewPerIpDay: 300,
   googleStartPerIpHour: 30,
   googleStartPerIpDay: 100,
   googleCallbackPerIpHour: 30,
@@ -183,6 +188,10 @@ export class RateLimiter {
   }
 
   /** Davet ve davet yeniden gönderme (IP başına). */
+  async invitationPreview(ip: string): Promise<boolean> {
+    return this.takeIp('invite-preview', ip, this.limits.invitePreviewPerIpHour, this.limits.invitePreviewPerIpDay);
+  }
+
   async invitation(ip: string): Promise<boolean> {
     return this.takeIp('invite', ip, this.limits.invitePerIpHour, this.limits.invitePerIpDay);
   }

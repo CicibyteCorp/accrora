@@ -511,3 +511,26 @@ body:has(.za).za-modal-open { overflow: hidden; }
 /* ---------- Davetten sonra hoş geldin kartı (K151) ---------- */
 .za .za-welcome { border-color: #a9cfc0; background: linear-gradient(135deg, var(--za-wash), var(--za-paper)); display: grid; gap: 10px; justify-items: start; }
 .za .za-welcome-steps { display: grid; gap: 6px; padding-left: 1.3em; }
+
+/* ---------- Davet kabul sayfası (K151) ---------- */
+.za .za-invite { display: grid; gap: 14px; justify-items: center; width: 100%; max-width: 620px; margin: 12px auto 0; }
+.za .za-invite-card { width: 100%; padding: 0; overflow: hidden; border-radius: 22px; box-shadow: 0 24px 60px -36px rgba(4, 36, 31, 0.6); }
+.za .za-invite-body { display: grid; gap: 14px; padding: 28px 28px 30px; min-width: 0; }
+.za .za-invite-body[data-invite-state="pending"], .za .za-invite-body[data-invite-state="wrong-account"] { border-top: 6px solid var(--za-a); }
+.za .za-invite-brand { display: flex; align-items: center; gap: 14px; }
+.za .za-invite-kicker { font-size: 0.82rem; font-weight: 800; letter-spacing: 0.04em; color: var(--za-link); }
+.za .za-invite-body h1 { font-size: 1.6rem; line-height: 1.2; }
+.za .za-invite-lead { font-size: 1.02rem; }
+.za .za-invite-role { display: grid; gap: 4px; padding: 12px 14px; background: var(--za-wash); border-radius: 14px; }
+.za .za-invite-warn { display: grid; gap: 12px; padding: 14px; background: var(--za-warn-bg); border: 1px solid var(--za-warn-line); border-radius: 14px; }
+.za .za-invite-auth { display: grid; gap: 12px; }
+.za .za-invite-head { display: flex; align-items: center; gap: 12px; }
+.za .za-invite-state-ic { width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; flex: none; background: var(--za-wash); color: var(--za-link); }
+.za .za-invite-ic-close { background: var(--za-tag-r-bg); color: var(--za-tag-r-fg); }
+.za .za-invite-ic-clock { background: var(--za-tag-a-bg); color: var(--za-tag-a-fg); }
+.za .za-invite-foot { font-size: 0.86rem; text-align: center; max-width: 34em; }
+@media (max-width: 600px) {
+  .za .za-invite-body { padding: 20px 16px 22px; }
+  .za .za-invite-body h1 { font-size: 1.35rem; }
+  .za .za-invite .actions .button { width: 100%; justify-content: center; }
+}
