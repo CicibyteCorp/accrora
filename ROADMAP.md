@@ -465,3 +465,11 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [x] Bağımsız doğrulama `a6b72a4`: referans uç durumları (guide:/rule:, 19 durum) ve veritabanı CHECK'i, kötü adres sondaları (404), site haritası, ham yer tutucu yok; tam testler (core 63, web 106, API 627) geçti; kurucu herkese açık yayını onayladı (2026-12-03). Migrasyon 0025 yalnız CHECK genişletir
 - [ ] Bozuk yüzde kodlu adres (`%E0%A4%A`) sitenin her sayfasında 500 (canlıda 520) veriyor; rehbere özgü değil, küçük iş
 - [ ] Rehber metinlerinin ürünle doğruluğu her özellik değişiminde yeniden gözden geçirilmeli (K142 test denetler)
+
+## Profesyonelleştirme paketi, parça A+B (şirket profili, saat dilimi, şirket listesi, genel bakış, logo) — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `d4d27eb`: 7 sonda (genel bakış 60 paralel istek 471 ms, rol ve kiracı yalıtımı; logo: parçalı büyük gövde 413, 10 paralel yükleme tek görünür logo ve yetim dosya yok, polyglot inert, SVG/HTML/PDF/GIF reddi; adres saldırı girdileri 400; saat dilimi doğrulaması; 41 şirketli liste 6 ms), Playwright 131 geçti 5 atlandı, birim testleri geçti. API'de iki ayrı koşuda iki ayrı alakasız kararsız test düştü (import saklama testi bağlantı kapanışı; platform-admin TOTP penceresi), her biri diğer koşuda geçti. Kurucunun kalıcı izniyle yayınlandı
+- [x] Şirket adresi (0026), logo (0027, yazılım düzeyinde kaldırma: dosya silinmez), aranabilir saat dilimi (ülke ve eyalete göre öneri), kartlı şirket listesi ve "Yeni şirket" penceresi, tek özet uçlu genel bakış
+- [ ] Parça C (davet kabul sayfası, hoş geldin) henüz yok (dal `pro-polish-c-wip`)
+- [ ] Logo kaldırmada dosyanın fiziksel silinmesi kurucu kararı (veri silme)
+- [ ] Kararsız testler: import.test.ts saklama testi (bağlantı kapanışı), platform-admin 2FA (TOTP pencere sınırı), export-review, platform.spec mobil TOTP; kök neden düzeltilmeli
