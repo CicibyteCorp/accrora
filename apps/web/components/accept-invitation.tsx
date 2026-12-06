@@ -56,6 +56,13 @@ export function AcceptInvitation({ locale }: { locale: Locale }) {
 
   useEffect(() => {
     setToken(takeToken());
+    // Sayfa açıkken yeni bir davet bağlantısı aynı sekmede açılırsa (yalnız parça değişir, sayfa yeniden yüklenmez).
+    const onHash = () => {
+      const fresh = takeToken();
+      if (fresh !== null) setToken(fresh);
+    };
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
   useEffect(() => {
