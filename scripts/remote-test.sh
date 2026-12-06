@@ -16,8 +16,8 @@
 #   ACCRORA_CONTAINER  test konteynerinin adı (varsayılan accrora-test); aynı anda iki oturum koşarken ayrı ad
 #   ACCRORA_E2E=1  Playwright imajında (aynı tek sınırlı konteyner) derleme + uçtan uca test (scripts/e2e/run.sh)
 #   ACCRORA_SMOKE=1  derlemeden sonra uçtan uca duman testini (scripts/smoke/run.sh) da çalıştır
-#   ACCRORA_MOBILE=1  (yerel kip) yalnız mobil uygulama: bütün çalışma alanını kurar, apps/mobile tip denetimi ve
-#                birim testleri. Diğer koşular mobil bağımlılıklarını kurmaz ve denetlemez.
+#   ACCRORA_MOBILE=1  (yerel kip) yalnız mobil uygulama: bütün çalışma alanını kurar, apps/mobile tip denetimi,
+#                birim testleri ve Android JS paketi. Diğer koşular mobil bağımlılıklarını kurmaz ve denetlemez.
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #   ACCRORA_TEST_FILES="test/a.test.ts test/b.test.ts"  (yerel kip) yalnız bu API test dosyalarını çalıştır:
 #                tip denetimi ve derleme yapılmaz (önce-başarısız-test sayımı için); tam doğrulama yerine geçmez
@@ -71,7 +71,9 @@ if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm inst
 if [ "${ACCRORA_MOBILE:-}" = 1 ]; then
   cd apps/mobile
   pnpm typecheck
-  exec pnpm test
+  pnpm test
+  # Paket çözümlemesi: Android JS paketi derlenebiliyor mu (yerel derleme değil).
+  exec pnpm exec expo export --platform android --output-dir /tmp/export
 fi
 if [ -n "${ACCRORA_TEST_FILES:-}" ]; then cd apps/api && exec node --test --test-concurrency=1 --test-timeout=120000 --test-force-exit $ACCRORA_TEST_FILES; fi
 if [ -n "${ACCRORA_WEB_TEST_FILES:-}" ]; then cd apps/web && exec node --test --test-concurrency=1 $ACCRORA_WEB_TEST_FILES; fi
