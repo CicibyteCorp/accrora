@@ -85,6 +85,7 @@ export const EXCLUDED_TENANT_TABLES: Readonly<Record<string, string>> = Object.f
   'public.invitation': 'invitation token hashes and invitee email addresses; not accounting data',
   'public.mail_delivery': 'mail sending log for rate limits (recipient hashes); platform operations data',
   'app.support_ticket': 'support conversation with the platform team; personal, not organization accounting data',
+  'public.organization_logo': 'company logo record (K150): branding image metadata, not accounting data; hidden logos stay stored',
   'app.import_batch': 'import bookkeeping (file hash, counts, short-lived preview rows); the imported records themselves are exported with import_batch_id',
 });
 
