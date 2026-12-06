@@ -549,6 +549,38 @@ export const attachment = pgTable(
   ],
 );
 
+// ---------------- Şirket logosu (K150) ----------------
+
+export const logoContentTypes = ['image/png', 'image/jpeg', 'image/webp'] as const;
+export const MAX_LOGO_BYTES = 1024 * 1024;
+
+/**
+ * Şirket logosu: dosya ek deposunda ("<kiracı>/<uuid>"). Kaldırma yumuşaktır: `removed_at` dolar, kayıt ve dosya kalır.
+ * Kiracı başına en çok bir görünür logo. Uygulama rolü satır silemez; yalnız kaldırma sütunlarını yazar.
+ */
+export const organizationLogo = pgTable(
+  'organization_logo',
+  {
+    id: uuid('id').primaryKey().defaultRandom(),
+    tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+    storageKey: text('storage_key').notNull().unique(),
+    contentType: text('content_type').notNull(),
+    sizeBytes: integer('size_bytes').notNull(),
+    sha256: text('sha256').notNull(),
+    createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+    createdAt: createdAt(),
+    removedAt: timestamp('removed_at', { withTimezone: true }),
+    removedBy: text('removed_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  },
+  (t) => [
+    uniqueIndex('organization_logo_one_active').on(t.tenantId).where(sql`${t.removedAt} is null`),
+    check('organization_logo_storage_key_check', sql`${t.storageKey} ~ ('^' || ${t.tenantId}::text || '/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$')`),
+    check('organization_logo_content_type_check', sql.raw(`content_type in (${logoContentTypes.map((c) => `'${c}'`).join(', ')})`)),
+    check('organization_logo_size_check', sql`${t.sizeBytes} between 1 and 1048576`),
+    check('organization_logo_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
+  ],
+);
+
 // ---------------- Fatura ve borçlar (M4) ----------------
 
 export const invoiceKindValues = ['sales', 'credit_note', 'bill'] as const;

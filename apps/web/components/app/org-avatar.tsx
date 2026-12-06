@@ -1,5 +1,9 @@
-// Şirket simgesi (K148): logo yoksa baş harfler. Renk, adın sabit özetinden seçilen bir sınıftır (satır içi stil yok, CSP).
-// Baş harfler: ilk sözcük BüyükKüçük yazılmışsa (CiciByte → CB) onun büyük harfleri, yoksa ilk iki sözcüğün baş harfleri.
+'use client';
+// Şirket simgesi (K148, K150): logo varsa yalnız üyelere açık API yolundan (`?v=<logo kimliği>` sürüm; kaldırılınca
+// istek bile yapılmaz), yüklenemezse veya logo yoksa baş harfler. Renk, adın sabit özetinden seçilen bir sınıftır
+// (satır içi stil yok, CSP). Baş harfler: ilk sözcük BüyükKüçük yazılmışsa (CiciByte → CB) onun büyük harfleri, yoksa
+// ilk iki sözcüğün baş harfleri.
+import { useState } from 'react';
 
 export function initials(name: string): string {
   const words = name.normalize('NFC').split(/[\s\-_.,&/]+/u).filter((w) => /\p{L}|\p{N}/u.test(w));
@@ -17,9 +21,15 @@ function tone(name: string): number {
   return h % 6;
 }
 
-/** Süs amaçlı: adı yanındaki metin taşır (aria-hidden). */
-export function OrgAvatar({ name, size = 'm' }: { name: string; size?: 's' | 'm' | 'l' }) {
+/** Süs amaçlı: adı yanındaki metin taşır (aria-hidden, img alt=""). */
+export function OrgAvatar({ name, orgId, logoId, size = 'm' }: { name: string; orgId?: string; logoId?: string | null; size?: 's' | 'm' | 'l' }) {
+  const [failed, setFailed] = useState<string | null>(null);
+  const showLogo = Boolean(orgId && logoId && failed !== logoId);
   return (
-    <span className={`za-avatar za-avatar-${size} za-avatar-t${tone(name)}`} aria-hidden="true">{initials(name)}</span>
+    <span className={`za-avatar za-avatar-${size} ${showLogo ? 'za-avatar-logo' : `za-avatar-t${tone(name)}`}`} aria-hidden="true">
+      {showLogo
+        ? <img src={`/api/v1/organizations/${encodeURIComponent(orgId!)}/logo?v=${encodeURIComponent(logoId!)}`} alt="" onError={() => setFailed(logoId!)} />
+        : initials(name)}
+    </span>
   );
 }

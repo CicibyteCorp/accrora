@@ -179,7 +179,7 @@ export function OrganizationDetail({ locale, id }: { locale: Locale; id: string 
   return (
     <div className="stack wide">
       <PageHead
-        icon={<OrgAvatar name={org.displayName} size="l" />}
+        icon={<OrgAvatar name={org.displayName} orgId={org.id} logoId={org.logoId} size="l" />}
         title={org.displayName}
         meta={(
           <div className="za-meta">

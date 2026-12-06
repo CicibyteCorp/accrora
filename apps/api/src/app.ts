@@ -484,7 +484,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // adlarını aynı site saydığı için tek başına yetmez. Gövde ayrıştırılmadan önce çalışır.
   const allowedOrigin = new URL(publicWebUrl).origin;
   const UPLOAD_ROUTES = new Set(['/v1/organizations/:id/documents/:documentId/attachments', '/v1/organizations/:id/invoices/:invoiceId/attachments',
-    '/v1/support/tickets/:ticketId/attachments', '/v1/organizations/:id/imports']);
+    '/v1/support/tickets/:ticketId/attachments', '/v1/organizations/:id/imports', '/v1/organizations/:id/logo']);
   app.addHook('onRequest', async (request) => {
     // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
     const route = request.routeOptions.url;

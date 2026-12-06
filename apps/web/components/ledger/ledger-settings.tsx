@@ -8,6 +8,7 @@ import { errorText } from './common.tsx';
 import { InvoiceProfileForm } from './invoicing.tsx';
 import { ExportDataPanel } from './export-data.tsx';
 import { ImportEntryCard } from './import-wizard.tsx';
+import { OrganizationLogoPanel } from '../organization-logo.tsx';
 import { OrganizationSettingsPanel } from '../organization-settings.tsx';
 
 export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: string }) {
@@ -48,6 +49,7 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
     <div className="stack wide">
       <PageHead title={t(locale, 'ledger.settings.title')} meta={<p className="za-meta">{t(locale, 'ledger.settings.baseCurrency', { currency: settings.baseCurrency })}</p>} />
       <OrganizationSettingsPanel locale={locale} id={id} />
+      <OrganizationLogoPanel locale={locale} id={id} />
       <label className="check card stack">
         <input type="checkbox" checked={settings.requireApproval}
           onChange={(e) => void run(() => api.setRequireApproval(id, e.target.checked))} />

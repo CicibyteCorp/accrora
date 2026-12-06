@@ -68,6 +68,8 @@ export const Organization = z.object({
   countryPackVersion: z.string().nullable(),
   /** Yapılandırılmış adres; eski organizasyonlarda ve hiç girilmediyse null; adres alanı olmayan eski API yanıtı da null (K147). */
   address: Address.nullable().default(null),
+  /** Görünür şirket logosunun kimliği (K150); logo yoksa veya eski API ise null. */
+  logoId: z.uuid().nullable().default(null),
   role: Role,
 });
 export type Organization = z.infer<typeof Organization>;
@@ -164,6 +166,9 @@ export type Invitation = z.infer<typeof Invitation>;
 /** Oluşturulan veya yeniden gönderilen davet: e-postanın gönderilip gönderilemediği de döner. */
 export const CreatedInvitation = Invitation.extend({ emailSent: z.boolean() });
 export type CreatedInvitation = z.infer<typeof CreatedInvitation>;
+
+export const OrganizationLogo = z.object({ id: z.uuid(), contentType: z.enum(['image/png', 'image/jpeg', 'image/webp']), size: z.number().int(), createdAt: z.iso.datetime() });
+export type OrganizationLogo = z.infer<typeof OrganizationLogo>;
 
 export const AcceptInvitationBody = z.object({ token: z.string().min(20).max(200) });
 export const AcceptInvitationResponse = z.object({ organizationId: z.uuid(), role: Role });

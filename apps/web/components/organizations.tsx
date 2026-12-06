@@ -90,7 +90,7 @@ export function Organizations({ locale }: { locale: Locale }) {
         <ul className="za-orgs">
           {orgs.map((o) => (
             <li key={o.id} className="za-org" data-org={o.id}>
-              <OrgAvatar name={o.displayName} />
+              <OrgAvatar name={o.displayName} orgId={o.id} logoId={o.logoId} />
               <div className="za-org-text">
                 <Link href={`/${locale}/organizations/${o.id}`} className="za-org-link">{o.displayName}</Link>
                 {o.legalName && <span className="muted za-org-legal">{o.legalName}</span>}

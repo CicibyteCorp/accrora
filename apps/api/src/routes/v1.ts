@@ -21,6 +21,7 @@ import type { Auth } from '../auth.ts';
 import { audit } from '../audit.ts';
 import { setTenant, withContext, type Db, type Tx } from '../db/client.ts';
 import { auditLog, authUser, invitation, membership, organization } from '../db/schema.ts';
+import { registerLogo } from './logo.ts';
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Mail } from '../mail.ts';
 import { invitationMail } from '../mail-content.ts';
@@ -174,6 +175,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         addressCity: organization.addressCity,
         addressRegion: organization.addressRegion,
         addressPostalCode: organization.addressPostalCode,
+        // Görünür logonun kimliği (K150): web görüntü adresine sürüm olarak ekler; yoksa null.
+        logoId: sql<string | null>`(select l.id::text from organization_logo l where l.tenant_id = ${organization.id} and l.removed_at is null)`,
         role: membership.role,
       })
       .from(organization)
@@ -578,6 +581,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     }));
 
   const ledger = await registerLedger(app, { db, inTenant, meta, user });
+  registerLogo(app, { db, auth, inTenant, meta, store: options.store, quarantine: options.quarantine, scanner: options.scanner });
   const uploads = { store: options.store, quarantine: options.quarantine, scanner: options.scanner };
   await registerBookkeeping(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
   await registerReports(app, inTenant);

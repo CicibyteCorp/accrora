@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  OrganizationLogo,
   SupportReplyResult,
   SupportTicket,
   SupportTicketSummary,
@@ -143,6 +144,20 @@ export function createClient(options: ClientOptions) {
       call(ok, 'DELETE', `${org(id)}/invitations/${encodeURIComponent(invitationId)}`),
     acceptInvitation: (token: string) => call(AcceptInvitationResponse, 'POST', '/v1/invitations/accept', { token }),
     listAudit: (id: string) => call(z.array(AuditEntry), 'GET', `${org(id)}/audit`),
+    /** Şirket logosu (K150): PNG, JPEG veya WebP, en çok 1 MiB; tür sunucuda içerikten. */
+    uploadOrganizationLogo: async (id: string, file: Blob) => {
+      const response = await doFetch(`${options.baseUrl}${org(id)}/logo`, {
+        method: 'POST', credentials: 'include', body: file,
+        headers: { ...options.headers, 'content-type': 'application/octet-stream' },
+      });
+      const json: unknown = await response.json().catch(() => null);
+      if (!response.ok) {
+        const parsed = ErrorBody.safeParse(json);
+        throw new ApiError(response.status, parsed.success ? parsed.data.error.code : 'http_error', parsed.success ? parsed.data.error.message : `HTTP ${response.status}`);
+      }
+      return OrganizationLogo.parse(json);
+    },
+    removeOrganizationLogo: (id: string) => call(ok, 'DELETE', `${org(id)}/logo`),
 
     // Defter (M2). Tutarlar her yönde metindir.
     listChartTemplates: () => call(z.array(ChartTemplate), 'GET', '/v1/chart-templates'),

@@ -500,3 +500,10 @@ body:has(.za).za-modal-open { overflow: hidden; }
 @media (prefers-reduced-motion: reduce) {
   .za .za-org, .za .za-org:hover { transition: none; transform: none; }
 }
+
+/* ---------- Şirket logosu (K150) ---------- */
+.za .za-avatar-logo { background: var(--za-paper); box-shadow: inset 0 0 0 1px var(--za-line); overflow: hidden; }
+.za .za-avatar img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.za .za-logo-row { display: flex; align-items: center; gap: 16px; min-width: 0; }
+.za .za-logo-row p { flex: 1 1 200px; min-width: 0; }
+.za .za-logo-panel input[type="file"] { width: 100%; }

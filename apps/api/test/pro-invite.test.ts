@@ -1,0 +1,136 @@
+// Davet kabul sayfasının önizlemesi (K151): belirteç yalnız POST gövdesinde (adres satırında, günlükte, Referer'da değil).
+// Oturumsuz da çalışır (davet e-postası zaten şirket ve davet eden adını taşır, K53); yalnız bekleyen ve süresi dolmamış
+// davet şirket adını, davet edenin adını, rolü ve logoyu gösterir; süresi dolmuş, kabul edilmiş ve geri çekilmiş davet
+// yalnız durumunu söyler. Davet edilen adres maskeli. Kabul edilmiş davette şirket kimliği yalnız üyeye. Köken kuralı.
+import { after, before, describe, test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
+import { createTestApp, lastMailTo, PUBLIC_WEB_URL, Session, signUp, tokenFrom, nextIp, type TestApp } from './helpers/app.ts';
+
+let db: TestDatabase;
+let t: TestApp;
+let owner: Session;
+let org: string;
+const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OMQ0AAAgDsB14xArycUE4mlRAU9OvREhISEhISEhISEhISEhISEhISEhISEhISEjozgKg52tq1F6H/gAAAABJRU5ErkJggg==', 'base64');
+
+async function invite(email: string, role = 'accountant'): Promise<string> {
+  const r = await owner.post(`/v1/organizations/${org}/invitations`, { email, role });
+  assert.equal(r.statusCode, 201, r.body);
+  return tokenFrom(await lastMailTo(t, email));
+}
+
+const preview = (s: Session, token: unknown) => s.post('/v1/invitations/preview', { token });
+const anon = () => new Session(t, nextIp());
+
+before(async () => {
+  db = await createTestDatabase();
+  t = await createTestApp(db);
+  owner = await signUp(t, 'founder@invite.test', 'Mikail Founder');
+  org = (await owner.post('/v1/organizations', { displayName: 'CiciByte Technology', baseCurrency: 'USD', locale: 'en', timezone: 'America/New_York' })).json().id;
+});
+
+after(async () => {
+  await t?.close();
+  await db?.close();
+});
+
+describe('preview of a pending invitation', () => {
+  test('works without a session: company, inviter, role, logo flag and a masked address; no organization id', async () => {
+    const token = await invite('ada.lovelace@example.test');
+    const r = await preview(anon(), token);
+    assert.equal(r.statusCode, 200, r.body);
+    const p = r.json();
+    assert.equal(p.status, 'pending');
+    assert.equal(p.organization.name, 'CiciByte Technology');
+    assert.equal(p.organization.hasLogo, false);
+    assert.equal(p.inviterName, 'Mikail Founder');
+    assert.equal(p.role, 'accountant');
+    assert.equal(p.invitedEmail, 'a***@example.test');
+    assert.equal(p.organizationId, undefined);
+    assert.deepEqual(p.account, { signedIn: false, emailMatches: false, member: false });
+    assert.ok(!r.body.includes(token));
+  });
+
+  test('signed in with the invited address: emailMatches; with another account: wrong account', async () => {
+    const token = await invite('right@example.test');
+    const right = await signUp(t, 'right@example.test');
+    assert.deepEqual((await preview(right, token)).json().account, { signedIn: true, emailMatches: true, member: false });
+    const wrong = await signUp(t, 'wrong@example.test');
+    const w = (await preview(wrong, token)).json();
+    assert.equal(w.status, 'pending');
+    assert.deepEqual(w.account, { signedIn: true, emailMatches: false, member: false });
+    assert.equal((await wrong.post('/v1/invitations/accept', { token })).statusCode >= 400, true);
+  });
+
+  test('the company logo is served for a pending invitation only, with safe headers', async () => {
+    const token = await invite('logo.viewer@example.test');
+    assert.equal((await anon().post('/v1/invitations/preview/logo', { token })).statusCode, 404, 'no logo yet');
+    const up = await owner.request({ method: 'POST', url: `/v1/organizations/${org}/logo`, payload: PNG, headers: { 'content-type': 'application/octet-stream' } });
+    assert.equal(up.statusCode, 201, up.body);
+    assert.equal((await preview(anon(), token)).json().organization.hasLogo, true);
+    const l = await anon().post('/v1/invitations/preview/logo', { token });
+    assert.equal(l.statusCode, 200);
+    assert.equal(l.headers['content-type'], 'image/png');
+    assert.equal(l.headers['x-content-type-options'], 'nosniff');
+    assert.match(String(l.headers['cache-control']), /no-store/);
+    assert.match(String(l.headers['content-security-policy']), /sandbox/);
+    assert.ok(Buffer.from(l.rawPayload).equals(PNG));
+    assert.equal((await anon().post('/v1/invitations/preview/logo', { token: 'x'.repeat(43) })).statusCode, 404);
+  });
+});
+
+describe('other states say only their status', () => {
+  test('accepted: status only; the organization id only for a member', async () => {
+    const token = await invite('joiner@example.test', 'viewer');
+    const joiner = await signUp(t, 'joiner@example.test');
+    assert.equal((await joiner.post('/v1/invitations/accept', { token })).statusCode, 200);
+    const a = (await preview(anon(), token)).json();
+    assert.deepEqual([a.status, a.organization, a.inviterName, a.organizationId], ['accepted', null, null, undefined]);
+    const m = (await preview(joiner, token)).json();
+    assert.equal(m.status, 'accepted');
+    assert.equal(m.organizationId, org);
+    assert.equal(m.account.member, true);
+    assert.equal((await anon().post('/v1/invitations/preview/logo', { token })).statusCode, 404);
+  });
+
+  test('revoked and expired: status only; unknown or malformed token: 404 or 400', async () => {
+    const revokedToken = await invite('revoked@example.test');
+    const list = (await owner.get(`/v1/organizations/${org}/invitations`)).json() as { id: string; email: string }[];
+    const id = list.find((i) => i.email === 'revoked@example.test')!.id;
+    assert.equal((await owner.delete(`/v1/organizations/${org}/invitations/${id}`)).statusCode, 200);
+    const r = (await preview(anon(), revokedToken)).json();
+    assert.deepEqual([r.status, r.organization], ['revoked', null]);
+
+    const expiredToken = await invite('expired@example.test');
+    await db.owner.query(`update invitation set expires_at = now() - interval '1 minute' where email = 'expired@example.test'`);
+    const e = (await preview(anon(), expiredToken)).json();
+    assert.deepEqual([e.status, e.organization, e.role], ['expired', null, null]);
+    assert.equal((await anon().post('/v1/invitations/preview/logo', { token: expiredToken })).statusCode, 404);
+
+    const unknown = await preview(anon(), 'y'.repeat(43));
+    assert.equal(unknown.statusCode, 404);
+    assert.equal(unknown.json().error.code, 'invitation_invalid');
+    for (const bad of [undefined, '', 'short', 7, 'z'.repeat(500)]) assert.equal((await preview(anon(), bad)).statusCode, 400, String(bad));
+    const extra = await anon().post('/v1/invitations/preview', { token: 'y'.repeat(43), org });
+    assert.equal(extra.statusCode, 400);
+  });
+});
+
+describe('origin rule and token hygiene', () => {
+  test('cross-origin or originless preview requests are refused', async () => {
+    const token = await invite('origin@example.test');
+    for (const origin of ['http://evil.test', 'null']) {
+      const r = await anon().request({ method: 'POST', url: '/v1/invitations/preview', payload: { token }, headers: { origin } });
+      assert.equal(r.statusCode, 403);
+      const l = await anon().request({ method: 'POST', url: '/v1/invitations/preview/logo', payload: { token }, headers: { origin } });
+      assert.equal(l.statusCode, 403);
+    }
+    assert.equal((await anon().request({ method: 'POST', url: '/v1/invitations/preview', payload: { token }, headers: { origin: PUBLIC_WEB_URL } })).statusCode, 200);
+  });
+
+  test('the token is not accepted in the query string', async () => {
+    const token = await invite('query@example.test');
+    const r = await anon().request({ method: 'POST', url: `/v1/invitations/preview?token=${token}`, payload: {} });
+    assert.equal(r.statusCode, 400);
+  });
+});
