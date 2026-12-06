@@ -480,3 +480,7 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 ## Logo: dışa aktarma ve gizlilik cümlesi — yayın (2026-12-07)
 
 - [x] Bağımsız doğrulama `a6c8be8`: ZIP girdi adları düşmanca şirket adlarıyla (`../../etc/passwd`, ters eğik çizgi, sürücü harfi, bidi, çok uzun, boş) güvenli; logo baytları manifest özetiyle aynı; logosuz, kaldırılmış ve değiştirilmiş durumlar doğru; tam testler (web 118, API 663) ve Playwright 131 geçti. Gizlilik metnine logo cümlesi kurucu onaylı (TR birebir; EN'de mevcut "display" kelimesi korundu). Kalıcı izinle yayınlandı
+
+## Kararsız testlerin kök neden düzeltmesi — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `a8fcf0b`: havuz kapanışı bağlantılar kapanana dek bekler, kapanışta içe aktarma temizliği ve dışa aktarma indirmeleri düzenli durur; TOTP testleri adım sınırında beklemeli. Hiçbir test gevşetilmedi. Sondalar (içe aktarma 9, logo dışa aktarma 2, genel bakış/logo 7) ve tam koşu (web 118, API 671, Playwright 131) geçti
