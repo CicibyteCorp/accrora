@@ -34,6 +34,8 @@ export function proxy(request: NextRequest) {
   }
   response.headers.set('Content-Security-Policy', csp);
   for (const [k, v] of Object.entries(securityHeaders({ https }))) response.headers.set(k, v);
+  // Davet kabul sayfası belirteci adres satırında taşır: Referer hiç gönderilmez (K151).
+  if (/^\/(tr|en)\/invitations\/accept\/?$/.test(pathname)) response.headers.set('Referrer-Policy', 'no-referrer');
   const robots = robotsTag(pathname, indexable);
   if (robots) response.headers.set('X-Robots-Tag', robots);
   return response;

@@ -192,6 +192,18 @@ export const OrganizationLogo = z.object({ id: z.uuid(), contentType: z.enum(['i
 export type OrganizationLogo = z.infer<typeof OrganizationLogo>;
 
 export const AcceptInvitationBody = z.object({ token: z.string().min(20).max(200) });
+/** Davet önizlemesi (K151): belirteç yalnız gövdede; başka alan yok. */
+export const PreviewInvitationBody = z.strictObject({ token: z.string().min(20).max(200) });
+export const InvitationPreview = z.object({
+  status: z.enum(['pending', 'accepted', 'revoked', 'expired']),
+  organization: z.object({ name: z.string(), hasLogo: z.boolean() }).nullable(),
+  inviterName: z.string().nullable(),
+  role: InvitableRole.nullable(),
+  invitedEmail: z.string().nullable(),
+  account: z.object({ signedIn: z.boolean(), emailMatches: z.boolean(), member: z.boolean() }),
+  organizationId: z.uuid().optional(),
+});
+export type InvitationPreview = z.infer<typeof InvitationPreview>;
 export const AcceptInvitationResponse = z.object({ organizationId: z.uuid(), role: Role });
 
 export const ChangeRoleBody = z.object({ role: Role });

@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import {
+  InvitationPreview,
   OrganizationLogo,
   OrganizationOverview,
   SupportReplyResult,
@@ -143,6 +144,15 @@ export function createClient(options: ClientOptions) {
       call(CreatedInvitation, 'POST', `${org(id)}/invitations/${encodeURIComponent(invitationId)}/resend`),
     revokeInvitation: (id: string, invitationId: string) =>
       call(ok, 'DELETE', `${org(id)}/invitations/${encodeURIComponent(invitationId)}`),
+    previewInvitation: (token: string) => call(InvitationPreview, 'POST', '/v1/invitations/preview', { token }),
+    /** Bekleyen davetin şirket logosu (yalnız geçerli belirteçle); görüntü verisi, sayfada nesne adresine çevrilir. */
+    invitationLogo: async (token: string): Promise<Blob | null> => {
+      const response = await doFetch(`${options.baseUrl}/v1/invitations/preview/logo`, {
+        method: 'POST', credentials: 'include', body: JSON.stringify({ token }),
+        headers: { ...options.headers, 'content-type': 'application/json', accept: 'image/*' },
+      });
+      return response.ok ? response.blob() : null;
+    },
     acceptInvitation: (token: string) => call(AcceptInvitationResponse, 'POST', '/v1/invitations/accept', { token }),
     listAudit: (id: string) => call(z.array(AuditEntry), 'GET', `${org(id)}/audit`),
     overview: (id: string) => call(OrganizationOverview, 'GET', `${org(id)}/overview`),

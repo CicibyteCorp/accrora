@@ -22,6 +22,11 @@ const config: NextConfig = {
           { key: 'X-Frame-Options', value: 'DENY' },
         ],
       },
+      {
+        // Davet kabul sayfası belirteci adres satırında taşır: Referer hiç gönderilmez (K151; proxy.ts de koyar).
+        source: '/:locale(tr|en)/invitations/accept',
+        headers: [{ key: 'Referrer-Policy', value: 'no-referrer' }],
+      },
     ];
   },
 };
