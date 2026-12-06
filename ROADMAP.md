@@ -474,3 +474,7 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [ ] Parça C (davet kabul sayfası, hoş geldin) henüz yok (dal `pro-polish-c-wip`)
 - [ ] Logo kaldırmada dosyanın fiziksel silinmesi kurucu kararı (veri silme)
 - [ ] Kararsız testler: import.test.ts saklama testi (bağlantı kapanışı), platform-admin 2FA (TOTP pencere sınırı), export-review, platform.spec mobil TOTP; kök neden düzeltilmeli
+
+## Logo: dışa aktarma ve gizlilik cümlesi — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `a6c8be8`: ZIP girdi adları düşmanca şirket adlarıyla (`../../etc/passwd`, ters eğik çizgi, sürücü harfi, bidi, çok uzun, boş) güvenli; logo baytları manifest özetiyle aynı; logosuz, kaldırılmış ve değiştirilmiş durumlar doğru; tam testler (web 118, API 663) ve Playwright 131 geçti. Gizlilik metnine logo cümlesi kurucu onaylı (TR birebir; EN'de mevcut "display" kelimesi korundu). Kalıcı izinle yayınlandı
