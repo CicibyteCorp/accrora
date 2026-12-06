@@ -874,4 +874,12 @@ export const en = {
   "org.logo.readOnly": "Only owners and admins can change the logo.",
   "audit.action.organization.logo_changed": "Company logo changed",
   "audit.action.organization.logo_removed": "Company logo removed",
+  "welcome.title": "Welcome to {org}",
+  "welcome.lead": "You joined the team as {role}. First steps:",
+  "welcome.dismiss": "Dismiss",
+  "welcome.step.journal": "Browse the journal",
+  "welcome.step.documents": "See income and expenses",
+  "welcome.step.reports": "Review the reports",
+  "welcome.step.team": "Meet the team",
+  "welcome.step.guides": "Read the guides",
 } as const satisfies Messages;

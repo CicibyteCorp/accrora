@@ -167,6 +167,27 @@ export type Invitation = z.infer<typeof Invitation>;
 export const CreatedInvitation = Invitation.extend({ emailSent: z.boolean() });
 export type CreatedInvitation = z.infer<typeof CreatedInvitation>;
 
+/** Genel bakış özeti (K149): tek uç, mevcut hesaplamalar; sayılar kayıt sayısı, tutarlar API'nin hesapladığı metin. */
+const KindCounts = z.object({ entries: z.number().int(), documents: z.number().int(), invoices: z.number().int() });
+const AgingSummary = z.object({ currency: z.string(), contacts: z.number().int(), open: z.number().int(), overdue: z.number().int(), total: z.string() });
+export const OrganizationOverview = z.object({
+  asOf: z.string(),
+  currency: z.string(),
+  members: z.number().int(),
+  lockedThrough: z.string().nullable(),
+  approvals: KindCounts,
+  drafts: KindCounts,
+  receivables: AgingSummary,
+  payables: AgingSummary,
+  cash: z.array(z.object({ accountId: z.uuid(), code: z.string(), name: z.string(), amount: z.string() })),
+  incomeStatement: z.object({ from: z.string(), to: z.string(), currency: z.string(), empty: z.boolean(), totalIncome: z.string(), totalExpenses: z.string(), netIncome: z.string() }),
+  activity: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('audit'), items: z.array(z.object({ id: z.string(), action: z.string(), createdAt: z.iso.datetime() })) }),
+    z.object({ kind: z.literal('entries'), items: z.array(z.object({ id: z.uuid(), number: z.string().nullable(), date: z.string(), description: z.string(), status: z.string() })) }),
+  ]),
+});
+export type OrganizationOverview = z.infer<typeof OrganizationOverview>;
+
 export const OrganizationLogo = z.object({ id: z.uuid(), contentType: z.enum(['image/png', 'image/jpeg', 'image/webp']), size: z.number().int(), createdAt: z.iso.datetime() });
 export type OrganizationLogo = z.infer<typeof OrganizationLogo>;
 

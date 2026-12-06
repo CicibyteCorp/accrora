@@ -507,3 +507,7 @@ body:has(.za).za-modal-open { overflow: hidden; }
 .za .za-logo-row { display: flex; align-items: center; gap: 16px; min-width: 0; }
 .za .za-logo-row p { flex: 1 1 200px; min-width: 0; }
 .za .za-logo-panel input[type="file"] { width: 100%; }
+
+/* ---------- Davetten sonra hoş geldin kartı (K151) ---------- */
+.za .za-welcome { border-color: #a9cfc0; background: linear-gradient(135deg, var(--za-wash), var(--za-paper)); display: grid; gap: 10px; justify-items: start; }
+.za .za-welcome-steps { display: grid; gap: 6px; padding-left: 1.3em; }

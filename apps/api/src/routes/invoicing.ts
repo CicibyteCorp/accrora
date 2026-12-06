@@ -111,7 +111,7 @@ function parseInvoiceLines(lines: z.output<typeof CreateCreditNoteBody>['lines']
   return { lines: out, total };
 }
 
-export async function registerInvoicing(app: FastifyInstance, options: InvoicingOptions): Promise<void> {
+export async function registerInvoicing(app: FastifyInstance, options: InvoicingOptions) {
   const { db, inTenant, meta, ledger, store } = options;
   const guardUpload = uploadGuard({ scanner: options.scanner, quarantine: options.quarantine, inTenant, meta });
   const base = '/v1/organizations/:id';
@@ -849,4 +849,5 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         ]));
     });
   }
+  return { aging };
 }

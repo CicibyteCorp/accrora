@@ -4,7 +4,7 @@
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join as pathJoin } from 'node:path';
 import { Organization } from '@accrora/api-client/contract';
 import { asApp, createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createTestApp, EICAR, lastMailTo, Session, signUp, tokenFrom, type TestApp } from './helpers/app.ts';
@@ -42,7 +42,7 @@ function upload(s: Session, body: Buffer, id = org, headers: Record<string, stri
 async function storedFiles(): Promise<string[]> {
   const dirs = await readdir(t.attachmentsDir).catch(() => [] as string[]);
   const out: string[] = [];
-  for (const d of dirs) for (const f of await readdir(join(t.attachmentsDir, d))) out.push(`${d}/${f}`);
+  for (const d of dirs) for (const f of await readdir(pathJoin(t.attachmentsDir, d))) out.push(`${d}/${f}`);
   return out;
 }
 
@@ -175,7 +175,7 @@ describe('serving: members only, fixed type, no sniffing, no caching', () => {
   test('a tampered stored file is not served', async () => {
     const [row] = (await db.owner.query(`select storage_key from organization_logo where tenant_id = $1 and removed_at is null`, [org])).rows;
     const { writeFile } = await import('node:fs/promises');
-    await writeFile(join(t.attachmentsDir, row.storage_key), Buffer.from('<svg/>'));
+    await writeFile(pathJoin(t.attachmentsDir, row.storage_key), Buffer.from('<svg/>'));
     assert.equal((await member.get(logoUrl())).statusCode, 409);
     assert.equal((await upload(owner, PNG)).statusCode, 201);
   });
@@ -215,10 +215,10 @@ describe('database rules', () => {
 
   test('a removed logo cannot be brought back by an update; at most one visible logo per organization', async () => {
     await assert.rejects(db.owner.query(`update organization_logo set removed_at = null where tenant_id = $1 and removed_at is not null`, [org]));
-    const active = `insert into organization_logo (tenant_id, storage_key, content_type, size_bytes, sha256) values ($1, $1::text || '/' || gen_random_uuid()::text, 'image/png', 1, repeat('a', 64))`;
+    const active = `insert into organization_logo (tenant_id, storage_key, content_type, size_bytes, sha256) values ($1::uuid, $1::text || '/' || gen_random_uuid()::text, 'image/png', 1, repeat('a', 64))`;
     await db.owner.query(active, [org]);
     await assert.rejects(db.owner.query(active, [org]), /organization_logo_one_active/);
-    await assert.rejects(db.owner.query(`insert into organization_logo (tenant_id, storage_key, content_type, size_bytes, sha256, removed_at) values ($1, $1::text || '/' || gen_random_uuid()::text, 'image/svg+xml', 1, repeat('a', 64), now())`, [org]));
-    await assert.rejects(db.owner.query(`insert into organization_logo (tenant_id, storage_key, content_type, size_bytes, sha256, removed_at) values ($1, $1::text || '/' || gen_random_uuid()::text, 'image/png', 1048577, repeat('a', 64), now())`, [org]));
+    await assert.rejects(db.owner.query(`insert into organization_logo (tenant_id, storage_key, content_type, size_bytes, sha256, removed_at) values ($1::uuid, $1::text || '/' || gen_random_uuid()::text, 'image/svg+xml', 1, repeat('a', 64), now())`, [org]));
+    await assert.rejects(db.owner.query(`insert into organization_logo (tenant_id, storage_key, content_type, size_bytes, sha256, removed_at) values ($1::uuid, $1::text || '/' || gen_random_uuid()::text, 'image/png', 1048577, repeat('a', 64), now())`, [org]));
   });
 });

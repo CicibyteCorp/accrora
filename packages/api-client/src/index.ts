@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import {
   OrganizationLogo,
+  OrganizationOverview,
   SupportReplyResult,
   SupportTicket,
   SupportTicketSummary,
@@ -144,6 +145,7 @@ export function createClient(options: ClientOptions) {
       call(ok, 'DELETE', `${org(id)}/invitations/${encodeURIComponent(invitationId)}`),
     acceptInvitation: (token: string) => call(AcceptInvitationResponse, 'POST', '/v1/invitations/accept', { token }),
     listAudit: (id: string) => call(z.array(AuditEntry), 'GET', `${org(id)}/audit`),
+    overview: (id: string) => call(OrganizationOverview, 'GET', `${org(id)}/overview`),
     /** Şirket logosu (K150): PNG, JPEG veya WebP, en çok 1 MiB; tür sunucuda içerikten. */
     uploadOrganizationLogo: async (id: string, file: Blob) => {
       const response = await doFetch(`${options.baseUrl}${org(id)}/logo`, {

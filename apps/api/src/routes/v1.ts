@@ -22,6 +22,7 @@ import { audit } from '../audit.ts';
 import { setTenant, withContext, type Db, type Tx } from '../db/client.ts';
 import { auditLog, authUser, invitation, membership, organization } from '../db/schema.ts';
 import { registerLogo } from './logo.ts';
+import { registerOverview } from './overview.ts';
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Mail } from '../mail.ts';
 import { invitationMail } from '../mail-content.ts';
@@ -584,8 +585,9 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   registerLogo(app, { db, auth, inTenant, meta, store: options.store, quarantine: options.quarantine, scanner: options.scanner });
   const uploads = { store: options.store, quarantine: options.quarantine, scanner: options.scanner };
   await registerBookkeeping(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
-  await registerReports(app, inTenant);
-  await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
+  const reports = await registerReports(app, inTenant);
+  const invoicing = await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
+  registerOverview(app, { inTenant, settingsView: ledger.settingsView, aging: invoicing.aging, ...reports });
   registerExport(app, {
     db, exportDb: options.exportDb, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,
     ...(options.exportLimits ? { limits: options.exportLimits } : {}),

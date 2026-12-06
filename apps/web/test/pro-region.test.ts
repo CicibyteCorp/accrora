@@ -114,9 +114,10 @@ test('organizations list: cards with initials, role and currency; the create for
 test('overview has no invite form; the team page owns invitations and is in the side menu', async () => {
   const overview = await read('components/organization-detail.tsx');
   assert.doesNotMatch(overview, /createInvitation|onInvite|org\.invite\.submit/);
-  for (const call of ['ledgerSettings', 'listJournalEntries', 'listDocuments', 'listInvoices', 'incomeStatement', 'balanceSheet', 'listAccounts']) {
-    assert.match(overview, new RegExp(`api\\.${call}\\(`), call);
-  }
+  // Tek, salt okunur özet ucu: genel bakış API'ye ekran başına iki istek atar (organizasyon + özet); hız sınırı kovası korunur.
+  assert.match(overview, /api\.overview\(/);
+  const calls = overview.match(/api\.[a-zA-Z]+\(/g) ?? [];
+  assert.deepEqual([...new Set(calls)].sort(), ['api.getOrganization(', 'api.overview(']);
   assert.doesNotMatch(overview, /style=\{|dangerouslySetInnerHTML/);
   await stat(new URL('app/[locale]/(app)/organizations/[id]/team/page.tsx', web));
   const team = await read('components/organization-team.tsx');

@@ -1,5 +1,5 @@
 'use client';
-// Şirket logosu paneli (K150): PNG, JPEG veya WebP, en çok 1 MiB (SVG yok: içinde betik taşıyabilir). Tür ve boyut
+// Şirket logosu paneli (K150): yalnız PNG, JPEG veya WebP, en çok 1 MiB (betik taşıyabilen vektör biçimi yok). Tür ve boyut
 // sunucuda içerikten yeniden denetlenir ve dosya ClamAV'dan geçer (K74). Yükleme ve kaldırma yalnız sahip/yönetici;
 // kaldırma yumuşaktır (dosya ve kayıt saklanır, logo gizlenir). Satır içi stil yok (CSP).
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';

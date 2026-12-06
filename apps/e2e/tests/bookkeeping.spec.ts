@@ -66,10 +66,11 @@ test('register, organize, record an expense with a receipt, see it in the ledger
   await expect(page).toHaveURL(/\/tr\/organizations$/);
   session.cookies = await page.context().cookies();
 
-  // Organizasyon
+  // Organizasyon: kurulum formu "Yeni şirket" penceresinde (K148)
+  await page.getByRole('button', { name: 'Yeni şirket' }).click();
   await page.getByLabel('Görünen ad').fill(`E2E ${info.project.name}`);
   await page.getByLabel('Ana para birimi').selectOption('TRY');
-  await page.getByRole('button', { name: 'Oluştur' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Oluştur' }).click();
   await expect(page).toHaveURL(/\/tr\/organizations\/[0-9a-f-]{36}$/);
   const orgUrl = page.url();
 
@@ -138,9 +139,10 @@ test('register, organize, record an expense with a receipt, see it in the ledger
 /** Yeni organizasyon ve basit hesap planı (şablon yalnız onayla). */
 async function organize(page: Page, orgName: string): Promise<string> {
   await page.goto('/tr/organizations');
+  await page.getByRole('button', { name: 'Yeni şirket' }).click();
   await page.getByLabel('Görünen ad').fill(orgName);
   await page.getByLabel('Ana para birimi').selectOption('TRY');
-  await page.getByRole('button', { name: 'Oluştur' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Oluştur' }).click();
   await expect(page).toHaveURL(/\/tr\/organizations\/[0-9a-f-]{36}$/);
   const orgUrl = page.url();
   // Bağlantıyla gidilir (sayfa hidrasyonu tamamlanmış olur), düğme etkinleşmeden tıklanmaz.

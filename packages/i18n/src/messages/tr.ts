@@ -874,4 +874,12 @@ export const tr = {
   "org.logo.readOnly": "Logoyu yalnız sahip ve yöneticiler değiştirebilir.",
   "audit.action.organization.logo_changed": "Şirket logosu değiştirildi",
   "audit.action.organization.logo_removed": "Şirket logosu kaldırıldı",
+  "welcome.title": "Hoş geldin: {org}",
+  "welcome.lead": "Ekibe {role} olarak katıldın. İlk adımlar:",
+  "welcome.dismiss": "Kapat",
+  "welcome.step.journal": "Yevmiye kayıtlarına göz at",
+  "welcome.step.documents": "Gelir ve giderleri gör",
+  "welcome.step.reports": "Raporları incele",
+  "welcome.step.team": "Ekibi tanı",
+  "welcome.step.guides": "Rehberleri oku",
 } as const;

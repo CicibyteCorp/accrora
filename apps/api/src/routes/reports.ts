@@ -40,7 +40,7 @@ export function fiscalYearStart(asOf: string, startMonth: number): string {
   return `${String(y).padStart(4, '0')}-${String(startMonth).padStart(2, '0')}-01`;
 }
 
-export async function registerReports(app: FastifyInstance, inTenant: InTenant): Promise<void> {
+export async function registerReports(app: FastifyInstance, inTenant: InTenant) {
   const base = '/v1/organizations/:id/reports';
 
   async function context(tx: Tx, tenantId: string) {
@@ -78,6 +78,57 @@ export async function registerReports(app: FastifyInstance, inTenant: InTenant):
       .send(csvDocument(rows()));
   }
 
+  /** Gelir tablosu (rapor ucu ve genel bakış aynı hesaplamayı kullanır). */
+  async function incomeStatementOf(tx: Tx, tenantId: string, from: string, to: string) {
+    const { currency } = await context(tx, tenantId);
+    const rows = await totals(tx, tenantId, sql`j.entry_date between ${from}::date and ${to}::date and a.type in ('income', 'expense')`);
+    const income = rows.filter((a) => a.type === 'income');
+    const expenses = rows.filter((a) => a.type === 'expense');
+    const totalIncome = income.reduce((s, a) => s - a.total, 0n);
+    const totalExpenses = expenses.reduce((s, a) => s + a.total, 0n);
+    return {
+      from, to, currency,
+      income: income.map((a) => ({ ...info(a), amount: fmt(-a.total, currency) })),
+      expenses: expenses.map((a) => ({ ...info(a), amount: fmt(a.total, currency) })),
+      totalIncome: fmt(totalIncome, currency), totalExpenses: fmt(totalExpenses, currency),
+      netIncome: fmt(totalIncome - totalExpenses, currency),
+    };
+  }
+
+  /** Bilanço (rapor ucu ve genel bakış aynı hesaplamayı kullanır). */
+  async function balanceSheetOf(tx: Tx, tenantId: string, asOf: string) {
+    const { currency, month } = await context(tx, tenantId);
+    const fyStart = fiscalYearStart(asOf, month);
+    const rows = await totals(tx, tenantId, sql`j.entry_date <= ${asOf}::date`);
+    const pl = await totals(tx, tenantId, sql`j.entry_date < ${fyStart}::date and a.type in ('income', 'expense')`);
+    const sign = (a: AccountTotal) => (a.type === 'asset' ? a.total : -a.total);
+    const assets = rows.filter((a) => a.type === 'asset');
+    const liabilities = rows.filter((a) => a.type === 'liability');
+    const equity = rows.filter((a) => a.type === 'equity');
+    const allPl = rows.filter((a) => a.type === 'income' || a.type === 'expense').reduce((s, a) => s - a.total, 0n);
+    const retained = pl.reduce((s, a) => s - a.total, 0n);
+    const current = allPl - retained;
+    const totalAssets = assets.reduce((s, a) => s + sign(a), 0n);
+    const totalLiabilities = liabilities.reduce((s, a) => s + sign(a), 0n);
+    const totalEquity = equity.reduce((s, a) => s + sign(a), 0n) + retained + current;
+    const difference = totalAssets - totalLiabilities - totalEquity;
+    const row = (a: AccountTotal) => ({ ...info(a), amount: fmt(sign(a), currency) });
+    const computed = (kind: 'retained_earnings' | 'current_earnings', name: string, v: bigint) =>
+      ({ accountId: null, code: null, name, type: 'equity' as const, archived: false as const, amount: fmt(v, currency), computed: kind });
+    return {
+      asOf: asOf, currency, fiscalYearStart: fyStart,
+      assets: assets.map(row),
+      liabilities: liabilities.map(row),
+      equity: [
+        ...equity.map((a) => ({ ...row(a), computed: null })),
+        computed('retained_earnings', 'Retained earnings (computed)', retained),
+        computed('current_earnings', 'Current period earnings (computed)', current),
+      ],
+      totalAssets: fmt(totalAssets, currency), totalLiabilities: fmt(totalLiabilities, currency), totalEquity: fmt(totalEquity, currency),
+      balanced: difference === 0n, difference: fmt(difference, currency),
+    };
+  }
+
   // ---------------------------------------------------------------- mizan
   app.get(`${base}/trial-balance`, async (request, reply) => {
     const { q, result } = await inTenant(request, 'ledger.read', async (tx, ctx) => {
@@ -107,19 +158,7 @@ export async function registerReports(app: FastifyInstance, inTenant: InTenant):
   app.get(`${base}/income-statement`, async (request, reply) => {
     const { q, result } = await inTenant(request, 'ledger.read', async (tx, ctx) => {
       const q = parse(RangeQuery, request.query);
-      const { currency } = await context(tx, ctx.tenantId);
-      const rows = await totals(tx, ctx.tenantId, sql`j.entry_date between ${q.from}::date and ${q.to}::date and a.type in ('income', 'expense')`);
-      const income = rows.filter((a) => a.type === 'income');
-      const expenses = rows.filter((a) => a.type === 'expense');
-      const totalIncome = income.reduce((s, a) => s - a.total, 0n);
-      const totalExpenses = expenses.reduce((s, a) => s + a.total, 0n);
-      return { q, result: {
-        from: q.from, to: q.to, currency,
-        income: income.map((a) => ({ ...info(a), amount: fmt(-a.total, currency) })),
-        expenses: expenses.map((a) => ({ ...info(a), amount: fmt(a.total, currency) })),
-        totalIncome: fmt(totalIncome, currency), totalExpenses: fmt(totalExpenses, currency),
-        netIncome: fmt(totalIncome - totalExpenses, currency),
-      } };
+      return { q, result: await incomeStatementOf(tx, ctx.tenantId, q.from, q.to) };
     });
     return send(reply, q.format, `income-statement-${q.from}-${q.to}`, result, () => [
       [text('section'), text('code'), text('name'), text('amount')],
@@ -135,36 +174,7 @@ export async function registerReports(app: FastifyInstance, inTenant: InTenant):
   app.get(`${base}/balance-sheet`, async (request, reply) => {
     const { q, result } = await inTenant(request, 'ledger.read', async (tx, ctx) => {
       const q = parse(AsOfQuery, request.query);
-      const { currency, month } = await context(tx, ctx.tenantId);
-      const fyStart = fiscalYearStart(q.asOf, month);
-      const rows = await totals(tx, ctx.tenantId, sql`j.entry_date <= ${q.asOf}::date`);
-      const pl = await totals(tx, ctx.tenantId, sql`j.entry_date < ${fyStart}::date and a.type in ('income', 'expense')`);
-      const sign = (a: AccountTotal) => (a.type === 'asset' ? a.total : -a.total);
-      const assets = rows.filter((a) => a.type === 'asset');
-      const liabilities = rows.filter((a) => a.type === 'liability');
-      const equity = rows.filter((a) => a.type === 'equity');
-      const allPl = rows.filter((a) => a.type === 'income' || a.type === 'expense').reduce((s, a) => s - a.total, 0n);
-      const retained = pl.reduce((s, a) => s - a.total, 0n);
-      const current = allPl - retained;
-      const totalAssets = assets.reduce((s, a) => s + sign(a), 0n);
-      const totalLiabilities = liabilities.reduce((s, a) => s + sign(a), 0n);
-      const totalEquity = equity.reduce((s, a) => s + sign(a), 0n) + retained + current;
-      const difference = totalAssets - totalLiabilities - totalEquity;
-      const row = (a: AccountTotal) => ({ ...info(a), amount: fmt(sign(a), currency) });
-      const computed = (kind: 'retained_earnings' | 'current_earnings', name: string, v: bigint) =>
-        ({ accountId: null, code: null, name, type: 'equity' as const, archived: false as const, amount: fmt(v, currency), computed: kind });
-      return { q, result: {
-        asOf: q.asOf, currency, fiscalYearStart: fyStart,
-        assets: assets.map(row),
-        liabilities: liabilities.map(row),
-        equity: [
-          ...equity.map((a) => ({ ...row(a), computed: null })),
-          computed('retained_earnings', 'Retained earnings (computed)', retained),
-          computed('current_earnings', 'Current period earnings (computed)', current),
-        ],
-        totalAssets: fmt(totalAssets, currency), totalLiabilities: fmt(totalLiabilities, currency), totalEquity: fmt(totalEquity, currency),
-        balanced: difference === 0n, difference: fmt(difference, currency),
-      } };
+      return { q, result: await balanceSheetOf(tx, ctx.tenantId, q.asOf) };
     });
     return send(reply, q.format, `balance-sheet-${q.asOf}`, result, () => [
       [text('section'), text('code'), text('name'), text('amount')],
@@ -223,5 +233,5 @@ export async function registerReports(app: FastifyInstance, inTenant: InTenant):
       ]),
     ]);
   });
+  return { incomeStatementOf, balanceSheetOf };
 }
-

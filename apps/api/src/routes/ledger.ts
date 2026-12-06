@@ -563,5 +563,5 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
     }
   });
 
-  return { loadEntry, entryView, coreEntryFrom, insertLines, setEntryStatus, reverseInTx, requestHash, auditEntry, baseCurrency, uniqueViolation, invoicingLink };
+  return { settingsView, loadEntry, entryView, coreEntryFrom, insertLines, setEntryStatus, reverseInTx, requestHash, auditEntry, baseCurrency, uniqueViolation, invoicingLink };
 }
