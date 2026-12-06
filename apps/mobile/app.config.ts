@@ -42,7 +42,7 @@ const config: ExpoConfig = {
     ['expo-splash-screen', { image: './assets/splash.png', imageWidth: 160, backgroundColor: '#0B1220' }],
     ['expo-image-picker', { cameraPermission: 'Accrora, fiş ve fatura fotoğrafı eklemek için kamerayı kullanır.', photosPermission: false, microphonePermission: false }],
     ['expo-local-authentication', { faceIDPermission: 'Accrora kilidini açmak için Face ID kullanır.' }],
-    ['expo-build-properties', { android: { compileSdkVersion: 36, targetSdkVersion: 36, usesCleartextTraffic: env === 'development' } }],
+    ['expo-build-properties', { android: { targetSdkVersion: 36, usesCleartextTraffic: env === 'development' } }],
   ],
   experiments: { typedRoutes: false },
   extra: { env, apiUrl: apiUrl ?? 'http://10.0.2.2:8061' },
