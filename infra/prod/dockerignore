@@ -1,5 +1,6 @@
 .git
 apps/e2e
+apps/mobile
 apps/*/test
 packages/*/test
 apps/api/.drift-*

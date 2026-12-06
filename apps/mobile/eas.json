@@ -1,0 +1,12 @@
+{
+  "cli": { "version": ">= 16.0.0", "appVersionSource": "remote" },
+  "build": {
+    "development": { "developmentClient": true, "distribution": "internal", "env": { "APP_ENV": "development" } },
+    "staging": { "distribution": "internal", "android": { "buildType": "apk" }, "env": { "APP_ENV": "staging" } },
+    "production": {
+      "autoIncrement": true,
+      "env": { "APP_ENV": "production", "EXPO_PUBLIC_API_URL": "https://accrora.cicibyte.com/api" }
+    }
+  },
+  "submit": { "production": { "android": { "track": "production", "releaseStatus": "draft" } } }
+}
