@@ -182,6 +182,14 @@ const setCookies = (r: { headers: Record<string, unknown> }) => {
 };
 
 describe('pending invitation cookie', () => {
+  // Ayrı davet eden ve şirket: gönderen başına e-posta sınırı (K50) önceki davetlerle dolmasın.
+  before(async () => {
+    owner = await signUp(t, 'founder3@invite.test', 'Mikail Founder');
+    org = (await owner.post('/v1/organizations', { displayName: 'CiciByte Technology', baseCurrency: 'USD', locale: 'en', timezone: 'America/New_York' })).json().id;
+    const up = await owner.request({ method: 'POST', url: `/v1/organizations/${org}/logo`, payload: PNG, headers: { 'content-type': 'application/octet-stream' } });
+    assert.equal(up.statusCode, 201, up.body);
+  });
+
   test('the mail link carries the token in the fragment, never in the query string', async () => {
     await invite('fragment@example.test');
     const mail = await lastMailTo(t, 'fragment@example.test');
