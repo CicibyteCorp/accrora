@@ -15,7 +15,7 @@ const orgId = '7c4f6b2e-9a51-4d3e-8f60-2b1a9c8d7e6f';
 
 test('sends JSON with cookies and validates the response', async () => {
   const seen: Seen[] = [];
-  const org = { id: orgId, displayName: 'Acme', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'UTC', country: null, countryPackId: null, countryPackVersion: null, address: null, role: 'owner' };
+  const org = { id: orgId, displayName: 'Acme', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'UTC', country: null, countryPackId: null, countryPackVersion: null, address: null, logoId: null, role: 'owner' };
   const client = createClient({ baseUrl: '/api', fetch: fakeFetch(200, org, seen) });
   const result = await client.createOrganization({ displayName: 'Acme', baseCurrency: 'USD', locale: 'en', timezone: 'UTC' });
   assert.deepEqual(result, org);
@@ -84,5 +84,6 @@ test('an organization from an older API without the address field reads as addre
   const client = createClient({ baseUrl: '', fetch: fakeFetch(200, old) });
   const o = await client.getOrganization(orgId);
   assert.equal(o.address, null);
+  assert.equal(o.logoId, null);
   assert.equal(o.timezone, 'Europe/Kiev');
 });
