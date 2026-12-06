@@ -190,7 +190,9 @@ export function linkPath(mail: Mail, contains: string): string {
 export function tokenFrom(mail: Mail): string {
   const link = mail.text.match(/https?:\/\/\S+/g)?.find((l) => l.includes('token='));
   if (!link) throw new Error('no token link');
-  return new URL(link).searchParams.get('token')!;
+  // Davet bağlantısı belirteci parçada taşır (#token=, K151); diğerleri sorgu dizesinde.
+  const url = new URL(link);
+  return url.searchParams.get('token') ?? new URLSearchParams(url.hash.slice(1)).get('token')!;
 }
 
 export const PASSWORD = 'correct horse battery staple 42';

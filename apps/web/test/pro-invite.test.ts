@@ -50,3 +50,13 @@ test('invite texts exist in both languages', () => {
     for (const k of keys) assert.ok(cat[k], `${l} ${k}`);
   }
 });
+
+test('the token is handed to the server once (hold cookie) and survives a full reload; the list page resumes a held invitation', async () => {
+  const src = await read('components/accept-invitation.tsx');
+  assert.match(src, /holdInvitation\(/);
+  // Belirteçsiz önizleme (çerezle) — yenilemeden sonra da.
+  assert.match(src, /previewInvitation\(\)/);
+  const list = await read('components/organizations.tsx');
+  assert.match(list, /previewInvitation\(\)/);
+  assert.match(list, /invitations\/accept/);
+});

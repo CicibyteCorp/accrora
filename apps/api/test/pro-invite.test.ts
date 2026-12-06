@@ -169,3 +169,100 @@ describe('origin rule and token hygiene', () => {
     assert.equal(r.statusCode, 400);
   });
 });
+
+// Bekleyen davet çerezi (K151 ek): belirteç bir kez POST /v1/invitations/hold ile verilir; sunucu şifreli, HttpOnly,
+// SameSite=Lax, yola kapsamlı, 1 saatlik çerez koyar. Sonra önizleme, logo ve kabul belirteçsiz çalışır (tam sayfa
+// yenileme, e-posta doğrulaması yeni sekmede, Google dönüşü). Kabulde, adres uyuşmazlığında ve bekleyen olmayan durumda
+// çerez silinir. E-postadaki bağlantı belirteci parçada taşır (#token=), sunucuya gitmez.
+const INVITE_COOKIE = 'accrora_invite';
+const inviteCookieOf = (s: Session) => s.cookie.split('; ').find((c) => c.startsWith(`${INVITE_COOKIE}=`));
+const setCookies = (r: { headers: Record<string, unknown> }) => {
+  const h = r.headers['set-cookie'];
+  return (h === undefined ? [] : Array.isArray(h) ? h : [h]).map(String);
+};
+
+describe('pending invitation cookie', () => {
+  test('the mail link carries the token in the fragment, never in the query string', async () => {
+    await invite('fragment@example.test');
+    const mail = await lastMailTo(t, 'fragment@example.test');
+    assert.match(mail.text, /\/invitations\/accept#token=[A-Za-z0-9_-]{20,}/);
+    assert.doesNotMatch(mail.text, /invitations\/accept\?token=/);
+  });
+
+  test('hold sets an encrypted HttpOnly, Lax, path-scoped, one-hour cookie; preview, logo and accept then need no token', async () => {
+    const token = await invite('holder@example.test');
+    const s = anon();
+    const h = await s.post('/v1/invitations/hold', { token });
+    assert.equal(h.statusCode, 204, h.body);
+    const c = setCookies(h).find((x) => x.startsWith(`${INVITE_COOKIE}=`));
+    assert.ok(c, 'cookie set');
+    assert.match(c, /; HttpOnly/i);
+    assert.match(c, /; SameSite=Lax/i);
+    assert.match(c, /; Path=\/api\/v1\/invitations(;|$)/i);
+    assert.match(c, /; Max-Age=3600/i);
+    assert.ok(!c.includes(token) && !c.includes(encodeURIComponent(token)), 'token not stored in clear');
+    // Tam sayfa yenileme: belirteçsiz önizleme.
+    const p = await s.post('/v1/invitations/preview', {});
+    assert.equal(p.statusCode, 200, p.body);
+    assert.equal(p.json().organization.name, 'CiciByte Technology');
+    assert.equal((await s.post('/v1/invitations/preview/logo', {})).statusCode, 200, 'logo with the cookie (uploaded earlier)');
+    // Kayıt olup doğrulayan yeni davetli aynı tarayıcıda (çerez kavanozu) belirteçsiz kabul eder.
+    const fresh = await signUp(t, 'holder@example.test');
+    fresh.cookie = [fresh.cookie, inviteCookieOf(s)!].join('; ');
+    const a = await fresh.post('/v1/invitations/accept', {});
+    assert.equal(a.statusCode, 200, a.body);
+    assert.equal(a.json().organizationId, org);
+    assert.ok(setCookies(a).some((x) => x.startsWith(`${INVITE_COOKIE}=`) && /Max-Age=0/i.test(x)), 'cleared on accept');
+    assert.equal(inviteCookieOf(fresh), undefined);
+  });
+
+  test('a wrong account cannot use the cookie; the mismatch clears it', async () => {
+    const token = await invite('owner-of-link@example.test');
+    const wrong = await signUp(t, 'someone-else@example.test');
+    assert.equal((await wrong.post('/v1/invitations/hold', { token })).statusCode, 204);
+    const a = await wrong.post('/v1/invitations/accept', {});
+    assert.ok(a.statusCode >= 400 && a.statusCode < 500, String(a.statusCode));
+    assert.equal(inviteCookieOf(wrong), undefined, 'cleared on mismatch');
+    assert.equal((await wrong.post('/v1/invitations/preview', {})).statusCode, 400, 'nothing held any more');
+    const right = await signUp(t, 'owner-of-link@example.test');
+    assert.equal((await right.post('/v1/invitations/accept', { token })).statusCode, 200, 'the invitation itself is intact');
+  });
+
+  test('unknown token: no cookie; forged or tampered cookie: refused with the constant 404; revoked: cleared', async () => {
+    const s = anon();
+    const u = await s.post('/v1/invitations/hold', { token: 'y'.repeat(43) });
+    assert.equal(u.statusCode, 404);
+    assert.equal(setCookies(u).length, 0);
+    const unknownBody = (await anon().post('/v1/invitations/preview', { token: 'y'.repeat(43) })).body;
+    const token = await invite('tamper@example.test');
+    assert.equal((await s.post('/v1/invitations/hold', { token })).statusCode, 204);
+    const good = inviteCookieOf(s)!;
+    const value = good.slice(INVITE_COOKIE.length + 1);
+    const flipped = `${INVITE_COOKIE}=${value.slice(0, -2)}${value.endsWith('AA') ? 'BB' : 'AA'}`;
+    for (const bad of [flipped, `${INVITE_COOKIE}=${token}`, `${INVITE_COOKIE}=x`]) {
+      const forged = anon();
+      forged.cookie = bad;
+      const r = await forged.post('/v1/invitations/preview', {});
+      assert.equal(r.statusCode, 404, bad.slice(0, 30));
+      assert.equal(r.body, unknownBody);
+    }
+    const list = (await owner.get(`/v1/organizations/${org}/invitations`)).json() as { id: string; email: string }[];
+    assert.equal((await owner.delete(`/v1/organizations/${org}/invitations/${list.find((i) => i.email === 'tamper@example.test')!.id}`)).statusCode, 200);
+    const r = await s.post('/v1/invitations/preview', {});
+    assert.equal(r.json().status, 'revoked');
+    assert.equal(inviteCookieOf(s), undefined, 'cleared when no longer pending');
+  });
+
+  test('origin rule (K45) applies to hold and to the cookie-based accept', async () => {
+    const token = await invite('csrf@example.test');
+    const victim = await signUp(t, 'csrf@example.test');
+    for (const origin of ['http://evil.test', 'null']) {
+      const h = await victim.request({ method: 'POST', url: '/v1/invitations/hold', payload: { token }, headers: { origin } });
+      assert.equal(h.statusCode, 403);
+    }
+    assert.equal((await victim.post('/v1/invitations/hold', { token })).statusCode, 204);
+    const x = await victim.request({ method: 'POST', url: '/v1/invitations/accept', payload: {}, headers: { origin: 'http://evil.test' } });
+    assert.equal(x.statusCode, 403);
+    assert.equal((await victim.post('/v1/invitations/accept', {})).statusCode, 200);
+  });
+});

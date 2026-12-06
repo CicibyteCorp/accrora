@@ -10,6 +10,7 @@ import { join } from 'node:path';
 const shots = process.env.E2E_SHOTS_DIR ?? 'test-results/shots';
 const outbox = process.env.ACCRORA_MAIL_OUTBOX_DIR ?? '/tmp/accrora-e2e-outbox';
 const BASE = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8060';
+const FAKE = process.env.E2E_FAKE_OIDC ?? 'http://127.0.0.1:3399';
 const PASSWORD = 'pro invite password 2026';
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAADAAAAAwCAIAAADYYG7QAAAAOklEQVR42u3OMQ0AAAgDsB14xArycUE4mlRAU9OvREhISEhISEhISEhISEhISEhISEhISEhISEjozgKg52tq1F6H/gAAAABJRU5ErkJggg==', 'base64');
 
@@ -45,6 +46,7 @@ async function axe(page: Page, label: string) {
 }
 const noHScroll = async (page: Page) =>
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), 'no horizontal page scroll').toBe(true);
+const tokenOf = (link: URL) => link.searchParams.get('token') ?? new URLSearchParams(link.hash.slice(1)).get('token')!;
 const shoot = (locale: string, project: string) => (locale === 'tr' && project === 'desktop') || (locale === 'en' && project === 'mobile');
 async function shot(page: Page, name: string, locale: string, project: string) {
   if (!shoot(locale, project)) return;
@@ -68,14 +70,17 @@ for (const locale of ['tr', 'en'] as const) {
     const invitee = `invitee-${stamp}@example.test`;
     expect((await page.request.post(`/api/v1/organizations/${org}/invitations`, { headers: { origin: BASE }, data: { email: invitee, role: 'accountant' } })).status()).toBe(201);
     const link = new URL(await mailLink(invitee, /https?:\/\/\S+invitations\/accept\S+/));
-    const token = link.searchParams.get('token')!;
+    // E-postadaki bağlantı belirteci parçada taşır (sunucuya gitmez); eski ?token= bağlantıları 303 ile parçaya taşınır.
+    expect(link.search).toBe('');
+    const token = tokenOf(link);
     const path = `/${locale}/invitations/accept?token=${encodeURIComponent(token)}`;
+    const hashPath = `/${locale}/invitations/accept#token=${encodeURIComponent(token)}`;
     // Belirteç sayfanın HTML'inde (bağlantılar dahil) hiçbir durumda yok.
     const noToken = async (p: Page) => expect(await p.content()).not.toContain(token);
     // Geri çekilmiş davet: ayrı bir davet, gönderen geri alır.
     const revokedEmail = `revoked-${stamp}@example.test`;
     expect((await page.request.post(`/api/v1/organizations/${org}/invitations`, { headers: { origin: BASE }, data: { email: revokedEmail, role: 'viewer' } })).status()).toBe(201);
-    const revokedToken = new URL(await mailLink(revokedEmail, /https?:\/\/\S+invitations\/accept\S+/)).searchParams.get('token')!;
+    const revokedToken = tokenOf(new URL(await mailLink(revokedEmail, /https?:\/\/\S+invitations\/accept\S+/)));
     const pendingList = (await (await page.request.get(`/api/v1/organizations/${org}/invitations`)).json()) as { id: string; email: string }[];
     const revokedId = pendingList.find((i) => i.email === revokedEmail)!.id;
     expect((await page.request.delete(`/api/v1/organizations/${org}/invitations/${revokedId}`, { headers: { origin: BASE } })).status()).toBe(200);
@@ -97,6 +102,18 @@ for (const locale of ['tr', 'en'] as const) {
     await expect(card.getByRole('link', { name: T[locale].signIn })).toHaveAttribute('href', `/${locale}/sign-in?next=${encodeURIComponent(`/${locale}/invitations/accept`)}`);
     await expect(card.getByRole('link', { name: T[locale].signUp })).toBeVisible();
     await expect.poll(() => page.url()).not.toContain(token);
+    await noToken(page);
+    // Tam sayfa yenileme: belirteç sunucu tarafındaki bekleyen davet çerezinde, sayfa aynı daveti gösterir.
+    const sent: string[] = [];
+    page.on('request', (r) => { if (r.url().includes(token)) sent.push(r.url()); });
+    await page.reload();
+    await expect(card.locator('[data-invite-state="pending"]')).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('CiciByte Technology');
+    // Yeni biçim (#token=): belirteç hiçbir istek adresinde sunucuya gitmez.
+    await page.goto(hashPath);
+    await expect(card.locator('[data-invite-state="pending"]')).toBeVisible();
+    await expect.poll(() => page.url()).not.toContain(token);
+    expect(sent).toEqual([]);
     await noToken(page);
     await noHScroll(page);
     await axe(page, `${locale} invite signed out`);
@@ -169,3 +186,107 @@ for (const locale of ['tr', 'en'] as const) {
     await ctx.close();
   });
 }
+
+// Yeni davetli, e-postayı yeniden açmadan: (i) e-posta ile kayıt + doğrulama (bağlantı yeni sekmede), (ii) Google.
+// Belirteç ilk değişimden sonra yalnız HttpOnly bekleyen davet çerezinde; hiçbir istek adresinde ve HTML'de yok.
+async function setupInvite(page: Page, stamp: string, invitee: string, locale: 'tr' | 'en') {
+  await signUpVerified(page, `inviter2-${stamp}@example.test`, 'Mikail Founder');
+  const org = (await (await page.request.post('/api/v1/organizations', { headers: { origin: BASE }, data: { displayName: 'Davet Akışı A.Ş.', baseCurrency: 'TRY', locale, timezone: 'Europe/Istanbul' } })).json()).id as string;
+  expect((await page.request.post(`/api/v1/organizations/${org}/invitations`, { headers: { origin: BASE }, data: { email: invitee, role: 'accountant' } })).status()).toBe(201);
+  const link = new URL(await mailLink(invitee, /https?:\/\/\S+invitations\/accept\S+/));
+  return { org, token: tokenOf(link), href: `${link.pathname}${link.hash}` };
+}
+
+function tokenWatch(ctx: import('@playwright/test').BrowserContext, token: string) {
+  const leaks: string[] = [];
+  ctx.on('request', (r) => {
+    const referer = r.headers()['referer'] ?? '';
+    if (r.url().includes(token) || referer.includes(token) || (r.postData() ?? '').includes(token) && !r.url().endsWith('/api/v1/invitations/hold')) leaks.push(r.url());
+  });
+  return leaks;
+}
+
+async function expectInviteCookie(ctx: import('@playwright/test').BrowserContext, present: boolean) {
+  const c = (await ctx.cookies()).find((x) => x.name === 'accrora_invite');
+  if (!present) return expect(c).toBeUndefined();
+  expect(c, 'pending invitation cookie').toBeDefined();
+  expect(c!.httpOnly).toBe(true);
+  expect(c!.sameSite).toBe('Lax');
+  expect(c!.path).toBe('/api/v1/invitations');
+}
+
+test('new invitee: email sign-up, verification in a new tab, accept without reopening the mail (tr)', async ({ page, browser }, info) => {
+  test.setTimeout(180_000);
+  const stamp = `flow-i-${info.project.name}-${Date.now()}`;
+  const invitee = `new-${stamp}@example.test`;
+  const { org, token, href } = await setupInvite(page, stamp, invitee, 'tr');
+  const ip = info.project.name === 'mobile' ? '198.51.100.102' : '198.51.100.101';
+  const ctx = await browser.newContext({ viewport: page.viewportSize() ?? null, extraHTTPHeaders: { 'x-forwarded-for': ip } });
+  const leaks = tokenWatch(ctx, token);
+  const p = await ctx.newPage();
+  await p.goto(href);
+  const card = p.locator('[data-testid="invite-card"]');
+  await expect(card.locator('[data-invite-state="pending"]')).toBeVisible();
+  await expectInviteCookie(ctx, true);
+  expect(await p.evaluate(() => document.cookie)).not.toContain('accrora_invite');
+  await card.getByRole('link', { name: 'Hesap oluştur' }).click();
+  await p.getByLabel('Ad soyad').fill('Yeni Davetli');
+  await p.getByLabel('E-posta').fill(invitee);
+  await p.getByLabel('Parola').fill(PASSWORD);
+  await p.getByRole('button', { name: 'Hesap oluştur' }).click();
+  await expect(p.getByRole('status')).toContainText(invitee);
+  // Doğrulama bağlantısı yeni sekmede açılır; aynı tarayıcı, aynı çerez.
+  const tab = await ctx.newPage();
+  await tab.goto(await mailLink(invitee, /https?:\/\/\S+verify-email\S+/));
+  await tab.getByLabel('Parola', { exact: true }).fill(PASSWORD);
+  await tab.getByRole('button', { name: 'E-postayı doğrula' }).click();
+  await expect(tab).toHaveURL(/\/tr\/sign-in\?verified=1/);
+  await tab.getByLabel('E-posta').fill(invitee);
+  await tab.getByLabel('Parola').fill(PASSWORD);
+  await tab.getByRole('button', { name: 'Giriş yap' }).last().click();
+  // Giriş sonrası liste sayfası bekleyen daveti bulur ve davet sayfasına götürür.
+  await tab.waitForURL(/\/tr\/invitations\/accept$/);
+  const card2 = tab.locator('[data-testid="invite-card"]');
+  await card2.getByRole('button', { name: 'Daveti kabul et' }).click();
+  await tab.waitForURL(new RegExp(`/tr/organizations/${org}(\\?|$)`));
+  await expect(tab.locator('[data-testid="welcome"]')).toBeVisible();
+  await expectInviteCookie(ctx, false);
+  expect(leaks).toEqual([]);
+  await ctx.close();
+});
+
+test('new invitee: Google sign-up returns to the invitation and accepts it; a wrong account cannot (en)', async ({ page, browser }, info) => {
+  test.setTimeout(180_000);
+  const stamp = `flow-ii-${info.project.name}-${Date.now()}`;
+  const invitee = `google-${stamp}@gmail.test`;
+  const { org, token, href } = await setupInvite(page, stamp, invitee, 'en');
+  const ip = info.project.name === 'mobile' ? '198.51.100.104' : '198.51.100.103';
+  // Yanlış hesap: başka bir Google kimliği aynı bağlantıyı açar, kabul edemez.
+  const wrongCtx = await browser.newContext({ viewport: page.viewportSize() ?? null, extraHTTPHeaders: { 'x-forwarded-for': `${ip.slice(0, -1)}9` } });
+  const w = await wrongCtx.newPage();
+  expect((await w.request.post(`${FAKE}/__next`, { data: { sub: `w${stamp}`, email_verified: true, email: `wrong-${stamp}@gmail.test`, name: 'Wrong Person' } })).ok()).toBe(true);
+  await w.goto(href);
+  await w.locator('[data-testid="invite-card"]').getByRole('link', { name: 'Sign in' }).click();
+  await w.getByRole('button', { name: 'Continue with Google' }).click();
+  await w.waitForURL(/\/en\/invitations\/accept$/);
+  await expect(w.locator('[data-invite-state="wrong-account"]')).toBeVisible();
+  expect((await w.request.post('/api/v1/invitations/accept', { headers: { origin: BASE }, data: {} })).ok()).toBe(false);
+  await wrongCtx.close();
+
+  const ctx = await browser.newContext({ viewport: page.viewportSize() ?? null, extraHTTPHeaders: { 'x-forwarded-for': ip } });
+  const leaks = tokenWatch(ctx, token);
+  const p = await ctx.newPage();
+  expect((await p.request.post(`${FAKE}/__next`, { data: { sub: `r${stamp}`, email_verified: true, email: invitee, name: 'Google Invitee' } })).ok()).toBe(true);
+  await p.goto(href);
+  const card = p.locator('[data-testid="invite-card"]');
+  await expect(card.locator('[data-invite-state="pending"]')).toBeVisible();
+  await card.getByRole('link', { name: 'Create an account' }).click();
+  await p.getByRole('button', { name: 'Continue with Google' }).click();
+  await p.waitForURL(/\/en\/invitations\/accept$/);
+  await card.getByRole('button', { name: 'Accept invitation' }).click();
+  await p.waitForURL(new RegExp(`/en/organizations/${org}(\\?|$)`));
+  await expect(p.locator('[data-testid="welcome"]')).toBeVisible();
+  await expectInviteCookie(ctx, false);
+  expect(leaks).toEqual([]);
+  await ctx.close();
+});
