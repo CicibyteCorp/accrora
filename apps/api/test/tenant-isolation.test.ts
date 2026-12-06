@@ -254,7 +254,7 @@ describe('unauthenticated access', () => {
     assert.deepEqual(Object.keys(providers.json()), ['google']);
     // Davet önizlemesi (K151) bilerek oturumsuzdur: yalnız geçerli belirteçle bir şey söyler; bilinmeyen belirteç 404,
     // belirteçsiz gövde 400. Ayrıntılı kurallar test/pro-invite.test.ts'te.
-    const previewRoutes = ['/v1/invitations/preview', '/v1/invitations/preview/logo'];
+    const previewRoutes = ['/v1/invitations/preview', '/v1/invitations/preview/logo', '/v1/invitations/hold'];
     for (const url of previewRoutes) {
       assert.equal((await anon.request({ method: 'POST', url, payload: {} })).statusCode, 400, url);
       assert.equal((await anon.request({ method: 'POST', url, payload: { token: 'q'.repeat(43) } })).statusCode, 404, url);

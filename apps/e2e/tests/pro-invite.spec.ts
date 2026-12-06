@@ -143,14 +143,14 @@ for (const locale of ['tr', 'en'] as const) {
     await noHScroll(page);
     await axe(page, `${locale} invite revoked`);
     await shot(page, 'revoked', locale, info.project.name);
-    await page.route('**/api/v1/invitations/preview', (route) => route.fulfill({ status: 200, contentType: 'application/json',
+    await page.route(/\/api\/v1\/invitations\/(hold|preview)$/, (route) => route.fulfill({ status: 200, contentType: 'application/json',
       body: JSON.stringify({ status: 'expired', organization: null, inviterName: null, role: null, expiresAt: null, account: { signedIn: true, emailMatches: false, member: false } }) }));
     await page.goto(path);
     await expect(card.locator('[data-invite-state="expired"]')).toBeVisible();
     await noHScroll(page);
     await axe(page, `${locale} invite expired`);
     await shot(page, 'expired', locale, info.project.name);
-    await page.unroute('**/api/v1/invitations/preview');
+    await page.unroute(/\/api\/v1\/invitations\/(hold|preview)$/);
 
     // 4) Doğru hesap: tek düğmeyle kabul, o şirketin genel bakışında hoş geldin kartı.
     const ctx = await browser.newContext({ viewport: page.viewportSize() ?? null, extraHTTPHeaders: { 'x-forwarded-for': info.project.name === 'mobile' ? '198.51.100.98' : '198.51.100.97' } });
@@ -201,7 +201,8 @@ function tokenWatch(ctx: import('@playwright/test').BrowserContext, token: strin
   const leaks: string[] = [];
   ctx.on('request', (r) => {
     const referer = r.headers()['referer'] ?? '';
-    if (r.url().includes(token) || referer.includes(token) || (r.postData() ?? '').includes(token) && !r.url().endsWith('/api/v1/invitations/hold')) leaks.push(r.url());
+    // Belirteç yalnız ilk değişimde (POST /hold gövdesi) gider; adreste, Referer'da veya başka bir gövdede yok.
+    if (r.url().includes(token) || referer.includes(token) || ((r.postData() ?? '').includes(token) && !r.url().endsWith('/api/v1/invitations/hold'))) leaks.push(r.url());
   });
   return leaks;
 }

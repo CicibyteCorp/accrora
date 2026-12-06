@@ -191,7 +191,8 @@ export type OrganizationOverview = z.infer<typeof OrganizationOverview>;
 export const OrganizationLogo = z.object({ id: z.uuid(), contentType: z.enum(['image/png', 'image/jpeg', 'image/webp']), size: z.number().int(), createdAt: z.iso.datetime() });
 export type OrganizationLogo = z.infer<typeof OrganizationLogo>;
 
-export const AcceptInvitationBody = z.object({ token: z.string().min(20).max(200) });
+/** Belirteç gövdede ya da bekleyen davet çerezinde (K151); ikisi de yoksa 400. */
+export const AcceptInvitationBody = z.object({ token: z.string().min(20).max(200).optional() });
 /** Davet önizlemesi (K151): belirteç yalnız gövdede; başka alan yok. */
 export const PreviewInvitationBody = z.strictObject({ token: z.string().min(20).max(200) });
 export const InvitationPreview = z.object({

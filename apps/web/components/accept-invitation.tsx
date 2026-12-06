@@ -1,12 +1,13 @@
 'use client';
 // Davet kabul sayfası (K151): marka kartı — şirket logosu (yoksa baş harfler), şirket adı, davet eden, rol ve rolün ne
 // yapabildiği, tek ana düğme. Durumlar: bekleyen (oturumsuz: giriş/kayıt yönlendirmesi; doğru hesap: kabul), yanlış hesap,
-// geçersiz, süresi dolmuş, geri çekilmiş, kabul edilmiş. Belirteç yalnız POST gövdesinde gider; sayfa açılınca adres
-// çubuğundan silinir (ekran görüntüsü, geçmiş) ve yalnız bu sekmenin JavaScript belleğinde tutulur (tarayıcı deposu
-// kullanılmaz, çerez politikası); giriş/kayıt dönüş adresi belirteçsizdir, böylece belirteç hiçbir bağlantıda ve HTML'de
-// görünmez. Giriş sayfası aynı kök yerleşimde olduğundan gidiş-dönüş istemci içi gezinmedir ve bellek korunur; tam sayfa
-// yenilemesinde kullanıcı e-postadaki bağlantıyı yeniden açar. Sayfa Referer göndermez
-// (no-referrer). Kabulden sonra o şirketin genel bakışına "hoş geldin" kartıyla gidilir. Satır içi stil yok (CSP).
+// geçersiz, süresi dolmuş, geri çekilmiş, kabul edilmiş. E-postadaki bağlantı belirteci parçada taşır (#token=, sunucuya
+// gitmez); sayfa açılınca belirteç adres çubuğundan silinir ve bir kez POST /v1/invitations/hold gövdesiyle verilir:
+// sunucu onu şifreli, HttpOnly, 1 saatlik bekleyen davet çerezine koyar. Sonraki her istek (önizleme, logo, kabul) ve
+// tam sayfa yenileme, e-posta doğrulaması, Google dönüşü belirteçsizdir; giriş/kayıt dönüş adresi de belirteçsizdir.
+// Belirteç bağlantıda, HTML'de ve tarayıcı deposunda yok; JavaScript belleğinde yalnız "hesap değiştir" için kalır.
+// Sayfa Referer göndermez (no-referrer). Kabulden sonra o şirketin genel bakışına "hoş geldin" kartıyla gidilir.
+// Satır içi stil yok (CSP).
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -25,18 +26,17 @@ function viewOf(p: InvitationPreview): View {
   return 'pending';
 }
 
-// Modül belleği: istemci içi gezinmede (giriş sayfasına gidip dönme) korunur, sayfa yenilenince silinir.
+// Modül belleği: yalnız "çıkış yap ve hesap değiştir" sonrası yeniden vermek için (yanlış hesapta çerez konmaz).
 let remembered: string | null = null;
 
-/** Adres çubuğundaki belirteci alır, belleğe yazar ve adresten siler; yoksa bellektekini döner. */
-function takeToken(): string {
-  // proxy.ts belirteci sorgu dizesinden parçaya (#token=…) taşır; sorgu dizesi yalnız yedek.
+/** Adres çubuğundaki belirteci alır ve adresten siler; yoksa null (çerezdeki bekleyen davet kullanılır). */
+function takeToken(): string | null {
+  // proxy.ts eski ?token= bağlantılarını parçaya (#token=…) taşır; sorgu dizesi yalnız yedek.
   const fromUrl = new URLSearchParams(window.location.hash.slice(1)).get('token') ?? new URLSearchParams(window.location.search).get('token');
-  if (fromUrl !== null) {
-    remembered = fromUrl;
-    window.history.replaceState(null, '', window.location.pathname);
-  }
-  return remembered ?? '';
+  if (fromUrl === null) return null;
+  remembered = fromUrl;
+  window.history.replaceState(null, '', window.location.pathname);
+  return fromUrl;
 }
 
 function forgetToken() {
@@ -46,7 +46,8 @@ function forgetToken() {
 export function AcceptInvitation({ locale }: { locale: Locale }) {
   const router = useRouter();
   // Belirteç yalnız tarayıcıda okunur (sunucu HTML'ine girmez); null = henüz okunmadı.
-  const [token, setToken] = useState<string | null>(null);
+  // undefined = adres henüz okunmadı; null = adreste belirteç yok (çerezdeki bekleyen davet).
+  const [token, setToken] = useState<string | null | undefined>(undefined);
   const [preview, setPreview] = useState<InvitationPreview | null>(null);
   const [view, setView] = useState<View>('loading');
   const [logo, setLogo] = useState<string | null>(null);
@@ -58,18 +59,19 @@ export function AcceptInvitation({ locale }: { locale: Locale }) {
   }, []);
 
   useEffect(() => {
-    if (token === null) return;
-    if (!token) {
+    if (token === undefined) return;
+    if (token === '') {
       setView('invalid');
       return;
     }
     let url: string | null = null;
-    api.previewInvitation(token).then((p) => {
+    // İlk ve tek belirteç değişimi; sonrasında (yenileme dahil) çerezle belirteçsiz önizleme.
+    (token ? api.holdInvitation(token) : api.previewInvitation()).then((p) => {
       setPreview(p);
       setView(viewOf(p));
       if (p.status !== 'pending') forgetToken();
       if (p.organization?.hasLogo) {
-        void api.invitationLogo(token).then((blob) => {
+        void api.invitationLogo().then((blob) => {
           if (blob) {
             url = URL.createObjectURL(blob);
             setLogo(url);
@@ -84,7 +86,7 @@ export function AcceptInvitation({ locale }: { locale: Locale }) {
     setError(null);
     setBusy(true);
     try {
-      const r = await api.acceptInvitation(token ?? '');
+      const r = await api.acceptInvitation();
       forgetToken();
       router.push(`/${locale}/organizations/${r.organizationId}?welcome=1`);
     } catch (e) {
@@ -96,7 +98,7 @@ export function AcceptInvitation({ locale }: { locale: Locale }) {
 
   async function signOut() {
     await authPost('/sign-out', {});
-    const p = await api.previewInvitation(token ?? '').catch(() => null);
+    const p = await (remembered ? api.holdInvitation(remembered) : api.previewInvitation()).catch(() => null);
     if (p) {
       setPreview(p);
       setView(viewOf(p));

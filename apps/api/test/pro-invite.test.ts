@@ -193,7 +193,8 @@ describe('pending invitation cookie', () => {
     const token = await invite('holder@example.test');
     const s = anon();
     const h = await s.post('/v1/invitations/hold', { token });
-    assert.equal(h.statusCode, 204, h.body);
+    assert.equal(h.statusCode, 200, h.body);
+    assert.equal(h.json().status, 'pending');
     const c = setCookies(h).find((x) => x.startsWith(`${INVITE_COOKIE}=`));
     assert.ok(c, 'cookie set');
     assert.match(c, /; HttpOnly/i);
@@ -219,7 +220,7 @@ describe('pending invitation cookie', () => {
   test('a wrong account cannot use the cookie; the mismatch clears it', async () => {
     const token = await invite('owner-of-link@example.test');
     const wrong = await signUp(t, 'someone-else@example.test');
-    assert.equal((await wrong.post('/v1/invitations/hold', { token })).statusCode, 204);
+    assert.equal((await wrong.post('/v1/invitations/hold', { token })).statusCode, 200);
     const a = await wrong.post('/v1/invitations/accept', {});
     assert.ok(a.statusCode >= 400 && a.statusCode < 500, String(a.statusCode));
     assert.equal(inviteCookieOf(wrong), undefined, 'cleared on mismatch');
@@ -235,7 +236,7 @@ describe('pending invitation cookie', () => {
     assert.equal(setCookies(u).length, 0);
     const unknownBody = (await anon().post('/v1/invitations/preview', { token: 'y'.repeat(43) })).body;
     const token = await invite('tamper@example.test');
-    assert.equal((await s.post('/v1/invitations/hold', { token })).statusCode, 204);
+    assert.equal((await s.post('/v1/invitations/hold', { token })).statusCode, 200);
     const good = inviteCookieOf(s)!;
     const value = good.slice(INVITE_COOKIE.length + 1);
     const flipped = `${INVITE_COOKIE}=${value.slice(0, -2)}${value.endsWith('AA') ? 'BB' : 'AA'}`;
@@ -260,7 +261,7 @@ describe('pending invitation cookie', () => {
       const h = await victim.request({ method: 'POST', url: '/v1/invitations/hold', payload: { token }, headers: { origin } });
       assert.equal(h.statusCode, 403);
     }
-    assert.equal((await victim.post('/v1/invitations/hold', { token })).statusCode, 204);
+    assert.equal((await victim.post('/v1/invitations/hold', { token })).statusCode, 200);
     const x = await victim.request({ method: 'POST', url: '/v1/invitations/accept', payload: {}, headers: { origin: 'http://evil.test' } });
     assert.equal(x.statusCode, 403);
     assert.equal((await victim.post('/v1/invitations/accept', {})).statusCode, 200);
