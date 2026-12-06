@@ -43,7 +43,8 @@ GRANT UPDATE (removed_at, removed_by) ON public.organization_logo TO accrora_app
 --> statement-breakpoint
 ALTER TABLE public.organization_logo ENABLE ROW LEVEL SECURITY;
 --> statement-breakpoint
-CREATE POLICY organization_logo_select ON public.organization_logo FOR SELECT TO accrora_app USING (app.ledger_reader(tenant_id));
+-- Okuma: üyelik yeterli (kiracı bağlamı olmadan da: organizasyon listesi her kartın logosunu gösterir); üye olmayan görmez.
+CREATE POLICY organization_logo_select ON public.organization_logo FOR SELECT TO accrora_app USING (app.member_role(tenant_id) IS NOT NULL);
 --> statement-breakpoint
 CREATE POLICY organization_logo_insert ON public.organization_logo FOR INSERT TO accrora_app WITH CHECK (app.org_manager(tenant_id));
 --> statement-breakpoint

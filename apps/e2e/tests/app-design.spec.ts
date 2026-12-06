@@ -501,12 +501,12 @@ test('table headers are not force-uppercased and align with their columns; repor
     return out;
   });
   const problems: string[] = [];
-  for (const path of [o, `${o}/journal`, `${o}/journal/${s.entry}`, `${o}/invoices`, `${o}/invoices/${s.invoice}`, `${o}/accounts`, `${o}/accounts/${s.cash}`, `${o}/aging`, `${o}/contacts`]) {
+  for (const path of [o, `${o}/team`, `${o}/journal`, `${o}/journal/${s.entry}`, `${o}/invoices`, `${o}/invoices/${s.invoice}`, `${o}/accounts`, `${o}/accounts/${s.cash}`, `${o}/aging`, `${o}/contacts`]) {
     await open(page, path);
     problems.push(...(await check()).map((p) => `${path}: ${p}`));
   }
-  // Denetim kaydının "İşlem" başlığı: büyük harfe zorlanmaz, hücrelerle aynı (sol) hizada.
-  await open(page, o);
+  // Denetim kaydının "İşlem" başlığı: büyük harfe zorlanmaz, hücrelerle aynı (sol) hizada (tablo ekip sayfasında, K149).
+  await open(page, `${o}/team`);
   const islem = page.locator('th', { hasText: 'İşlem' });
   await expect(islem).toHaveCount(1);
   expect(await islem.evaluate((el) => [getComputedStyle(el).textTransform, getComputedStyle(el).textAlign])).toEqual(['none', 'left']);

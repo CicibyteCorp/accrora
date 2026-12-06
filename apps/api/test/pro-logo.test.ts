@@ -90,6 +90,11 @@ describe('upload: only owner and admin', () => {
     assert.equal(body.size, PNG.length);
     const o = Organization.parse((await viewer.get(`/v1/organizations/${org}`)).json()) as Organization & { logoId?: unknown };
     assert.equal(o.logoId, body.id);
+    // Organizasyon listesi (kiracı bağlamı olmadan) de logoyu bilir; başka kiracının logosu listede görünmez.
+    const list = (await member.get('/v1/organizations')).json() as { id: string; logoId: string | null }[];
+    assert.equal(list.find((x) => x.id === org)?.logoId, body.id);
+    const theirs = (await outsider.get('/v1/organizations')).json() as { id: string; logoId: string | null }[];
+    assert.deepEqual(theirs.map((x) => x.logoId), [null]);
     const audit = (await owner.get(`/v1/organizations/${org}/audit`)).json() as { action: string }[];
     assert.ok(audit.some((a) => a.action === 'organization.logo_changed'));
   });
