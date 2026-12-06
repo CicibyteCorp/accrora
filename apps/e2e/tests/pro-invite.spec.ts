@@ -189,11 +189,15 @@ for (const locale of ['tr', 'en'] as const) {
 
 // Yeni davetli, e-postayı yeniden açmadan: (i) e-posta ile kayıt + doğrulama (bağlantı yeni sekmede), (ii) Google.
 // Belirteç ilk değişimden sonra yalnız HttpOnly bekleyen davet çerezinde; hiçbir istek adresinde ve HTML'de yok.
-async function setupInvite(page: Page, stamp: string, invitee: string, locale: 'tr' | 'en') {
+async function setupInvite(browser: import('@playwright/test').Browser, ip: string, stamp: string, invitee: string, locale: 'tr' | 'en') {
+  // Davet eden ayrı bağlamda ve ayrı IP'de (Better Auth'un kısa pencereli kayıt sınırı proje IP'sini doldurmasın).
+  const inviterCtx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': ip } });
+  const page = await inviterCtx.newPage();
   await signUpVerified(page, `inviter2-${stamp}@example.test`, 'Mikail Founder');
   const org = (await (await page.request.post('/api/v1/organizations', { headers: { origin: BASE }, data: { displayName: 'Davet Akışı A.Ş.', baseCurrency: 'TRY', locale, timezone: 'Europe/Istanbul' } })).json()).id as string;
   expect((await page.request.post(`/api/v1/organizations/${org}/invitations`, { headers: { origin: BASE }, data: { email: invitee, role: 'accountant' } })).status()).toBe(201);
   const link = new URL(await mailLink(invitee, /https?:\/\/\S+invitations\/accept\S+/));
+  await inviterCtx.close();
   return { org, token: tokenOf(link), href: `${link.pathname}${link.hash}` };
 }
 
@@ -220,8 +224,8 @@ test('new invitee: email sign-up, verification in a new tab, accept without reop
   test.setTimeout(180_000);
   const stamp = `flow-i-${info.project.name}-${Date.now()}`;
   const invitee = `new-${stamp}@example.test`;
-  const { org, token, href } = await setupInvite(page, stamp, invitee, 'tr');
   const ip = info.project.name === 'mobile' ? '198.51.100.102' : '198.51.100.101';
+  const { org, token, href } = await setupInvite(browser, info.project.name === 'mobile' ? '198.51.100.112' : '198.51.100.111', stamp, invitee, 'tr');
   const ctx = await browser.newContext({ viewport: page.viewportSize() ?? null, extraHTTPHeaders: { 'x-forwarded-for': ip } });
   const leaks = tokenWatch(ctx, token);
   const p = await ctx.newPage();
@@ -260,8 +264,8 @@ test('new invitee: Google sign-up returns to the invitation and accepts it; a wr
   test.setTimeout(180_000);
   const stamp = `flow-ii-${info.project.name}-${Date.now()}`;
   const invitee = `google-${stamp}@gmail.test`;
-  const { org, token, href } = await setupInvite(page, stamp, invitee, 'en');
   const ip = info.project.name === 'mobile' ? '198.51.100.104' : '198.51.100.103';
+  const { org, token, href } = await setupInvite(browser, info.project.name === 'mobile' ? '198.51.100.114' : '198.51.100.113', stamp, invitee, 'en');
   // Yanlış hesap: başka bir Google kimliği aynı bağlantıyı açar, kabul edemez.
   const wrongCtx = await browser.newContext({ viewport: page.viewportSize() ?? null, extraHTTPHeaders: { 'x-forwarded-for': `${ip.slice(0, -1)}9` } });
   const w = await wrongCtx.newPage();
