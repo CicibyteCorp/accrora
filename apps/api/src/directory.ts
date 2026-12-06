@@ -5,7 +5,7 @@
 // `verified: false` ("Bilgiler doğrulanmamıştır"). Ücret, fiyat, komisyon alanı yok.
 // Sahibi (/v1/directory/me*, oturum + K45 köken): profili kaydet (yayın durumunu değiştirmez), yayınla, yayından kaldır.
 // Silme rotası yok: yayından kaldırma veriyi tutar ve profili hemen gizler; silme bir veri silme kararıdır (kurucuya soruldu).
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance } from 'fastify';
 import { sql } from 'drizzle-orm';
 import { DirectoryQuery, SaveDirectoryProfileBody } from '@accrora/api-client/contract';
 import { withContext, type Db } from './db/client.ts';
@@ -30,11 +30,11 @@ export const defaultDirectoryLimits: Readonly<DirectoryLimits> = Object.freeze({
 const PAGE_SIZE = 50;
 const HOUR = 3600;
 
-interface Row {
+type Row = {
   id: string; kind: 'accountant' | 'advisor'; display_name: string; country: string; city: string; languages: string[];
   title: string | null; contact_email: string | null; contact_phone: string | null; website: string | null;
   published: boolean; published_at: Date | string | null;
-}
+};
 
 const COLUMNS = sql`id, kind, display_name, country, city, languages, title, contact_email, contact_phone, website, published, published_at`;
 
@@ -54,11 +54,10 @@ export function registerDirectory(app: FastifyInstance, options: { db: Db; limit
   const { db, limiter } = options;
   const limits = { ...defaultDirectoryLimits, ...options.limits };
 
-  async function writeLimit(request: FastifyRequest, userId: string) {
+  async function writeLimit(userId: string) {
     if (!await limiter.take('directory-write:user:h', userId, HOUR, limits.writesPerUserHour)) {
       throw new HttpError(429, 'rate_limited', 'too many requests');
     }
-    void request;
   }
 
   app.get('/v1/directory', async (request, reply) => {
@@ -91,7 +90,7 @@ export function registerDirectory(app: FastifyInstance, options: { db: Db; limit
   app.put('/v1/directory/me', async (request) => {
     const me = user(request);
     const b = parse(SaveDirectoryProfileBody, request.body);
-    await writeLimit(request, me.id);
+    await writeLimit(me.id);
     const rows = await withContext(db, { userId: me.id }, (tx) => tx.execute<Row>(sql`
       insert into app.directory_profile (user_id, kind, display_name, country, city, languages, title, contact_email, contact_phone, website)
       values (${me.id}, ${b.kind}, ${b.displayName}, ${b.country}, ${b.city}, ${`{${[...new Set(b.languages)].join(',')}}`}::text[],
@@ -106,7 +105,7 @@ export function registerDirectory(app: FastifyInstance, options: { db: Db; limit
   for (const [path, published] of [['publish', true], ['unpublish', false]] as const) {
     app.post(`/v1/directory/me/${path}`, async (request) => {
       const me = user(request);
-      await writeLimit(request, me.id);
+      await writeLimit(me.id);
       const rows = await withContext(db, { userId: me.id }, (tx) => tx.execute<Row>(sql`
         update app.directory_profile
            set published = ${published}, published_at = ${published ? sql`clock_timestamp()` : sql`published_at`}, updated_at = clock_timestamp()
