@@ -7,7 +7,7 @@ import pg from 'pg';
 import { fromNodeHeaders } from 'better-auth/node';
 import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, googleRequest, invalidateResetTokens, type GoogleRequestState } from './auth.ts';
 import type { GoogleSignInConfig } from './google.ts';
-import { createDb } from './db/client.ts';
+import { createDb, endPool } from './db/client.ts';
 import { HttpError, sendError, withNoTransform } from './http.ts';
 import { isPlainAddress, SmtpMailer, type Mailer } from './mail.ts';
 import { MailService, type MailLimits } from './mail-service.ts';
@@ -312,9 +312,10 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   app.addHook('onClose', async () => {
     // Arka planda bekleyen gönderimler bitmeden veritabanı havuzu kapanmaz.
     await mail.idle();
-    await lockPool.end();
-    await exportDb.pool.end();
-    await pool.end();
+    // Her havuz bağlantıları gerçekten kapanana dek beklenir (endPool): yarım kapanmış bağlantı kalmaz.
+    await endPool(lockPool);
+    await endPool(exportDb.pool);
+    await endPool(pool);
   });
 
   /**

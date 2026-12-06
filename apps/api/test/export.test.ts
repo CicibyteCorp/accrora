@@ -512,6 +512,104 @@ describe('attachments and scanning', () => {
   });
 });
 
+describe('company logo (K150, K152)', () => {
+  const uploadLogo = (s: Session, body: Buffer) =>
+    s.request({ method: 'POST', url: `/v1/organizations/${orgA}/logo`, payload: body, headers: { 'content-type': 'application/octet-stream' } });
+  const logoEntries = (entries: ZipEntry[]) => entries.filter((e) => e.name.startsWith('logo/'));
+  const sha = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  let first: { id: string; body: Buffer };
+
+  test('without a logo the manifest says null and the archive has no logo entry', async () => {
+    const entries = unzip((await exportZip(alice, orgA)).zip);
+    assert.deepEqual(logoEntries(entries), []);
+    assert.equal(manifestOf(entries).logo, null);
+  });
+
+  test('the active logo is exported as logo/<sanitized name>.<ext> with sha256, media type and size in the manifest', async () => {
+    const body = png('A-logo-1');
+    const r = await uploadLogo(alice, body);
+    assert.equal(r.statusCode, 201, r.body);
+    first = { id: r.json().id, body };
+    const entries = unzip((await exportZip(alice, orgA)).zip);
+    const logos = logoEntries(entries);
+    assert.deepEqual(logos.map((e) => e.name), ['logo/Org A.png']);
+    assert.doesNotThrow(() => assertSafeEntryName(logos[0]!.name));
+    assert.ok(logos[0]!.data.equals(body), 'logo bytes are copied unchanged');
+    const row = await db.owner.query<{ sha256: string; size_bytes: number }>('select sha256, size_bytes from organization_logo where id = $1', [first.id]);
+    assert.equal(sha(logos[0]!.data), row.rows[0]!.sha256);
+    const m = manifestOf(entries);
+    assert.deepEqual(m.logo, { id: first.id, path: 'logo/Org A.png', contentType: 'image/png', bytes: body.length, sha256: sha(body) });
+    assert.deepEqual(m.files.find((f: { path: string }) => f.path === 'logo/Org A.png'), { path: 'logo/Org A.png', bytes: body.length, sha256: sha(body) });
+    assert.equal(m.formatVersion, 1, 'a new optional manifest field and archive path keep format version 1');
+  });
+
+  test('the logo is rescanned like attachments (K123): infected or unscanned logos are left out and listed', async () => {
+    scanner.flagged.add('A-logo-1');
+    try {
+      const entries = unzip((await exportZip(alice, orgA)).zip);
+      assert.deepEqual(logoEntries(entries), []);
+      const m = manifestOf(entries);
+      assert.equal(m.logo.id, first.id);
+      assert.equal(m.logo.skipped, 'quarantined');
+      assert.equal(m.logo.path, undefined);
+    } finally {
+      scanner.flagged.clear();
+    }
+    scanner.down = true;
+    try {
+      const entries = unzip((await exportZip(alice, orgA)).zip);
+      assert.deepEqual(logoEntries(entries), []);
+      assert.equal(manifestOf(entries).logo.skipped, 'unscanned');
+    } finally {
+      scanner.down = false;
+    }
+  });
+
+  test('a logo whose stored bytes changed is skipped (integrity)', async () => {
+    const r = await db.owner.query<{ storage_key: string }>('select storage_key from organization_logo where id = $1', [first.id]);
+    const file = join(t.attachmentsDir, r.rows[0]!.storage_key);
+    const { readFile } = await import('node:fs/promises');
+    const saved = await readFile(file);
+    await writeFile(file, png('A-logo-tampered'));
+    try {
+      const entries = unzip((await exportZip(alice, orgA)).zip);
+      assert.deepEqual(logoEntries(entries), []);
+      assert.equal(manifestOf(entries).logo.skipped, 'integrity');
+    } finally {
+      await writeFile(file, saved);
+    }
+  });
+
+  test('a replaced or removed (soft-hidden) logo is not exported', async () => {
+    const body2 = png('A-logo-2');
+    const r = await uploadLogo(alice, body2);
+    assert.equal(r.statusCode, 201, r.body);
+    let entries = unzip((await exportZip(alice, orgA)).zip);
+    assert.deepEqual(logoEntries(entries).map((e) => sha(e.data)), [sha(body2)], 'only the active logo');
+    assert.ok(!entries.some((e) => e.data.includes(Buffer.from('A-logo-1'))), 'the replaced logo is nowhere in the archive');
+    assert.equal(manifestOf(entries).logo.id, r.json().id);
+    assert.equal((await alice.request({ method: 'DELETE', url: `/v1/organizations/${orgA}/logo` })).statusCode, 200);
+    entries = unzip((await exportZip(alice, orgA)).zip);
+    assert.deepEqual(logoEntries(entries), []);
+    assert.ok(!entries.some((e) => e.data.includes(Buffer.from('A-logo-2'))), 'the removed logo is nowhere in the archive');
+    assert.equal(manifestOf(entries).logo, null, 'removed logos are not recorded in the manifest');
+    // Kaldırılan logo kaydı ve dosyası yerinde kalır (K150: yumuşak kaldırma).
+    const rows = await db.owner.query<{ n: number }>('select count(*)::int as n from organization_logo where tenant_id = $1', [orgA]);
+    assert.equal(rows.rows[0]!.n, 2);
+    // Sonraki testler için yeniden etkin logo.
+    assert.equal((await uploadLogo(alice, png('A-logo-3'))).statusCode, 201);
+  });
+
+  test('a non-member or a member without export rights never gets the logo through export', async () => {
+    assert.equal((await bob.post(`/v1/organizations/${orgA}/export`, {})).statusCode, 404);
+    for (const s of [dan, eve]) assert.equal((await s.post(`/v1/organizations/${orgA}/export`, {})).statusCode, 403);
+    const own = unzip((await exportZip(bob, orgB)).zip);
+    assert.deepEqual(logoEntries(own), []);
+    assert.equal(manifestOf(own).logo, null);
+    assert.ok(!own.some((e) => e.data.includes(Buffer.from('A-logo-'))));
+  });
+});
+
 describe('zip entry name rules (unit)', () => {
   test('unsafe names are rejected', () => {
     for (const bad of ['../x', 'a/../b', '/etc/passwd', 'a\\b', 'C:/x', 'c:x', 'a//b', './a', 'a/', '', 'a\u0000b', 'a\nb']) {

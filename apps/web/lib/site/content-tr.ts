@@ -306,7 +306,7 @@ export const tr: SiteContent = {
   privacy: {
     title: 'Gizlilik politikası',
     description: 'Accrora gizlilik politikası: hangi kişisel verileri hangi amaçla ve hukuki sebeple işlediğimiz, ne kadar sakladığımız, kimlerle paylaştığımız ve haklarınız (KVKK ve GDPR).',
-    updated: '2026-12-03',
+    updated: '2026-12-06',
     intro: [
       'Bu politika, Accrora web sitesini ve uygulamasını kullandığınızda kişisel verilerinizin nasıl işlendiğini açıklar. 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) ve Avrupa Birliği Genel Veri Koruma Tüzüğü (GDPR, 2016/679) kapsamındaki temel bilgileri içerir.',
       'Bu ilk sürümdür. Henüz tanımlanmamış konuları (ör. bazı saklama süreleri) açıkça belirttik; tanımlandıklarında bu sayfayı güncelleyeceğiz.',
@@ -327,7 +327,7 @@ export const tr: SiteContent = {
           {
             list: [
               'Hesap verileri: ad soyad, e-posta adresi, parolanın tek yönlü özeti (parolanın kendisi saklanmaz), e-posta doğrulama durumu, iki adımlı doğrulama açıksa şifreli doğrulama anahtarı ve yedek kodlar.',
-              'Organizasyon ve ekip verileri: organizasyon adı ve yasal adı, para birimi, fatura bilgileri (adres, vergi numarası, e-posta, telefon), üyelikler, roller ve davetler (davet edilen e-posta adresi).',
+              'Organizasyon ve ekip verileri: organizasyon adı ve yasal adı, şirket logosu (yüklenirse), para birimi, fatura bilgileri (adres, vergi numarası, e-posta, telefon), üyelikler, roller ve davetler (davet edilen e-posta adresi).',
               'Muhasebe verileri: hesap planı, yevmiye kayıtları, gelir ve gider belgeleri, müşteri ve tedarikçi kartları, faturalar, alacak dekontları, tahsilat ve ödeme kayıtları ve bunlardan üretilen raporlar ve PDF’ler.',
               'Yüklenen dosyalar: fiş, fatura ve belge ekleri (PDF ve görüntü dosyaları).',
               'Oturum ve güvenlik verileri: oturumlar (IP adresi, tarayıcı bilgisi, başlangıç ve son etkinlik zamanı), denetim kaydı (kimin ne zaman hangi işlemi yaptığı, IP adresi ve tarayıcı bilgisi), hız sınırı sayaçları (IP adresi ve hesap başına deneme sayıları), zararlı yazılım taraması sonuçları.',

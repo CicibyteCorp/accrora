@@ -3,9 +3,9 @@
 // tam sayfa yönlendirme (açılır pencere/dış betik yok), CSP nonce'u, hata durumları (iptal, doğrulanmamış e-posta,
 // bağlama reddi), 2FA'lı kullanıcıda ikinci adım ve giriş sonrası çerezler.
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
-import { createHmac } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { freshTotp } from './helpers/totp.ts';
 
 const FAKE = process.env.E2E_FAKE_OIDC ?? 'http://127.0.0.1:3399';
 const BASE = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8060';
@@ -44,18 +44,6 @@ async function verificationLink(email: string): Promise<string> {
   throw new Error(`no verification mail for ${email}`);
 }
 
-function totp(secret: string): string {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const ch of secret.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
-  const bytes = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 1000 / 30)));
-  const h = createHmac('sha1', Buffer.from(bytes)).update(counter).digest();
-  const offset = h[h.length - 1]! & 0x0f;
-  return ((h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
-}
 
 test('Google button follows the branding rules (TR and EN), no external script, CSP intact', async ({ page }) => {
   const w = watch(page);
@@ -153,7 +141,7 @@ test('two-factor user signing in with Google must enter the code', async ({ page
   expect((await api.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
   const enable = await api.post('/api/auth/two-factor/enable', { headers: { origin: BASE }, data: { password: PASSWORD } });
   const secret = new URL((await enable.json()).totpURI).searchParams.get('secret')!;
-  expect((await api.post('/api/auth/two-factor/verify-totp', { headers: { origin: BASE }, data: { code: totp(secret) } })).ok()).toBe(true);
+  expect((await api.post('/api/auth/two-factor/verify-totp', { headers: { origin: BASE }, data: { code: await freshTotp(secret) } })).ok()).toBe(true);
   await setup.close();
 
   const w = watch(page);
@@ -164,7 +152,7 @@ test('two-factor user signing in with Google must enter the code', async ({ page
   await expect(page.getByRole('heading', { name: 'Two-step verification' })).toBeVisible();
   await expect(page.getByRole('status')).toContainText('two-step verification');
   expect((await page.request.get('/api/v1/me')).status()).toBe(401);
-  await page.getByLabel('6-digit code from your authenticator app').fill(totp(secret));
+  await page.getByLabel('6-digit code from your authenticator app').fill(await freshTotp(secret));
   await page.getByRole('button', { name: 'Verify' }).click();
   await expect(page).toHaveURL(/\/en\/organizations/);
   expect((await page.request.get('/api/v1/me')).ok()).toBe(true);

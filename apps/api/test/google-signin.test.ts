@@ -8,7 +8,7 @@ import {
   createTestApp, lastMailTo, mailsTo, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, tokenFrom, type TestApp,
 } from './helpers/app.ts';
 import { FAKE_CLIENT_ID, FAKE_CLIENT_SECRET, fakeEndpoints, startFakeOidc, type FakeIdentity, type FakeOidc } from './helpers/fake-oidc.ts';
-import { totp } from './helpers/totp.ts';
+import { freshTotp } from './helpers/totp.ts';
 
 const EDGE = '10.231.10.2';
 let db: TestDatabase;
@@ -601,7 +601,7 @@ describe('two-factor authentication cannot be bypassed', () => {
     const enable = await s.post('/auth/two-factor/enable', { password: PASSWORD });
     assert.equal(enable.statusCode, 200, enable.body);
     const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
-    assert.equal((await s.post('/auth/two-factor/verify-totp', { code: totp(secret) })).statusCode, 200);
+    assert.equal((await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) })).statusCode, 200);
     const u = await userByEmail('tfa-google@x.test');
 
     const sub = nextSub();
@@ -631,7 +631,7 @@ describe('two-factor authentication cannot be bypassed', () => {
 
       // Yanlış kod reddedilir, doğru kod oturum açar.
       assert.notEqual((await g.post('/auth/two-factor/verify-totp', { code: '000000' })).statusCode, 200);
-      const ok = await g.post('/auth/two-factor/verify-totp', { code: totp(secret) });
+      const ok = await g.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) });
       assert.equal(ok.statusCode, 200, ok.body);
       assert.equal((await g.get('/v1/me')).json().user.id, u.id);
     }
@@ -643,7 +643,7 @@ describe('two-factor authentication cannot be bypassed', () => {
     const s = await signUp(t, 'tfa-forge@x.test');
     const enable = await s.post('/auth/two-factor/enable', { password: PASSWORD });
     const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
-    await s.post('/auth/two-factor/verify-totp', { code: totp(secret) });
+    await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) });
     const g = new Session(t, nextIp());
     const { cb } = await google(g, { sub: nextSub(), email: 'tfa-forge@x.test', email_verified: true });
     for (const c of [cb.headers['set-cookie']].flat().filter(Boolean) as string[]) {

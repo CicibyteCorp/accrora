@@ -67,8 +67,8 @@ describe('production session cookies', () => {
     const enable = await post('/auth/two-factor/enable', { password: PASSWORD }, cookie);
     assert.equal(enable.statusCode, 200, enable.body);
     const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
-    const { totp } = await import('./helpers/totp.ts');
-    assert.equal((await post('/auth/two-factor/verify-totp', { code: totp(secret) }, cookie)).statusCode, 200);
+    const { freshTotp } = await import('./helpers/totp.ts');
+    assert.equal((await post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) }, cookie)).statusCode, 200);
     const again = await post('/auth/sign-in/email', { email: 'host2fa@x.test', password: PASSWORD });
     assert.equal(again.statusCode, 200);
     assert.equal(again.json().twoFactorRedirect, true);

@@ -1,5 +1,5 @@
 // Veri dışa aktarma (DECISIONS K121–K123, biçim: docs/export-format.md).
-// Şirket başına tek ZIP: tablo başına CSV, tam JSON (data.json), temiz taranmış ekler, manifest.json.
+// Şirket başına tek ZIP: tablo başına CSV, tam JSON (data.json), temiz taranmış ekler, görünür şirket logosu (K152), manifest.json.
 // Yetki: yalnız sahip; muhasebeci yalnız sahibin açtığı izinle (app.export_grant, varsayılan kapalı).
 // Akış: POST isteği (köken + JSON, hız sınırı, boyut tahmini, denetim kaydı) → oturuma ve kullanıcıya bağlı, tek
 // kullanımlık, kısa ömürlü bilet → GET indirme (yeniden yetki, denetim kaydı) → tek REPEATABLE READ READ ONLY
@@ -13,6 +13,7 @@ import type { Role } from '@accrora/api-client/contract';
 import { audit } from './audit.ts';
 import { amount, csvRow, text, type Cell } from './csv.ts';
 import type { Db, Tx } from './db/client.ts';
+import { detectFileType } from './files.ts';
 import { HttpError, notFound, parse } from './http.ts';
 import { ScannerUnavailableError, type MalwareScanner } from './malware.ts';
 import type { RateLimiter } from './rate-limit.ts';
@@ -85,7 +86,7 @@ export const EXCLUDED_TENANT_TABLES: Readonly<Record<string, string>> = Object.f
   'public.invitation': 'invitation token hashes and invitee email addresses; not accounting data',
   'public.mail_delivery': 'mail sending log for rate limits (recipient hashes); platform operations data',
   'app.support_ticket': 'support conversation with the platform team; personal, not organization accounting data',
-  'public.organization_logo': 'company logo record (K150): branding image metadata, not accounting data; hidden logos stay stored',
+  'public.organization_logo': 'company logo record (K150): branding image metadata, not accounting data; the active logo file itself is exported as logo/<name>.<ext> with manifest.logo (K152), hidden logos stay stored and are not exported',
   'app.import_batch': 'import bookkeeping (file hash, counts, short-lived preview rows); the imported records themselves are exported with import_batch_id',
 });
 
@@ -152,6 +153,10 @@ const cellOf = (col: Column, value: string | null): Cell =>
 
 type SkipReason = 'quarantined' | 'unscanned' | 'missing' | 'integrity';
 interface Skip { id: string; documentId: string | null; invoiceId: string | null; displayName: string; reason: SkipReason }
+
+/** Manifest'teki logo girdisi: dahil edildiyse `path`, atlandıysa `skipped` (ekler gibi). */
+type LogoEntry = { id: string; contentType: string; bytes: number; sha256: string } & ({ path: string } | { skipped: SkipReason });
+const LOGO_EXTENSIONS: Readonly<Record<string, string>> = Object.freeze({ 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp' });
 
 export interface ExportContext { userId: string; tenantId: string; role: Role }
 
@@ -278,7 +283,44 @@ export async function writeExport(tx: Tx, ctx: ExportContext, zip: ZipWriter, de
     await tx.execute(sql.raw('close accrora_export_att'));
   }
 
-  // 4) Yevmiye denetimi aynı anlık görüntüden: her kayıt ve toplam borç = alacak.
+  // 4) Şirket logosu (K150, K152): yalnız görünür logo; eklerle aynı kural (depodan oku, özet ve tür kaydıyla aynı mı,
+  // clamd ile yeniden tara). Kaldırılmış/değiştirilmiş (yumuşak gizli) logolar arşive ve manifest'e girmez.
+  let logo: LogoEntry | null = null;
+  const lr = (await tx.execute<{ id: string; storage_key: string; content_type: string; size_bytes: number; sha256: string }>(sql`
+    select id::text, storage_key, content_type, size_bytes, sha256 from public.organization_logo
+    where tenant_id = ${ctx.tenantId}::uuid and removed_at is null`)).rows[0];
+  if (lr) {
+    const base = { id: lr.id, contentType: lr.content_type, bytes: lr.size_bytes, sha256: lr.sha256 };
+    const ext = LOGO_EXTENSIONS[lr.content_type];
+    let reason: SkipReason | null = null;
+    let data: Buffer | null = null;
+    if (scannerDown) reason = 'unscanned';
+    else {
+      try {
+        data = await deps.store.get(lr.storage_key);
+      } catch {
+        reason = 'missing';
+      }
+      if (data && (!ext || createHash('sha256').update(data).digest('hex') !== lr.sha256 || detectFileType(data) !== lr.content_type)) reason = 'integrity';
+      if (data && !reason) {
+        try {
+          if (!(await deps.scanner.scan(data)).clean) reason = 'quarantined';
+        } catch (error) {
+          if (!(error instanceof ScannerUnavailableError)) throw error;
+          reason = 'unscanned';
+        }
+      }
+    }
+    if (reason || !data) logo = { ...base, skipped: reason ?? 'missing' };
+    else {
+      const path = `logo/${safeEntryName(org.display_name)}.${ext}`;
+      await zip.addBuffer(path, data);
+      guard();
+      logo = { ...base, path };
+    }
+  }
+
+  // 5) Yevmiye denetimi aynı anlık görüntüden: her kayıt ve toplam borç = alacak.
   const jr = (await tx.execute<{ entries: number; lines: number; d: string; c: string; unbalanced: number }>(sql`
     select count(distinct entry_id)::int as entries, count(*)::int as lines,
       coalesce(sum(amount_minor) filter (where amount_minor > 0), 0)::text as d,
@@ -297,6 +339,7 @@ export async function writeExport(tx: Tx, ctx: ExportContext, zip: ZipWriter, de
     tables,
     omitted,
     attachments: { included: includedCount, skipped },
+    logo,
     checks: { journal: { entries: jr.entries, lines: jr.lines, debitMinor: jr.d, creditMinor: jr.c, balanced: jr.unbalanced === 0 && jr.d === jr.c } },
     files: zip.files.map((f) => ({ ...f })),
   };
@@ -334,6 +377,14 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
   const sweep = () => { const now = Date.now(); for (const [k, v] of tickets) if (v.expiresAt <= now) tickets.delete(k); };
   const timer = setInterval(sweep, 30_000);
   timer.unref();
+  // Süren indirmeler (ayrık işlem sözü + kesme işlevi): kapanışta kesilir ve işlemleri bitene dek beklenir; dışa aktarma
+  // havuzu ancak ondan sonra kapanır (havuz kapanırken sorgu kalmaz).
+  const streams = new Map<Promise<unknown>, (why: string) => void>();
+  app.addHook('preClose', async () => {
+    clearInterval(timer);
+    for (const stop of streams.values()) stop('server closing');
+    await Promise.allSettled([...streams.keys()]);
+  });
   app.addHook('onClose', async () => { clearInterval(timer); tickets.clear(); });
 
   const sessionOf = (request: FastifyRequest) => {
@@ -477,7 +528,7 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
       if (abortReason || out.destroyed) throw new Error(abortReason ?? 'client went away');
     };
     const zip = new ZipWriter(sink, createdAt);
-    options.exportDb.transaction(async (tx) => {
+    const work = options.exportDb.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.user_id', ${ctx.userId}, true), set_config('app.tenant_id', ${ctx.tenantId}, true)`);
       await writeExport(tx, ctx, zip, { store: options.store, scanner: options.scanner, createdAt, maxBytes: limits.maxBytes });
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' }).then(
@@ -486,7 +537,8 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
         request.log.warn({ export: { ticketId, bytes: zip.bytesWritten, error: error instanceof Error ? error.message : 'error' } }, 'export stream aborted');
         out.destroy(error instanceof Error ? error : new Error('export failed'));
       },
-    ).finally(() => { clearTimeout(overall); release(); });
+    ).finally(() => { clearTimeout(overall); release(); streams.delete(work); });
+    streams.set(work, abort);
 
     const stamp = createdAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
     reply
