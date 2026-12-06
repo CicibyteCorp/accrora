@@ -472,6 +472,11 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 
 - [x] Bağımsız doğrulama `d4d27eb`: 7 sonda (genel bakış 60 paralel istek 471 ms, rol ve kiracı yalıtımı; logo: parçalı büyük gövde 413, 10 paralel yükleme tek görünür logo ve yetim dosya yok, polyglot inert, SVG/HTML/PDF/GIF reddi; adres saldırı girdileri 400; saat dilimi doğrulaması; 41 şirketli liste 6 ms), Playwright 131 geçti 5 atlandı, birim testleri geçti. API'de iki ayrı koşuda iki ayrı alakasız kararsız test düştü (import saklama testi bağlantı kapanışı; platform-admin TOTP penceresi), her biri diğer koşuda geçti. Kurucunun kalıcı izniyle yayınlandı
 - [x] Şirket adresi (0026), logo (0027, yazılım düzeyinde kaldırma: dosya silinmez), aranabilir saat dilimi (ülke ve eyalete göre öneri), kartlı şirket listesi ve "Yeni şirket" penceresi, tek özet uçlu genel bakış
+- [x] Logo veri dışa aktarımında (K152, dal `logo-export`): görünür logo `logo/<ad>.<uzantı>` + `manifest.logo`, eklerle aynı yeniden tarama; kaldırılan logo girmez; biçim sürümü 1. Gizlilik metninde "şirket logosu (yüklenirse)" (2026-12-06). API 663/664 (tek düşen: bilinen kararsız import saklama testi, bağlantı kapanışı), duman geçti, Playwright 131 geçti 5 atlandı; 2 mutasyon öldürüldü
 - [ ] Parça C (davet kabul sayfası, hoş geldin) henüz yok (dal `pro-polish-c-wip`)
 - [ ] Logo kaldırmada dosyanın fiziksel silinmesi kurucu kararı (veri silme)
 - [x] Kararsız testler: import.test.ts saklama testi (bağlantı kapanışı), platform-admin 2FA (TOTP pencere sınırı), export-review, platform.spec mobil TOTP; kök neden düzeltildi (dal `flaky-tests`)
+
+## Logo: dışa aktarma ve gizlilik cümlesi — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `a6c8be8`: ZIP girdi adları düşmanca şirket adlarıyla (`../../etc/passwd`, ters eğik çizgi, sürücü harfi, bidi, çok uzun, boş) güvenli; logo baytları manifest özetiyle aynı; logosuz, kaldırılmış ve değiştirilmiş durumlar doğru; tam testler (web 118, API 663) ve Playwright 131 geçti. Gizlilik metnine logo cümlesi kurucu onaylı (TR birebir; EN'de mevcut "display" kelimesi korundu). Kalıcı izinle yayınlandı
