@@ -377,6 +377,14 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
   const sweep = () => { const now = Date.now(); for (const [k, v] of tickets) if (v.expiresAt <= now) tickets.delete(k); };
   const timer = setInterval(sweep, 30_000);
   timer.unref();
+  // Süren indirmeler (ayrık işlem sözü + kesme işlevi): kapanışta kesilir ve işlemleri bitene dek beklenir; dışa aktarma
+  // havuzu ancak ondan sonra kapanır (havuz kapanırken sorgu kalmaz).
+  const streams = new Map<Promise<unknown>, (why: string) => void>();
+  app.addHook('preClose', async () => {
+    clearInterval(timer);
+    for (const stop of streams.values()) stop('server closing');
+    await Promise.allSettled([...streams.keys()]);
+  });
   app.addHook('onClose', async () => { clearInterval(timer); tickets.clear(); });
 
   const sessionOf = (request: FastifyRequest) => {
@@ -520,7 +528,7 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
       if (abortReason || out.destroyed) throw new Error(abortReason ?? 'client went away');
     };
     const zip = new ZipWriter(sink, createdAt);
-    options.exportDb.transaction(async (tx) => {
+    const work = options.exportDb.transaction(async (tx) => {
       await tx.execute(sql`select set_config('app.user_id', ${ctx.userId}, true), set_config('app.tenant_id', ${ctx.tenantId}, true)`);
       await writeExport(tx, ctx, zip, { store: options.store, scanner: options.scanner, createdAt, maxBytes: limits.maxBytes });
     }, { isolationLevel: 'repeatable read', accessMode: 'read only' }).then(
@@ -529,7 +537,8 @@ export function registerExport(app: FastifyInstance, options: ExportRouteOptions
         request.log.warn({ export: { ticketId, bytes: zip.bytesWritten, error: error instanceof Error ? error.message : 'error' } }, 'export stream aborted');
         out.destroy(error instanceof Error ? error : new Error('export failed'));
       },
-    ).finally(() => { clearTimeout(overall); release(); });
+    ).finally(() => { clearTimeout(overall); release(); streams.delete(work); });
+    streams.set(work, abort);
 
     const stamp = createdAt.toISOString().replace(/[-:]/g, '').replace(/\.\d+Z$/, 'Z');
     reply

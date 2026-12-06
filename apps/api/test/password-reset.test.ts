@@ -3,10 +3,10 @@
 // kardeş alt alan adından gelen istek reddedilir (K45); yönlendirme yalnız PUBLIC_WEB_URL'e.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createTestApp, lastMailTo, mailsTo, nextIp, PASSWORD, PUBLIC_WEB_URL, Session, signUp, type TestApp } from './helpers/app.ts';
 import type { Mail } from '../src/mail.ts';
+import { freshTotp } from './helpers/totp.ts';
 
 let db: TestDatabase;
 let t: TestApp;
@@ -56,21 +56,6 @@ async function signIn(email: string, password: string) {
   return { s, r: await s.post('/auth/sign-in/email', { email, password }) };
 }
 
-function base32Decode(input: string): Buffer {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const ch of input.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
-  const bytes = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
-function totp(secret: string, at = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 1000 / 30)));
-  const h = createHmac('sha1', base32Decode(secret)).update(counter).digest();
-  const offset = h[h.length - 1]! & 0x0f;
-  return ((h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
-}
 
 describe('requesting a reset', () => {
   test('the response is the same whether or not the account exists; only a real account gets mail', async () => {
@@ -315,7 +300,7 @@ describe('using the reset token', () => {
     const enable = await s.post('/auth/two-factor/enable', { password: PASSWORD });
     assert.equal(enable.statusCode, 200, enable.body);
     const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
-    assert.equal((await s.post('/auth/two-factor/verify-totp', { code: totp(secret) })).statusCode, 200);
+    assert.equal((await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) })).statusCode, 200);
 
     const token = await resetTokenFor('mfa@reset.test');
     const reset = await resetPassword(token);

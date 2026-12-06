@@ -1,10 +1,10 @@
 // Kimlik doğrulama: kayıt, e-posta doğrulama, oturum ve iptali, hız sınırı, köken denetimi, MFA (TOTP).
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHmac } from 'node:crypto';
 import { Me } from '@accrora/api-client/contract';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createTestApp, lastMailTo, nextIp, PASSWORD, Session, signUp, verifyEmail, type TestApp } from './helpers/app.ts';
+import { freshTotp, totp } from './helpers/totp.ts';
 
 let db: TestDatabase;
 let t: TestApp;
@@ -19,28 +19,7 @@ after(async () => {
   await db?.close();
 });
 
-function base32Decode(input: string): Buffer {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const ch of input.replace(/=+$/, '').toUpperCase()) {
-    const v = alphabet.indexOf(ch);
-    if (v < 0) throw new Error('bad base32');
-    bits += v.toString(2).padStart(5, '0');
-  }
-  const bytes = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
 
-/** RFC 6238 TOTP (SHA-1, 6 hane, 30 sn). */
-function totp(secret: string, at = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 1000 / 30)));
-  const h = createHmac('sha1', base32Decode(secret)).update(counter).digest();
-  const offset = h[h.length - 1]! & 0x0f;
-  const code = (h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
-  return code.toString().padStart(6, '0');
-}
 
 describe('registration and verification', () => {
   test('rejects a short password', async () => {
@@ -167,7 +146,7 @@ describe('multi-factor authentication', () => {
     const secret = new URL(totpURI).searchParams.get('secret')!;
     assert.match(new URL(totpURI).searchParams.get('issuer') ?? '', /Accrora/);
 
-    const confirm = await s.post('/auth/two-factor/verify-totp', { code: totp(secret) });
+    const confirm = await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) });
     assert.equal(confirm.statusCode, 200, confirm.body);
     const stored = await db.owner.query(`select two_factor_enabled from auth_user where email = 'mfa@x.test'`);
     assert.equal(stored.rows[0].two_factor_enabled, true);
@@ -179,7 +158,7 @@ describe('multi-factor authentication', () => {
     assert.equal((await device.get('/v1/me')).statusCode, 401, 'no session before the second factor');
 
     assert.equal((await device.post('/auth/two-factor/verify-totp', { code: '000000' === totp(secret) ? '111111' : '000000' })).statusCode, 401);
-    const second = await device.post('/auth/two-factor/verify-totp', { code: totp(secret, Date.now() + 30_000) });
+    const second = await device.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret, 1) });
     assert.equal(second.statusCode, 200, second.body);
     assert.equal((await device.get('/v1/me')).statusCode, 200);
   });

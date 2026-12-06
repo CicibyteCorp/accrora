@@ -445,7 +445,7 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [x] Bağımsız doğrulama `a2d5cc0`: 9 sonda (60 paralel okuma 135 ms'de 200 — havuz-işlem-içi hatası düzeltildi; çift uygulama, yarış, formül koruması, Windows-1254, bozuk dosya, geri alma, süre dolumu, kiracı yalıtımı) ve tam testler (core 62, web 99, API 626) ile Playwright 115 geçti 5 atlandı. Önizleme saklama 24 saat ve gizlilik cümleleri kurucu onaylı (K137); kalıcı izinle yayınlandı
 - [ ] İkinci aşama: açılış bakiyeleri, geçmiş fatura/makbuz, Excel, QuickBooks/Xero/Paraşüt/Logo şablonları (araştırmaya dayalı, doğrulanmamış etiketli), çoklu para geçmişi (G4 sonrası)
 - [ ] Gerçek hesapla canlıda içe aktarma ekranı denenmedi
-- [ ] platform.spec mobil TOTP ve export-review testi aralıklı kararsız
+- [x] platform.spec mobil TOTP ve export-review testi aralıklı kararsız — kök neden düzeltildi (dal `flaky-tests`, aşağıdaki "Kararsız testler" bölümü)
 
 ## Rehberler (dal `guides`, 2026-12-03; birleştirilmedi)
 
@@ -456,9 +456,11 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [ ] `main`'e birleştirme (kurucu onayı; migrasyon içerir)
 - [ ] Forum: ertelendi (K115)
 
-## Kararsız testler (not; düzeltilmedi)
+## Kararsız testler — kök neden düzeltildi (dal `flaky-tests`, 2026-12-07; birleştirilmedi)
 
-- [ ] Kararsız testler: `export-review.test.ts` (kapanışta veritabanı bağlantısı kapanması) ve `platform.spec` mobil TOTP
+- [x] `import.test.ts` saklama testi ve `export-review.test.ts` kapanışta "terminating connection due to administrator command": pg-pool `end()` bağlantılar sunucuda kapanmadan döner; test veritabanı `drop ... with (force)` yarım kapanmış bağlantıyı sonlandırınca istemci 57P01 yayar, dinleyicisiz havuz hatası süreci düşürür. `endPool` (src/db/client.ts) her bağlantının kapanışını bekler (uygulama ve test havuzları). İçe aktarmanın saatlik boşaltma zamanlayıcısı `preClose`'da durur ve süren boşaltma beklenir; dışa aktarmada süren indirmeler `preClose`'da kesilip işlemleri beklenir, sonra havuzlar kapanır. Test gevşetilmedi
+- [x] `platform-admin.test.ts` 2FA ve `platform.spec` mobil TOTP (INVALID_CODE): kod 30 sn adımının sonunda üretilip sonraki adımda doğrulanıyordu. Test yardımcısı `freshTotp` (API ve e2e) adımın sonuna 3 sn'den az kaldıysa sonraki adımı bekler; tüm TOTP kopyaları buna bağlandı; sunucunun doğrulama penceresi değişmedi. Sahte saatli deterministik test `apps/api/test/totp-helper.test.ts`
+- [x] Doğrulama (2026-12-07, doku, tek sınırlı konteyner, `REMOTE_DIR=accrora/ci/flaky`): `import`, `export-review`, `platform-admin`, `totp-helper` dosyaları 5 kez art arda: 5/5 yeşil (her koşu 59/59, "administrator command" ve INVALID_CODE yok). Tam koşu (SMOKE+E2E): core 63, i18n 6, api-client 9, web 117, API 665 geçti; duman testi geçti; site duman 4056/4056; Playwright 131 geçti, 5 atlandı; günlüklerde belirteç yok
 
 ## Rehberler (13 rehber, TR/EN) — yayın (2026-12-03)
 
@@ -473,8 +475,12 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 - [x] Logo veri dışa aktarımında (K152, dal `logo-export`): görünür logo `logo/<ad>.<uzantı>` + `manifest.logo`, eklerle aynı yeniden tarama; kaldırılan logo girmez; biçim sürümü 1. Gizlilik metninde "şirket logosu (yüklenirse)" (2026-12-06). API 663/664 (tek düşen: bilinen kararsız import saklama testi, bağlantı kapanışı), duman geçti, Playwright 131 geçti 5 atlandı; 2 mutasyon öldürüldü
 - [ ] Parça C (davet kabul sayfası, hoş geldin) henüz yok (dal `pro-polish-c-wip`)
 - [ ] Logo kaldırmada dosyanın fiziksel silinmesi kurucu kararı (veri silme)
-- [ ] Kararsız testler: import.test.ts saklama testi (bağlantı kapanışı), platform-admin 2FA (TOTP pencere sınırı), export-review, platform.spec mobil TOTP; kök neden düzeltilmeli
+- [x] Kararsız testler: import.test.ts saklama testi (bağlantı kapanışı), platform-admin 2FA (TOTP pencere sınırı), export-review, platform.spec mobil TOTP; kök neden düzeltildi (dal `flaky-tests`)
 
 ## Logo: dışa aktarma ve gizlilik cümlesi — yayın (2026-12-07)
 
 - [x] Bağımsız doğrulama `a6c8be8`: ZIP girdi adları düşmanca şirket adlarıyla (`../../etc/passwd`, ters eğik çizgi, sürücü harfi, bidi, çok uzun, boş) güvenli; logo baytları manifest özetiyle aynı; logosuz, kaldırılmış ve değiştirilmiş durumlar doğru; tam testler (web 118, API 663) ve Playwright 131 geçti. Gizlilik metnine logo cümlesi kurucu onaylı (TR birebir; EN'de mevcut "display" kelimesi korundu). Kalıcı izinle yayınlandı
+
+## Kararsız testlerin kök neden düzeltmesi — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `a8fcf0b`: havuz kapanışı bağlantılar kapanana dek bekler, kapanışta içe aktarma temizliği ve dışa aktarma indirmeleri düzenli durur; TOTP testleri adım sınırında beklemeli. Hiçbir test gevşetilmedi. Sondalar (içe aktarma 9, logo dışa aktarma 2, genel bakış/logo 7) ve tam koşu (web 118, API 671, Playwright 131) geçti

@@ -223,16 +223,29 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
   // Süresi dolan önizleme verisi saatlik ve her yüklemenin başında boşaltılır (K137). Ana havuz bir işlemin İÇİNDEN
   // hiç çağrılmaz (iç içe havuz kilitlenmesi, inceleme bulgusu): bu çağrı yalnız işlem dışında, tek başına çalışır.
   // İstek içinde süresi dolan parti, aynı işlemin bağlantısıyla (expireIfDue) boşaltılır.
+  // Kapanışta süren boşaltmalar beklenir; kapanış başladıktan sonra yenisi başlamaz (havuz kapanırken sorgu kalmaz).
+  const running = new Set<Promise<void>>();
+  let closing = false;
   const purge = async () => {
-    try {
-      await db.execute(sql`select app.import_purge_expired()`);
-    } catch (error) {
-      app.log.warn({ err: error }, 'import purge failed');
-    }
+    if (closing) return;
+    const work = (async () => {
+      try {
+        await db.execute(sql`select app.import_purge_expired()`);
+      } catch (error) {
+        app.log.warn({ err: error }, 'import purge failed');
+      }
+    })();
+    running.add(work);
+    try { await work; } finally { running.delete(work); }
   };
   const timer = setInterval(() => { void purge(); }, 3600_000);
   timer.unref();
-  app.addHook('onClose', async () => clearInterval(timer));
+  // preClose, havuzları kapatan onClose kancasından önce çalışır: zamanlayıcı durur ve süren iş biter.
+  app.addHook('preClose', async () => {
+    closing = true;
+    clearInterval(timer);
+    await Promise.all(running);
+  });
 
   const idParam = (request: FastifyRequest, name: string) => {
     const value = (request.params as Record<string, string | undefined>)[name];

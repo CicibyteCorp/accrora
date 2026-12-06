@@ -13,7 +13,7 @@ import {
 import { startFakeClamd, type FakeClamd } from './helpers/fake-clamd.ts';
 import { ClamdScanner } from '../src/malware.ts';
 import { registeredRoutes } from '../src/app.ts';
-import { totp } from './helpers/totp.ts';
+import { freshTotp } from './helpers/totp.ts';
 
 /** Bu adreslerle açılan hesapların KİMLİĞİ, hesap açılınca yönetici listesine eklenir (K113: yetki ve bildirim kimlikle). */
 const ADMINS = ['sadmin@example.test', 'sadmin2@example.test', 'snofa@example.test', 'slimit@example.test', 'renamed-admin@example.test'];
@@ -54,16 +54,16 @@ async function enable2fa(s: Session): Promise<string> {
   const enable = await s.post('/auth/two-factor/enable', { password: PASSWORD });
   assert.equal(enable.statusCode, 200, enable.body);
   const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
-  const confirm = await s.post('/auth/two-factor/verify-totp', { code: totp(secret, Date.now() - 30_000) });
+  const confirm = await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret, -1) });
   assert.equal(confirm.statusCode, 200, confirm.body);
   return secret;
 }
 
-async function signInWith2fa(app: TestApp, email: string, secret: string, at = Date.now()): Promise<Session> {
+async function signInWith2fa(app: TestApp, email: string, secret: string, steps = 0): Promise<Session> {
   const s = new Session(app, nextIp());
   const first = await s.post('/auth/sign-in/email', { email, password: PASSWORD });
   assert.equal(first.statusCode, 200, first.body);
-  const second = await s.post('/auth/two-factor/verify-totp', { code: totp(secret, at) });
+  const second = await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret, steps) });
   assert.equal(second.statusCode, 200, second.body);
   return s;
 }

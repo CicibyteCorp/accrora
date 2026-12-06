@@ -22,3 +22,29 @@ export function totp(secret: string, at = Date.now()): string {
   const code = (h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000;
   return code.toString().padStart(6, '0');
 }
+
+export const TOTP_STEP_MS = 30_000;
+/** Adımın sonuna bundan az kaldıysa kod üretilmez: istek sunucuya varmadan adım değişebilir (INVALID_CODE). */
+export const TOTP_MARGIN_MS = 3_000;
+
+export interface TotpClock {
+  now(): number;
+  sleep(ms: number): Promise<void>;
+}
+
+const realClock: TotpClock = { now: () => Date.now(), sleep: (ms) => new Promise((r) => setTimeout(r, ms)) };
+
+/**
+ * Göndermek için TOTP kodu: geçerli 30 sn adımının sonuna TOTP_MARGIN_MS'den az kaldıysa önce sonraki adımın başını
+ * bekler, sonra üretir. Sunucunun doğrulama penceresi değişmez; yalnız test kodu adım sınırında üretmez.
+ * `steps`: geçerli adıma göre kaç adım ötesinin kodu (-1 önceki, +1 sonraki).
+ */
+export async function freshTotp(secret: string, steps = 0, clock: TotpClock = realClock): Promise<string> {
+  let at = clock.now();
+  const left = TOTP_STEP_MS - (at % TOTP_STEP_MS);
+  if (left < TOTP_MARGIN_MS) {
+    await clock.sleep(left + 1);
+    at = clock.now();
+  }
+  return totp(secret, at + steps * TOTP_STEP_MS);
+}

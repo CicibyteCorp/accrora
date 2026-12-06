@@ -4,6 +4,7 @@ import { createHash, randomBytes } from 'node:crypto';
 import pg from 'pg';
 import { bootstrapCluster, createDatabase, dropDatabase } from '../../src/db/bootstrap.ts';
 import { runMigrations } from '../../src/db/migrate.ts';
+import { endPool } from '../../src/db/client.ts';
 
 export interface TestDatabase {
   name: string;
@@ -54,8 +55,9 @@ export async function createTestDatabase(): Promise<TestDatabase> {
     app,
     owner,
     async close() {
-      await app.end();
-      await owner.end();
+      // Bağlantılar sunucuda kapanmadan veritabanı düşürülmez (drop ... with (force) yarım kapanmış bağlantıyı sonlandırır).
+      await endPool(app);
+      await endPool(owner);
       // Yalnız bu dosyanın oluşturduğu geçici test veritabanı kaldırılır.
       await dropDatabase(adminUrl, name);
     },
