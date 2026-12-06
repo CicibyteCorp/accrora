@@ -102,7 +102,8 @@ export const type = {
   bodyStrong: { fontFamily: font.semibold, fontSize: 15, lineHeight: 22 },
   label: { fontFamily: font.medium, fontSize: 13, lineHeight: 18 },
   caption: { fontFamily: font.regular, fontSize: 12, lineHeight: 16 },
-  overline: { fontFamily: font.semibold, fontSize: 11, lineHeight: 14, letterSpacing: 0.8, textTransform: 'uppercase' },
+  // Büyük harfe çevrilmez: Android cihaz diline göre çevirir ve Türkçe "i" noktasız "I" olur.
+  overline: { fontFamily: font.semibold, fontSize: 13, lineHeight: 18, letterSpacing: 0.2 },
 } as const;
 export type TypeVariant = keyof typeof type;
 

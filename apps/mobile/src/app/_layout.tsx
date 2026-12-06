@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useColorScheme } from 'react-native';
 import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
@@ -43,15 +44,17 @@ export default function RootLayout() {
 function Navigator() {
   const { status } = useSession();
   const colors = useColors();
+  // "auto" açık temalı giriş ekranında beyaz saat/pil çizdi; renk açıkça verilir.
+  const bar = useColorScheme() === 'dark' ? 'light' : 'dark';
   useEffect(() => {
     if (status !== 'loading') void SplashScreen.hideAsync();
   }, [status]);
   if (status === 'loading') return null;
   return (
     <>
-      <StatusBar style="auto" />
+      <StatusBar style={bar} />
       <Stack screenOptions={{
-        headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false, headerTintColor: colors.text,
+        statusBarStyle: bar, headerStyle: { backgroundColor: colors.bg }, headerShadowVisible: false, headerTintColor: colors.text,
         headerTitleStyle: { fontFamily: font.semibold, fontSize: 17 }, contentStyle: { backgroundColor: colors.bg },
       }}>
         <Stack.Protected guard={status === 'signed-out'}>

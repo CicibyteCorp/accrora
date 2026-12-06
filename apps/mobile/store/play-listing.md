@@ -42,7 +42,7 @@ Records are created only while online, once the server confirms them. Accrora do
 
 ## Görseller
 
-`icon-512.png`, `feature-graphic-1024x500.png` (`scripts/make-assets.mjs`). Telefon ekran görüntüleri emülatörden, örnek veriyle alınır.
+`icon-512.png`, `feature-graphic-1024x500.png` (`scripts/make-assets.mjs`). Telefon ekran görüntüleri `screenshots/` altında (1080×1920, Türkçe, emülatör, örnek veri). İngilizce ekran görüntüsü yok.
 
 ## Sınıflandırma
 

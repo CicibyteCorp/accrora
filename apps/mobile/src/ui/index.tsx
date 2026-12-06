@@ -2,7 +2,7 @@
 import { createContext, useContext, useEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Animated, FlatList, Modal, Pressable, RefreshControl, ScrollView, Text as RNText, TextInput, View,
-  useColorScheme, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
+  useColorScheme, useWindowDimensions, type StyleProp, type TextInputProps, type TextProps, type TextStyle, type ViewStyle,
 } from 'react-native';
 import { KeyboardAvoidingView } from 'react-native';
 import { SafeAreaView, useSafeAreaInsets, type Edge } from 'react-native-safe-area-context';
@@ -106,6 +106,15 @@ export function Row({ title, subtitle, value, valueNote, valueTone = 'default', 
   onPress?: () => void; divider?: boolean; accessibilityLabel?: string; indent?: number;
 }) {
   const colors = useColors();
+  // Büyük yazıda tutar başlığı ezip kesmesin diye altına iner.
+  const stacked = useWindowDimensions().fontScale >= 1.3;
+  const align = stacked ? 'left' : 'right';
+  const amount = value !== undefined || valueNote ? (
+    <View style={{ alignItems: stacked ? 'flex-start' : 'flex-end', maxWidth: stacked ? '100%' : '55%', gap: space.xxs }}>
+      {value !== undefined ? <Text variant="bodyStrong" tone={valueTone} tabular align={align}>{value}</Text> : null}
+      {valueNote ? <Text variant="caption" tone="faint" align={align}>{valueNote}</Text> : null}
+    </View>
+  ) : null;
   return (
     <Pressable
       onPress={onPress}
@@ -121,15 +130,11 @@ export function Row({ title, subtitle, value, valueNote, valueTone = 'default', 
         </View>
       ) : null}
       <View style={{ flex: 1, gap: space.xxs }}>
-        <Text variant="bodyStrong" numberOfLines={2}>{title}</Text>
-        {subtitle ? <Text variant="caption" tone="muted" numberOfLines={2}>{subtitle}</Text> : null}
+        <Text variant="bodyStrong" numberOfLines={stacked ? undefined : 2}>{title}</Text>
+        {subtitle ? <Text variant="caption" tone="muted" numberOfLines={stacked ? undefined : 2}>{subtitle}</Text> : null}
+        {stacked ? amount : null}
       </View>
-      {value !== undefined || valueNote ? (
-        <View style={{ alignItems: 'flex-end', maxWidth: '55%', gap: space.xxs }}>
-          {value !== undefined ? <Text variant="bodyStrong" tone={valueTone} tabular align="right">{value}</Text> : null}
-          {valueNote ? <Text variant="caption" tone="faint" align="right">{valueNote}</Text> : null}
-        </View>
-      ) : null}
+      {stacked ? null : amount}
       {right}
       {onPress && !right ? <Icon name="chevron-forward" size={16} tone="faint" /> : null}
     </Pressable>

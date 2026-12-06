@@ -27,7 +27,7 @@ const admin = new URL(process.env.DATABASE_ADMIN_URL);
 admin.pathname = `/${process.env.SEED_DB}`;
 const db = new pg.Client({ connectionString: admin.toString() });
 await db.connect();
-await db.query('update "user" set email_verified = true where email = $1', [EMAIL]);
+await db.query('update auth_user set email_verified = true where email = $1', [EMAIL]);
 await db.end();
 await call('POST', '/auth/sign-in/email', { email: EMAIL, password: PASSWORD });
 
@@ -51,7 +51,7 @@ for (let month = 5; month >= 0; month--) {
 await entry(1, 'Kesinleşmemiş taslak örneği', expense, bank, '1250.00', false);
 
 const customer = await call('POST', `${o}/contacts`, { kind: 'customer', name: 'Mavi Deniz Lojistik Sanayi ve Ticaret Anonim Şirketi', email: 'muhasebe@ornek.test' });
-const vendor = await call('POST', `${o}/contacts`, { kind: 'supplier', name: 'Kuzey Kırtasiye' });
+const vendor = await call('POST', `${o}/contacts`, { kind: 'vendor', name: 'Kuzey Kırtasiye' });
 await call('POST', `${o}/documents`, { kind: 'expense', date: day(2), amount: '845.90', description: 'Toner ve kağıt', contactId: vendor.id, categoryAccountId: expense, paymentAccountId: bank, post: true });
 const invoice = await call('POST', `${o}/invoices`, { kind: 'sales', contactId: customer.id, issueDate: day(45), dueDate: day(15), lines: [{ accountId: income, description: 'Tasarım hizmeti', quantity: 2, unitPrice: '12500.00' }] });
 await call('POST', `${o}/invoices/${invoice.id}/post`);

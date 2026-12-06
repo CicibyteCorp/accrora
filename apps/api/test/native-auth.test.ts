@@ -1,5 +1,5 @@
 // Yerel (mobil) istemci kimlik yolu (K153): çerezsiz, `Authorization: Bearer <imzalı belirteç>`.
-// Yol yalnız `x-accrora-client` başlığıyla ve Origin / Cookie / Sec-Fetch-* TAŞIMAYAN istekle açılır: tarayıcı
+// Yol yalnız `x-accrora-client` başlığıyla ve Origin / Sec-Fetch-* TAŞIMAYAN istekle açılır (Cookie silinir): tarayıcı
 // bu koşulu sağlayamaz. Web yolu değişmez: belirteç tarayıcıya verilmez, Authorization yok sayılır.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -7,7 +7,7 @@ import type { InjectOptions } from 'fastify';
 import { registeredRoutes } from '../src/app.ts';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createOrganization, createTestApp, nextIp, PASSWORD, signUp, type Session, type TestApp } from './helpers/app.ts';
-import { totp } from './helpers/totp.ts';
+import { freshTotp, totp } from './helpers/totp.ts';
 
 let db: TestDatabase;
 let t: TestApp;
@@ -231,5 +231,67 @@ describe('two-factor', () => {
     assert.ok(n.token);
     n.twoFactor = '';
     assert.equal((await n.get('/v1/me')).statusCode, 200);
+  });
+});
+
+// Üretimde kök https'tir ve kimlik çerezlerinin adı `__Host-` öneklidir (K73): belirteç ve 2FA zorluğu
+// bu adlardan okunur, yani http kökteki testler üretim yolunu sınamaz.
+describe('native sign-in on an https (production) site', () => {
+  let prod: TestApp;
+  before(async () => {
+    prod = await createTestApp(db, { publicWebUrl: 'https://app.accrora.test' });
+  });
+  after(async () => {
+    await prod?.close();
+  });
+
+  function device() {
+    const ip = nextIp();
+    const state = { token: '', twoFactor: '' };
+    const send = async (method: 'GET' | 'POST', url: string, payload?: object) => {
+      const headers: Record<string, string> = { 'x-accrora-client': 'android' };
+      if (state.token) headers.authorization = `Bearer ${state.token}`;
+      if (state.twoFactor) headers['x-accrora-2fa'] = state.twoFactor;
+      const r = await prod.app.inject({ method, url, headers, remoteAddress: ip, ...(payload ? { payload } : {}) });
+      if (typeof r.headers['set-auth-token'] === 'string') state.token = r.headers['set-auth-token'];
+      if (typeof r.headers['x-accrora-2fa'] === 'string') state.twoFactor = r.headers['x-accrora-2fa'];
+      return r;
+    };
+    return { state, send };
+  }
+
+  test('password sign-in issues a working token and no cookie; change-password and sign-out work', async () => {
+    await signUp(t, 'dora@native.test');
+    const d = device();
+    const r = await d.send('POST', '/auth/sign-in/email', { email: 'dora@native.test', password: PASSWORD });
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal(r.headers['set-cookie'], undefined);
+    assert.ok(d.state.token);
+    assert.equal((await d.send('GET', '/v1/me')).statusCode, 200);
+    const changed = await d.send('POST', '/auth/change-password', { currentPassword: PASSWORD, newPassword: `${PASSWORD} next`, revokeOtherSessions: true });
+    assert.equal(changed.statusCode, 200, changed.body);
+    assert.equal((await d.send('GET', '/v1/me')).statusCode, 200, 'the device stays signed in after changing the password');
+    const token = d.state.token;
+    assert.equal((await d.send('POST', '/auth/sign-out', {})).statusCode, 200);
+    d.state.token = token;
+    assert.equal((await d.send('GET', '/v1/me')).statusCode, 401);
+  });
+
+  test('two-factor: the challenge header round-trips and only the second step gives a token', async () => {
+    const erin = await signUp(t, 'erin@native.test');
+    const enabled = await erin.post('/auth/two-factor/enable', { password: PASSWORD });
+    const secret = new URL((enabled.json() as { totpURI: string }).totpURI).searchParams.get('secret')!;
+    assert.equal((await erin.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) })).statusCode, 200);
+
+    const d = device();
+    const first = await d.send('POST', '/auth/sign-in/email', { email: 'erin@native.test', password: PASSWORD });
+    assert.equal((first.json() as { twoFactorRedirect?: boolean }).twoFactorRedirect, true, first.body);
+    assert.equal(d.state.token, '');
+    assert.ok(d.state.twoFactor);
+    const second = await d.send('POST', '/auth/two-factor/verify-totp', { code: await freshTotp(secret) });
+    assert.equal(second.statusCode, 200, second.body);
+    assert.ok(d.state.token);
+    d.state.twoFactor = '';
+    assert.equal((await d.send('GET', '/v1/me')).statusCode, 200);
   });
 });

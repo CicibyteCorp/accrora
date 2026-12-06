@@ -39,6 +39,8 @@ export default function TabsLayout() {
           tabBarActiveTintColor: colors.accent,
           tabBarInactiveTintColor: colors.textFaint,
           tabBarStyle: { backgroundColor: colors.surface, borderTopColor: colors.border },
+          // Beş sekmede büyütülen etiket kesilir; simge ve ekran okuyucu adı aynı bilgiyi verir.
+          tabBarAllowFontScaling: false,
           tabBarLabelStyle: { fontFamily: font.medium, fontSize: 11 },
           headerStyle: { backgroundColor: colors.bg },
           headerShadowVisible: false,
