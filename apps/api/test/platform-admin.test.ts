@@ -9,7 +9,7 @@ import assert from 'node:assert/strict';
 import { asApp, createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createOrganization, createTestApp, lastMailTo, nextIp, verifyTokenFrom, PASSWORD, PUBLIC_WEB_URL, Session, signUp as baseSignUp, type TestApp } from './helpers/app.ts';
 import { registeredRoutes } from '../src/app.ts';
-import { totp } from './helpers/totp.ts';
+import { freshTotp } from './helpers/totp.ts';
 
 const ADMIN = 'padmin@example.test';
 /** Bu adreslerle açılan hesapların KİMLİĞİ, hesap açıldıktan sonra uygulamanın yönetici listesine eklenir. */
@@ -65,18 +65,18 @@ async function enable2fa(s: Session): Promise<{ secret: string; backupCodes: str
   const enable = await s.post('/auth/two-factor/enable', { password: PASSWORD });
   assert.equal(enable.statusCode, 200, enable.body);
   const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
-  const confirm = await s.post('/auth/two-factor/verify-totp', { code: totp(secret, Date.now() - 30_000) });
+  const confirm = await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret, -1) });
   assert.equal(confirm.statusCode, 200, confirm.body);
   return { secret, backupCodes: enable.json().backupCodes };
 }
 
 /** Yeni bir cihazdan parola + TOTP ile giriş: ikinci adımı geçmiş oturum. */
-async function signInWith2fa(t: TestApp, email: string, secret: string, at = Date.now()): Promise<Session> {
+async function signInWith2fa(t: TestApp, email: string, secret: string, steps = 0): Promise<Session> {
   const s = new Session(t, nextIp());
   const first = await s.post('/auth/sign-in/email', { email, password: PASSWORD });
   assert.equal(first.statusCode, 200, first.body);
   assert.equal(first.json().twoFactorRedirect, true);
-  const second = await s.post('/auth/two-factor/verify-totp', { code: totp(secret, at) });
+  const second = await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret, steps) });
   assert.equal(second.statusCode, 200, second.body);
   return s;
 }
@@ -265,7 +265,7 @@ describe('access condition', () => {
 
   test('disabling 2FA voids the proof of every session; re-enabling does not revive old sessions', async () => {
     const { s: strong, secret } = await eligibleAdmin(t, 'reenable@example.test');
-    const other = await signInWith2fa(t, 'reenable@example.test', secret, Date.now() + 30_000);
+    const other = await signInWith2fa(t, 'reenable@example.test', secret, 1);
     assert.equal((await other.get('/v1/platform/organizations')).statusCode, 200);
     assert.equal((await strong.post('/auth/two-factor/disable', { password: PASSWORD })).statusCode, 200);
     await enable2fa(strong);

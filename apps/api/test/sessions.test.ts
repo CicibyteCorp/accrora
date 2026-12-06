@@ -5,7 +5,7 @@ import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createTestApp, nextIp, PASSWORD, Session, signUp, type TestApp } from './helpers/app.ts';
-import { totp } from './helpers/totp.ts';
+import { freshTotp } from './helpers/totp.ts';
 
 let db: TestDatabase;
 let t: TestApp;
@@ -104,7 +104,7 @@ describe('two-factor status and password-protected changes', () => {
     const enable = await s.post('/auth/two-factor/enable', { password: PASSWORD });
     assert.equal(enable.statusCode, 200, enable.body);
     const secret = new URL(enable.json().totpURI).searchParams.get('secret')!;
-    assert.equal((await s.post('/auth/two-factor/verify-totp', { code: totp(secret) })).statusCode, 200);
+    assert.equal((await s.post('/auth/two-factor/verify-totp', { code: await freshTotp(secret) })).statusCode, 200);
     assert.equal((await s.get('/v1/me')).json().user.twoFactorEnabled, true);
     const wrong = await s.post('/auth/two-factor/disable', { password: 'not the password at all' });
     assert.ok(wrong.statusCode >= 400 && wrong.statusCode < 500, wrong.body);

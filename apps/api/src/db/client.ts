@@ -20,6 +20,23 @@ export function createDb(connectionString: string, options: { max?: number; appl
   return { db: drizzle(pool, { schema }), pool };
 }
 
+/**
+ * Havuzu kapatır ve her bağlantının sunucuyla gerçekten kapanmasını bekler. pg-pool `end()` istemcilere yalnız
+ * `client.end()` çağırıp hemen döner; TCP kapanışı sürerken veritabanı (ör. test kapanışında `drop database ... with
+ * (force)`) bağlantıyı sonlandırırsa istemci 57P01 "terminating connection due to administrator command" yayar ve
+ * dinleyicisiz havuz hatası süreci düşürür. Bu yüzden kapanışta havuzun "remove" olayları sayılır.
+ */
+export async function endPool(pool: pg.Pool): Promise<void> {
+  const open = pool.totalCount;
+  const closed = new Promise<void>((resolve) => {
+    if (open === 0) return resolve();
+    let n = 0;
+    pool.on('remove', () => { if (++n >= open) resolve(); });
+  });
+  await pool.end();
+  await closed;
+}
+
 export interface RequestContext {
   userId: string;
   tenantId?: string;

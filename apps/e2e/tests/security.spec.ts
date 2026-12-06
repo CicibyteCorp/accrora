@@ -4,9 +4,9 @@
 //  - 2FA aç (QR, yedek kodlar) → ikinci cihazda kodla giriş → oturum listesi → diğerlerini kapat → parola değiştir → 2FA kapat — K75
 // E-postalar yalnız test dosya kutusundan okunur (K44/K49); gerçek e-posta gönderilmez.
 import { expect, test, type Page } from '@playwright/test';
-import { createHmac } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { freshTotp } from './helpers/totp.ts';
 
 const outbox = process.env.ACCRORA_MAIL_OUTBOX_DIR ?? '/tmp/accrora-e2e-outbox';
 const PASSWORD = 'security spec password 2026';
@@ -24,22 +24,7 @@ async function verificationLink(email: string): Promise<string> {
   throw new Error(`no verification mail for ${email}`);
 }
 
-function base32Decode(input: string): Buffer {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const ch of input.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
-  const bytes = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
 
-function totp(secret: string): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 1000 / 30)));
-  const h = createHmac('sha1', base32Decode(secret)).update(counter).digest();
-  const offset = h[h.length - 1]! & 0x0f;
-  return ((h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
-}
 
 /** Sayfadaki CSP ihlallerini toplar (tarayıcı olayı ve konsol iletisi). */
 function watchCsp(page: Page): string[] {
@@ -114,7 +99,7 @@ test('two-factor on, second device, sessions, change password, two-factor off', 
   const secret = (await tfa.getByTestId('totp-secret').innerText()).replace(/\s+/g, '');
   expect(secret).toMatch(/^[A-Z2-7]{16,}$/);
   await expect(tfa.getByTestId('backup-codes').getByRole('listitem')).toHaveCount(10);
-  await tfa.getByLabel('Code from the app').fill(totp(secret));
+  await tfa.getByLabel('Code from the app').fill(await freshTotp(secret));
   await tfa.getByRole('button', { name: 'Confirm' }).click();
   await expect(tfa.getByText('Two-factor authentication is on.')).toBeVisible();
 
@@ -128,7 +113,7 @@ test('two-factor on, second device, sessions, change password, two-factor off', 
   await phonePage.getByLabel('Email').fill(email);
   await phonePage.getByLabel('Password').fill(PASSWORD);
   await phonePage.getByRole('button', { name: 'Sign in' }).click();
-  await phonePage.getByLabel('6-digit code from your authenticator app').fill(totp(secret));
+  await phonePage.getByLabel('6-digit code from your authenticator app').fill(await freshTotp(secret));
   await phonePage.getByRole('button', { name: 'Verify' }).click();
   await expect(phonePage).toHaveURL(/\/en\/organizations/);
 

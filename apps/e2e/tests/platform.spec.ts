@@ -8,9 +8,9 @@
 //  - axe-core (WCAG 2.0/2.1 A ve AA) 0 ihlal, 375 px'te yatay kaydırma yok
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { createHmac } from 'node:crypto';
 import { readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { freshTotp } from './helpers/totp.ts';
 
 const outbox = process.env.ACCRORA_MAIL_OUTBOX_DIR ?? '/tmp/accrora-e2e-outbox';
 const BASE = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8060';
@@ -23,22 +23,7 @@ test.use({
 });
 test.describe.configure({ mode: 'serial' });
 
-function base32(input: string): Buffer {
-  const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bits = '';
-  for (const ch of input.replace(/=+$/, '').toUpperCase()) bits += alphabet.indexOf(ch).toString(2).padStart(5, '0');
-  const bytes: number[] = [];
-  for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  return Buffer.from(bytes);
-}
 
-function totp(secret: string, at = Date.now()): string {
-  const counter = Buffer.alloc(8);
-  counter.writeBigUInt64BE(BigInt(Math.floor(at / 1000 / 30)));
-  const h = createHmac('sha1', base32(secret)).update(counter).digest();
-  const offset = h[h.length - 1]! & 0x0f;
-  return ((h.readUInt32BE(offset) & 0x7fffffff) % 1_000_000).toString().padStart(6, '0');
-}
 
 async function verificationLink(email: string): Promise<string> {
   for (let i = 0; i < 50; i++) {
@@ -106,7 +91,7 @@ test('listed admin: explanation until this session passed 2FA, then the panel re
   const enable = await page.request.post('/api/auth/two-factor/enable', { headers: { origin: BASE }, data: { password: PASSWORD } });
   expect(enable.ok()).toBe(true);
   const secret = new URL((await enable.json()).totpURI).searchParams.get('secret')!;
-  expect((await page.request.post('/api/auth/two-factor/verify-totp', { headers: { origin: BASE }, data: { code: totp(secret, Date.now() - 30_000) } })).ok()).toBe(true);
+  expect((await page.request.post('/api/auth/two-factor/verify-totp', { headers: { origin: BASE }, data: { code: await freshTotp(secret, -1) } })).ok()).toBe(true);
   await page.goto('/tr/platform/organizations');
   await expect(page.getByText('yeniden giriş', { exact: false })).toBeVisible();
   await expect(page.locator('table')).toHaveCount(0);
@@ -118,7 +103,7 @@ test('listed admin: explanation until this session passed 2FA, then the panel re
   await page.getByLabel('Email').fill(email);
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByLabel('6-digit code from your authenticator app').fill(totp(secret));
+  await page.getByLabel('6-digit code from your authenticator app').fill(await freshTotp(secret));
   await page.getByRole('button', { name: 'Verify', exact: true }).click();
   // Giriş adresi ?next=… içerdiği için yol tam eşlenir (aksi hâlde kod adımı bitmeden geçilir).
   await page.waitForURL((u) => u.pathname === '/en/platform/organizations');
