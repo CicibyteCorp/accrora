@@ -1,6 +1,7 @@
 // Uçtan uca: mobil uygulamanın ağ katmanı (apps/mobile/src/api/http.ts) gerçek bir porta bağlı API ile.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
+import { request } from 'node:http';
 import { createApi, type Api } from '../../mobile/src/api/http.ts';
 import { createTestDatabase, type TestDatabase } from './helpers/db.ts';
 import { createTestApp, PASSWORD, signUp, type TestApp } from './helpers/app.ts';
@@ -9,11 +10,31 @@ let db: TestDatabase;
 let t: TestApp;
 let baseUrl: string;
 
+// Telefonun HTTP yığını (OkHttp) gibi yalnız verilen başlıkları gönderir. Node'un fetch'i her isteğe
+// `sec-fetch-mode` ekler ve sunucu bunu (doğru olarak) tarayıcı sayıp reddeder (K153).
+const deviceFetch: typeof fetch = (input, init = {}) => new Promise((resolve, reject) => {
+  const body = init.body as string | undefined;
+  const headers = { ...(init.headers as Record<string, string>), ...(body !== undefined ? { 'content-length': String(Buffer.byteLength(body)) } : {}) };
+  const req = request(String(input), { method: init.method ?? 'GET', headers, signal: init.signal ?? undefined }, (res) => {
+    const chunks: Buffer[] = [];
+    res.on('data', (c: Buffer) => chunks.push(c));
+    res.on('end', () => {
+      const out = new Headers();
+      for (const [k, v] of Object.entries(res.headers)) if (v !== undefined) out.set(k, Array.isArray(v) ? v.join(', ') : v);
+      resolve(new Response(chunks.length ? Buffer.concat(chunks) : null, { status: res.statusCode!, headers: out }));
+    });
+    res.on('error', reject);
+  });
+  req.on('error', reject);
+  req.end(body);
+});
+
 function device() {
   let token: string | null = null;
   const state = { unauthorized: 0 };
   const api: Api = createApi({
     baseUrl,
+    fetch: deviceFetch,
     tokens: { get: () => token, set: (v) => { token = v; } },
     onUnauthorized: () => { state.unauthorized++; token = null; },
   });
@@ -78,7 +99,7 @@ describe('the mobile network layer against a running API', () => {
   });
 
   test('an unreachable server gives a network error', async () => {
-    const api = createApi({ baseUrl: 'http://127.0.0.1:1', tokens: { get: () => null, set: () => {} }, onUnauthorized: () => {} });
+    const api = createApi({ baseUrl: 'http://127.0.0.1:1', fetch: deviceFetch, tokens: { get: () => null, set: () => {} }, onUnauthorized: () => {} });
     await assert.rejects(api.client.health(), { code: 'network' });
   });
 });
