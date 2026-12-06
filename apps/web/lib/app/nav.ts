@@ -25,6 +25,7 @@ export function orgIdFromPath(pathname: string): string | null {
 
 const ORG_PAGES: [key: string, path: string, label: MessageKey, icon: NavIcon][] = [
   ['overview', '', 'app.nav.overview', 'home'],
+  ['team', '/team', 'app.nav.team', 'team'],
   ['documents', '/documents', 'ledger.nav.documents', 'receipt'],
   ['invoices', '/invoices', 'ledger.nav.invoices', 'invoice'],
   ['bills', '/bills', 'ledger.nav.bills', 'bill'],

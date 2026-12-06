@@ -97,6 +97,20 @@ function invitationStatus(row: { acceptedAt: Date | null; revokedAt: Date | null
   return 'pending' as const;
 }
 
+const ADDRESS_FIELDS = ['line1', 'line2', 'city', 'region', 'postalCode'] as const;
+type AddressValue = Record<(typeof ADDRESS_FIELDS)[number], string | null>;
+const EMPTY_ADDRESS: AddressValue = { line1: null, line2: null, city: null, region: null, postalCode: null };
+
+/** Sütunlardan adres; hepsi boşsa null (eski organizasyonlar, K147). */
+function addressOf(r: { addressLine1: string | null; addressLine2: string | null; addressCity: string | null; addressRegion: string | null; addressPostalCode: string | null }): AddressValue | null {
+  const a = { line1: r.addressLine1, line2: r.addressLine2, city: r.addressCity, region: r.addressRegion, postalCode: r.addressPostalCode };
+  return ADDRESS_FIELDS.some((f) => a[f] !== null) ? a : null;
+}
+
+function addressColumns(a: AddressValue) {
+  return { addressLine1: a.line1, addressLine2: a.line2, addressCity: a.city, addressRegion: a.region, addressPostalCode: a.postalCode };
+}
+
 export async function registerV1(app: FastifyInstance, options: V1Options): Promise<void> {
   const { db, auth, mail, publicWebUrl } = options;
 
@@ -155,13 +169,22 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         country: organization.country,
         countryPackId: organization.countryPackId,
         countryPackVersion: organization.countryPackVersion,
+        addressLine1: organization.addressLine1,
+        addressLine2: organization.addressLine2,
+        addressCity: organization.addressCity,
+        addressRegion: organization.addressRegion,
+        addressPostalCode: organization.addressPostalCode,
         role: membership.role,
       })
       .from(organization)
       .innerJoin(membership, and(eq(membership.tenantId, organization.id), eq(membership.userId, userId)))
       .where(tenantId ? eq(organization.id, tenantId) : undefined)
       .orderBy(organization.createdAt);
-    return rows.map((r) => ({ ...r, role: r.role as Role }));
+    return rows.map(({ addressLine1, addressLine2, addressCity, addressRegion, addressPostalCode, ...r }) => ({
+      ...r,
+      address: addressOf({ addressLine1, addressLine2, addressCity, addressRegion, addressPostalCode }),
+      role: r.role as Role,
+    }));
   }
 
   // ---------------------------------------------------------------- kullanıcı
@@ -225,10 +248,16 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         ${body.displayName}, ${body.legalName ?? null}, ${body.baseCurrency}, ${body.locale}, ${body.timezone}, ${body.country ?? null}) as id`);
       const id = r.rows[0]!.id;
       await setTenant(tx, id);
+      if (body.address) {
+        await tx.update(organization).set(addressColumns(body.address)).where(eq(organization.id, id));
+      }
       await audit(tx, {
         tenantId: id, actorUserId: me.id, action: 'organization.created',
         targetType: 'organization', targetId: id,
-        metadata: { baseCurrency: body.baseCurrency, locale: body.locale, timezone: body.timezone, country: body.country ?? null },
+        metadata: {
+          baseCurrency: body.baseCurrency, locale: body.locale, timezone: body.timezone, country: body.country ?? null,
+          addressFields: body.address ? ADDRESS_FIELDS.filter((f) => body.address![f] !== null) : [],
+        },
         ...meta(request),
       });
       return (await organizationsOf(tx, me.id, id))[0]!;
@@ -266,10 +295,17 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       .select({
         country: organization.country, baseCurrency: organization.baseCurrency, timezone: organization.timezone,
         locale: organization.locale, countryPackId: organization.countryPackId, countryPackVersion: organization.countryPackVersion,
+        addressLine1: organization.addressLine1, addressLine2: organization.addressLine2, addressCity: organization.addressCity,
+        addressRegion: organization.addressRegion, addressPostalCode: organization.addressPostalCode,
       })
       .from(organization).where(eq(organization.id, tenantId));
     if (!o) throw notFound();
-    return { ...o, baseCurrencyLocked: await baseCurrencyLocked(tx, tenantId) };
+    const { addressLine1, addressLine2, addressCity, addressRegion, addressPostalCode, ...rest } = o;
+    return {
+      ...rest,
+      baseCurrencyLocked: await baseCurrencyLocked(tx, tenantId),
+      address: addressOf({ addressLine1, addressLine2, addressCity, addressRegion, addressPostalCode }),
+    };
   }
 
   app.get('/v1/organizations/:id/settings', async (request) =>
@@ -281,10 +317,21 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       // Satır kilidi: eşzamanlı iki ayar değişikliği denetim kaydında doğru "önce" değerini görür.
       await tx.execute(sql`select id from organization where id = ${ctx.tenantId}::uuid for update`);
       const before = await settingsOf(tx, ctx.tenantId);
-      const changes: Record<string, { from: string | null; to: string | null }> = {};
+      const changes: Record<string, { from: string | null; to: string | null } | { fields: string[] }> = {};
       for (const key of ['country', 'baseCurrency', 'timezone', 'locale'] as const) {
         const to = body[key];
         if (to !== undefined && to !== before[key]) changes[key] = { from: before[key], to };
+      }
+      // Adres: denetim kaydına değer değil, yalnız değişen alanların adları yazılır (K147).
+      let addressSet: ReturnType<typeof addressColumns> | null = null;
+      if (body.address !== undefined) {
+        const next = body.address ?? EMPTY_ADDRESS;
+        const prev = before.address ?? EMPTY_ADDRESS;
+        const fields = ADDRESS_FIELDS.filter((f) => next[f] !== prev[f]);
+        if (fields.length > 0) {
+          changes.address = { fields };
+          addressSet = addressColumns(next);
+        }
       }
       if (changes.baseCurrency && before.baseCurrencyLocked) {
         throw new HttpError(409, 'base_currency_locked', 'the base currency cannot change after entries or documents exist');
@@ -295,6 +342,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         if (changes.baseCurrency) set.baseCurrency = body.baseCurrency!;
         if (changes.timezone) set.timezone = body.timezone!;
         if (changes.locale) set.locale = body.locale!;
+        if (addressSet) Object.assign(set, addressSet);
         await tx.update(organization).set(set).where(eq(organization.id, ctx.tenantId));
         await audit(tx, {
           tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'organization.settings_changed',

@@ -15,7 +15,7 @@ const orgId = '7c4f6b2e-9a51-4d3e-8f60-2b1a9c8d7e6f';
 
 test('sends JSON with cookies and validates the response', async () => {
   const seen: Seen[] = [];
-  const org = { id: orgId, displayName: 'Acme', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'UTC', country: null, countryPackId: null, countryPackVersion: null, role: 'owner' };
+  const org = { id: orgId, displayName: 'Acme', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'UTC', country: null, countryPackId: null, countryPackVersion: null, address: null, role: 'owner' };
   const client = createClient({ baseUrl: '/api', fetch: fakeFetch(200, org, seen) });
   const result = await client.createOrganization({ displayName: 'Acme', baseCurrency: 'USD', locale: 'en', timezone: 'UTC' });
   assert.deepEqual(result, org);
@@ -77,4 +77,12 @@ test('the contract bounds amount digits and dates', async () => {
   assert.equal(Amount.safeParse('9999999999999999.00').success, false);
   assert.ok(IsoDate.safeParse('2026-11-28').success);
   for (const d of ['0000-01-01', '1899-12-31', '2201-01-01']) assert.equal(IsoDate.safeParse(d).success, false, d);
+});
+
+test('an organization from an older API without the address field reads as address null (K147)', async () => {
+  const old = { id: orgId, displayName: 'Old', legalName: null, baseCurrency: 'USD', locale: 'en', timezone: 'Europe/Kiev', country: null, countryPackId: null, countryPackVersion: null, role: 'viewer' };
+  const client = createClient({ baseUrl: '', fetch: fakeFetch(200, old) });
+  const o = await client.getOrganization(orgId);
+  assert.equal(o.address, null);
+  assert.equal(o.timezone, 'Europe/Kiev');
 });

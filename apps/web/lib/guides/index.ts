@@ -85,11 +85,11 @@ export const guideMeta: GuideMeta[] = [
   },
   {
     id: 'team-roles',
-    routes: [ORG, 'invitations/accept'],
+    routes: [ORG, `${ORG}/team`, 'invitations/accept'],
     features: ['teams'],
     evidence: [
       { file: 'apps/api/src/permissions.ts', includes: "'ledger.write': bookkeepers" },
-      { file: 'apps/web/components/organization-detail.tsx', includes: "const invitable = ['admin', 'accountant', 'member', 'viewer']" },
+      { file: 'apps/web/components/organization-team.tsx', includes: "const invitable = ['admin', 'accountant', 'member', 'viewer']" },
     ],
   },
   { id: 'security-2fa', routes: ['account/security', 'sign-in', 'forgot-password'], features: ['two-factor'], evidence: [] },

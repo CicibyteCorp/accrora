@@ -20,7 +20,7 @@ export const guidesEn: GuideContent = {
       {
         heading: 'Set up your first organization',
         steps: [
-          'After signing in, use the {{org.create.title}} form on the {{nav.organizations}} page.',
+          'After signing in, press {{org.new.button}} on the {{nav.organizations}} page; in the window that opens, enter the company name, country, address and time zone.',
           'Enter a {{org.create.displayName}} and, if you like, a {{org.create.legalName}}.',
           'Choose a {{org.region.country}}. The {{org.create.baseCurrency}} and {{org.region.timezone}} are suggested from the country; you can change them.',
           'Choose the {{org.region.language}} and press {{org.create.submit}}.',
@@ -242,7 +242,7 @@ export const guidesEn: GuideContent = {
       {
         heading: 'Send an invitation',
         steps: [
-          'See the {{org.members.title}} list on the organization {{app.nav.overview}} page.',
+          'See the {{org.members.title}} list on the organization {{app.nav.team}} page; invitations are sent only from this page.',
           'Under {{org.invite.title}}, enter the {{org.invite.email}}, choose a {{org.invite.role}} and press {{org.invite.submit}}.',
           'In {{org.invitations.title}}, send an invitation again with {{org.invitations.resend}} or withdraw it with {{org.invitations.revoke}}.',
           'The invited person signs in with the invited email address and presses {{invite.accept.submit}} from the link in the email.',

@@ -29,6 +29,32 @@ export const TimeZone = z.string().max(64).refine((zone) => isValidTimeZone(zone
 /** Arayüz/belge dili, BCP 47 (K129): şimdilik tr, en. */
 export const UiLanguage = z.enum(uiLanguages);
 
+// Şirket adresi (K147): ülke ayrı alan (`country`). Denetim, biçim/yön/sıfır genişlikli karakter yok; boş metin null.
+const UNSAFE_TEXT = /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069\ufeff]/;
+const addressPart = (max: number) => z.string().max(max * 2)
+  .refine((v) => !UNSAFE_TEXT.test(v), { message: 'invalid characters' })
+  .transform((v) => v.trim())
+  .refine((v) => v.length <= max, { message: 'too long' })
+  .transform((v) => (v === '' ? null : v))
+  .nullable()
+  .optional()
+  .transform((v) => v ?? null);
+export const AddressInput = z.strictObject({
+  line1: addressPart(200),
+  line2: addressPart(200),
+  city: addressPart(100),
+  region: addressPart(100),
+  postalCode: addressPart(20),
+});
+export const Address = z.object({
+  line1: z.string().nullable(),
+  line2: z.string().nullable(),
+  city: z.string().nullable(),
+  region: z.string().nullable(),
+  postalCode: z.string().nullable(),
+});
+export type Address = z.infer<typeof Address>;
+
 export const Organization = z.object({
   id: z.uuid(),
   displayName: z.string(),
@@ -40,6 +66,8 @@ export const Organization = z.object({
   /** Ülke paketi kancası (K132): henüz paket yok, ikisi de null. */
   countryPackId: z.string().nullable(),
   countryPackVersion: z.string().nullable(),
+  /** Yapılandırılmış adres; eski organizasyonlarda ve hiç girilmediyse null; adres alanı olmayan eski API yanıtı da null (K147). */
+  address: Address.nullable().default(null),
   role: Role,
 });
 export type Organization = z.infer<typeof Organization>;
@@ -52,6 +80,8 @@ export const CreateOrganizationBody = z.object({
   timezone: TimeZone,
   /** Eski istemciler göndermeyebilir (K133); gönderilirse ISO 3166-1 alpha-2 veya null. */
   country: CountryCode.nullable().optional(),
+  /** İsteğe bağlı (K147); eski istemciler göndermez. */
+  address: AddressInput.nullable().optional(),
 });
 export type CreateOrganizationBody = z.infer<typeof CreateOrganizationBody>;
 
@@ -70,6 +100,7 @@ export const UpdateOrganizationSettingsBody = z
     baseCurrency: CurrencyCode.optional(),
     timezone: TimeZone.optional(),
     locale: UiLanguage.optional(),
+    address: AddressInput.nullable().optional(),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), 'nothing to update');
 export type UpdateOrganizationSettingsBody = z.infer<typeof UpdateOrganizationSettingsBody>;
@@ -83,6 +114,7 @@ export const OrganizationSettings = z.object({
   countryPackVersion: z.string().nullable(),
   /** Kayıt veya belge varsa ana para birimi değişmez (API 409 ve veritabanı tetikleyicisi). */
   baseCurrencyLocked: z.boolean(),
+  address: Address.nullable().default(null),
 });
 export type OrganizationSettings = z.infer<typeof OrganizationSettings>;
 

@@ -15,7 +15,7 @@ test('the spam folder note exists in both languages', () => {
 });
 
 test('every screen that sends an email shows the note', async () => {
-  for (const file of ['sign-up-form.tsx', 'resend-verification.tsx', 'forgot-password-form.tsx', 'organization-detail.tsx']) {
+  for (const file of ['sign-up-form.tsx', 'resend-verification.tsx', 'forgot-password-form.tsx', 'organization-team.tsx']) {
     const src = await readFile(new URL(`../components/${file}`, import.meta.url), 'utf8');
     assert.match(src, /<SpamNote\b|'auth\.checkSpam'/, file);
   }

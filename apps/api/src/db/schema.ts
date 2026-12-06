@@ -146,6 +146,12 @@ export const organization = pgTable(
     /** Gelecekteki ülke paketi kancası (K132): paket yok, null. Uygulama rolü yazamaz. */
     countryPackId: text('country_pack_id'),
     countryPackVersion: text('country_pack_version'),
+    /** Yapılandırılmış adres (K147); hepsi isteğe bağlı, eski organizasyonlarda null. Ülke `country` sütunudur. */
+    addressLine1: text('address_line1'),
+    addressLine2: text('address_line2'),
+    addressCity: text('address_city'),
+    addressRegion: text('address_region'),
+    addressPostalCode: text('address_postal_code'),
     status: text('status').notNull().default('active'),
     createdBy: text('created_by').notNull().references(() => authUser.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
@@ -172,6 +178,13 @@ export const organization = pgTable(
       sql`(${t.countryPackId} is null) = (${t.countryPackVersion} is null) and (${t.countryPackId} is null or ${t.countryPackId} ~ '^[a-z]{2}(-[a-z0-9]{1,20})?$') and (${t.countryPackVersion} is null or ${t.countryPackVersion} ~ '^[0-9A-Za-z.+-]{1,40}$')`,
     ),
     check('organization_display_name_check', sql`length(btrim(${t.displayName})) between 1 and 200`),
+    // Adres parçaları: boş metin yok (null), uzunluk sınırı, denetim/yön/sıfır genişlikli karakter yok (K147).
+    check(
+      'organization_address_check',
+      sql.raw([['address_line1', 200], ['address_line2', 200], ['address_city', 100], ['address_region', 100], ['address_postal_code', 20]]
+        .map(([c, n]) => `(${c} is null or (char_length(${c}) between 1 and ${n} and ${c} = btrim(${c}) and ${c} !~ '[[:cntrl:]\\u200b-\\u200f\\u2028\\u2029\\u202a-\\u202e\\u2066-\\u2069\\ufeff]'))`)
+        .join(' and ')),
+    ),
     check(
       'organization_status_check',
       sql`${t.status} in ('trial', 'active', 'grace', 'suspended', 'cancelled', 'deletion_requested')`,

@@ -461,14 +461,15 @@ test('amounts are shown in the locale format (TR 1.500,00, EN 1,500.00); inputs 
 
 test('audit log shows translated action names (TR and EN), not raw codes', async ({ page }, info) => {
   const s = await ensureSeed(page, info.project.name);
-  await open(page, `/tr/organizations/${s.org}`);
-  await expect(page.locator('[data-action="organization.created"]')).toHaveText('Organizasyon oluşturuldu');
-  await expect(page.locator('[data-action="journal.created"]').first()).toHaveText('Yevmiye kaydı oluşturuldu');
+  // Tam denetim kaydı ekip sayfasında (K149); genel bakışta yalnız son hareketler.
+  await open(page, `/tr/organizations/${s.org}/team`);
+  await expect(page.locator('table [data-action="organization.created"]')).toHaveText('Organizasyon oluşturuldu');
+  await expect(page.locator('table [data-action="journal.created"]').first()).toHaveText('Yevmiye kaydı oluşturuldu');
   const raw = await page.locator('[data-action]').evaluateAll((els) => els.filter((e) => /^[a-z_]+\.[a-z_]+$/.test(e.textContent?.trim() ?? '')).map((e) => e.textContent));
   expect(raw).toEqual([]);
-  await open(page, `/en/organizations/${s.org}`);
-  await expect(page.locator('[data-action="organization.created"]')).toHaveText('Organization created');
-  await expect(page.locator('[data-action="journal.created"]').first()).toHaveText('Journal entry created');
+  await open(page, `/en/organizations/${s.org}/team`);
+  await expect(page.locator('table [data-action="organization.created"]')).toHaveText('Organization created');
+  await expect(page.locator('table [data-action="journal.created"]').first()).toHaveText('Journal entry created');
 });
 
 test('table headers are not force-uppercased and align with their columns; report section headings are left-aligned', async ({ page }, info) => {

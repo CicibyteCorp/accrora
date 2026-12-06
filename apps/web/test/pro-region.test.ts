@@ -16,7 +16,16 @@ const fn = <T extends (...a: never[]) => unknown>(name: string): T => {
   assert.equal(typeof f, 'function', `@accrora/core exports ${name}`);
   return f as T;
 };
-const zones = (): string[] => ['UTC', ...Intl.supportedValuesOf('timeZone')];
+const zones = (): string[] => fn<(keep?: readonly string[]) => string[]>('availableTimeZones')();
+
+test('the picker lists canonical IANA names (Asia/Kolkata, Europe/Kyiv), not legacy runtime aliases; a stored old name is kept', () => {
+  const list = zones();
+  assert.equal(list[0], 'UTC');
+  for (const z of ['Asia/Kolkata', 'Europe/Kyiv', 'America/New_York', 'Europe/Istanbul']) assert.ok(list.includes(z), z);
+  for (const z of ['Asia/Calcutta', 'Europe/Kiev', 'Asia/Saigon']) assert.ok(!list.includes(z), z);
+  assert.equal(new Set(list).size, list.length);
+  assert.ok(fn<(keep?: readonly string[]) => string[]>('availableTimeZones')(['Europe/Kiev']).includes('Europe/Kiev'));
+});
 
 test('country + state suggests the zone: US + DE gives America/New_York; the country default stays for others', () => {
   const suggest = fn<(country: string, region?: string | null) => string | null>('suggestTimeZone');
@@ -85,11 +94,16 @@ test('the time zone picker is searchable and shows city, country, IANA name and 
 test('organizations list: cards with initials, role and currency; the create form opens in an accessible dialog', async () => {
   const src = await read('components/organizations.tsx');
   assert.match(src, /RegionFields/);
-  assert.match(src, /role="dialog"/);
-  assert.match(src, /aria-modal="true"/);
-  assert.match(src, /aria-labelledby=/);
-  assert.match(src, /Escape/);
+  assert.match(src, /<Dialog\b/);
   assert.match(src, /aria-haspopup="dialog"/);
+  assert.match(src, /returnFocus=\{newButton\}/);
+  const dialog = await read('components/app/dialog.tsx');
+  assert.match(dialog, /role="dialog"/);
+  assert.match(dialog, /aria-modal="true"/);
+  assert.match(dialog, /aria-labelledby=/);
+  assert.match(dialog, /'Escape'/);
+  assert.match(dialog, /'Tab'/);
+  assert.doesNotMatch(dialog, /style=\{|dangerouslySetInnerHTML/);
   assert.match(src, /OrgAvatar/);
   assert.doesNotMatch(src, /style=\{|dangerouslySetInnerHTML/);
   const avatar = await read('components/app/org-avatar.tsx');

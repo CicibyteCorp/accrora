@@ -20,7 +20,7 @@ export const guidesTr: GuideContent = {
       {
         heading: 'İlk organizasyonu kurma',
         steps: [
-          'Girişten sonra {{nav.organizations}} sayfasındaki {{org.create.title}} formunu kullanın.',
+          'Girişten sonra {{nav.organizations}} sayfasında {{org.new.button}} düğmesine basın; açılan pencerede şirketin adını, ülkesini, adresini ve saat dilimini girin.',
           '{{org.create.displayName}} ve isterseniz {{org.create.legalName}} girin.',
           '{{org.region.country}} seçin. {{org.create.baseCurrency}} ve {{org.region.timezone}} ülkeye göre önerilir; öneriyi değiştirebilirsiniz.',
           '{{org.region.language}} seçip {{org.create.submit}} düğmesine basın.',
@@ -242,7 +242,7 @@ export const guidesTr: GuideContent = {
       {
         heading: 'Davet gönderme',
         steps: [
-          'Organizasyonun {{app.nav.overview}} sayfasında {{org.members.title}} listesini görün.',
+          'Organizasyonun {{app.nav.team}} sayfasında {{org.members.title}} listesini görün; davetler yalnız bu sayfada gönderilir.',
           '{{org.invite.title}} bölümünde {{org.invite.email}} ve {{org.invite.role}} seçip {{org.invite.submit}} düğmesine basın.',
           '{{org.invitations.title}} listesinden daveti {{org.invitations.resend}} ile yeniden gönderin veya {{org.invitations.revoke}} ile geri çekin.',
           'Davet edilen kişi davet edilen e-posta adresiyle giriş yapar ve e-postadaki bağlantıda {{invite.accept.submit}} düğmesine basar.',

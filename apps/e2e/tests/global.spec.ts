@@ -73,7 +73,9 @@ for (const locale of ['tr', 'en'] as const) {
     await ensureSeed(page, info.project.name);
     await page.goto(`/${locale}/organizations`);
     await page.waitForLoadState('networkidle');
-    const form = page.locator('form').filter({ has: page.locator('select[name="country"]') });
+    // Kurulum formu "Yeni şirket" penceresinde (K148).
+    await page.getByRole('button', { name: locale === 'tr' ? 'Yeni şirket' : 'New company' }).click();
+    const form = page.getByRole('dialog').locator('form');
     await expect(form.locator('select[name="timezone"]')).toHaveValue('UTC');
     await expect(form.getByText(TEXT[locale].pack)).toBeVisible();
     await form.locator('input[name="displayName"]').fill(`Kaisha ${locale}`);

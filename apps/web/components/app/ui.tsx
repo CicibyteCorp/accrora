@@ -52,9 +52,10 @@ export function TableScroll({ label, children }: { label: string; children: Reac
 }
 
 /** Sayfa başlığı: h1, isteğe bağlı açıklama satırı ve sağda sayfanın kendi eylemleri. */
-export function PageHead({ title, meta, actions }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode }) {
+export function PageHead({ title, meta, actions, icon }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode; icon?: ReactNode }) {
   return (
     <div className="za-head">
+      {icon ? <div className="za-head-icon">{icon}</div> : null}
       <div className="za-head-text">
         <h1>{title}</h1>
         {meta}

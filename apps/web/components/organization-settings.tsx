@@ -6,10 +6,10 @@ import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, type OrganizationSettings } from '@accrora/api-client';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
-import { RegionFields, type RegionValues } from './region-fields.tsx';
+import { addressPayload, addressValues, RegionFields, type RegionValues } from './region-fields.tsx';
 
 function toValues(s: OrganizationSettings): RegionValues {
-  return { country: s.country ?? '', baseCurrency: s.baseCurrency, timezone: s.timezone, locale: s.locale === 'en' ? 'en' : 'tr' };
+  return { country: s.country ?? '', baseCurrency: s.baseCurrency, timezone: s.timezone, locale: s.locale === 'en' ? 'en' : 'tr', address: addressValues(s.address) };
 }
 
 export function OrganizationSettingsPanel({ locale, id }: { locale: Locale; id: string }) {
@@ -42,6 +42,7 @@ export function OrganizationSettingsPanel({ locale, id }: { locale: Locale; id: 
         country: values.country || null,
         timezone: values.timezone,
         locale: values.locale,
+        address: addressPayload(values.address),
         ...(settings.baseCurrencyLocked || values.baseCurrency === settings.baseCurrency ? {} : { baseCurrency: values.baseCurrency }),
       });
       setSettings(s);

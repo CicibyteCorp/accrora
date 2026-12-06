@@ -295,7 +295,7 @@ test('side menu items and the active item (aria-current) follow the path', T, as
   const overview = appNav('en', base);
   assert.ok(overview.org, 'org section inside an organization');
   assert.deepEqual(overview.org.map((i) => i.href), [
-    base, `${base}/documents`, `${base}/invoices`, `${base}/bills`, `${base}/contacts`, `${base}/accounts`,
+    base, `${base}/team`, `${base}/documents`, `${base}/invoices`, `${base}/bills`, `${base}/contacts`, `${base}/accounts`,
     `${base}/journal`, `${base}/reports`, `${base}/aging`, `${base}/ledger-settings`,
   ]);
   assert.deepEqual(overview.general.map((i) => i.href), ['/en/organizations', '/en/account/security']);

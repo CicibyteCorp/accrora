@@ -119,7 +119,7 @@ export const verifiedFeatures = [
     evidence: [
       { file: 'apps/api/src/permissions.ts', includes: "'owner', 'admin', 'accountant', 'member', 'viewer'" },
       { file: 'apps/api/src/routes/v1.ts', includes: '/v1/organizations/:id/invitations' },
-      { file: 'apps/web/components/organization-detail.tsx', includes: 'createInvitation' },
+      { file: 'apps/web/components/organization-team.tsx', includes: 'createInvitation' },
     ],
   },
   {
