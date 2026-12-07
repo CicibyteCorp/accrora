@@ -67,7 +67,9 @@ async function pageChecks(base, origin, prod) {
       const external = urls.filter((u) => /^(https?:)?\/\//i.test(u) && !u.startsWith(origin + '/') && u !== origin);
       check(`${p} no external origins`, external.length === 0, external.join(' '));
       const visible = text(html);
-      for (const w of FORBIDDEN) check(`${p} forbidden ${w}`, !w.test(visible));
+      // Tek istisna (K170): gizlilik politikasının rehber bölümündeki kurucu onaylı olumsuz cümle; yalnız bu tam cümle çıkarılır.
+      const checked = visible.replace('Accrora aracı değildir, ücret veya komisyon almaz.', '');
+      for (const w of FORBIDDEN) check(`${p} forbidden ${w}`, !w.test(checked));
       if (s.startsWith('guides/')) {
         for (const w of GUIDE_FORBIDDEN) check(`${p} guide forbidden ${w}`, !w.test(visible));
         check(`${p} guide report link`, html.includes(`href="/${l}/support/new?type=correction&amp;ref=guide%3A${s.slice(7)}"`));
