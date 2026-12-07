@@ -351,7 +351,8 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [x] Play Console (2026-12-07, kurucu onayıyla): gizlilik adresi, reklam, resmi kurum, finans, sağlık, reklam kimliği, kategori İş, iletişim; TR/EN mağaza girişi **taslak**; veri güvenliği **taslak**
 - [x] Hesap silme sayfası `/tr/account-deletion`, `/en/account-deletion` (kurucu onaylı metin; 2026-12-07: web 125, api 707, site duman 4224, Playwright 139 geçti / 5 atlandı)
 - [x] Play Console (2026-12-07, kurucu onayıyla): mağaza girişi kaydedildi, içerik derecelendirme (IARC), tacir beyanı + koşullar adresi, üretimde 178 ülke/bölge, sürüm notu; veri güvenliği yanıtları girildi (**taslak**, hedef kitle bekliyor)
-- [ ] Kurucu: inceleyici hesabı ve oturum açma bilgileri, AAB yükleme. Sonra: hedef kitle (18+), veri güvenliğini kaydetme, incelemeye gönderme
+- [x] AAB yüklendi (kurucu), sürüm notları TR/EN, üretim sürümü kaydedildi (2026-12-07); yayın özetinde 11 değişiklik bekliyor
+- [ ] Kurucu: inceleyici hesabı ve oturum açma bilgileri. Sonra: hedef kitle (18+), veri güvenliğini kaydetme, incelemeye gönderme (şu an engelleyen iki sorun bunlar)
 - [ ] Gizlilik politikasına mobil cümleleri (kurucu onayı)
 
 Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. 
