@@ -255,6 +255,7 @@ DECLARE
   v_debit_amount bigint;
   v_credit_amount bigint;
   v_tax bigint;
+  v_lines integer;
 BEGIN
   -- Ters kayıt belgenin kaynak bağlantısını taşır ama belgeye ait değildir; aynalığı defter motoru zorlar.
   IF NEW.status <> 'posted' OR NEW.entry_type = 'reversal' THEN
@@ -280,7 +281,12 @@ BEGIN
     v_credit := v_doc.category_account_id; v_credit_amount := v_doc.amount_minor - v_doc.tax_minor;
     v_tax := -v_doc.tax_minor;
   END IF;
-  IF (SELECT count(*) FROM public.journal_line l WHERE l.tenant_id = NEW.tenant_id AND l.entry_id = NEW.id) <> CASE WHEN v_doc.tax_minor > 0 THEN 3 ELSE 2 END
+  -- PL/pgSQL IF koşulunda CASE … THEN kullanılamaz (IF'in THEN'i sanılır): beklenen satır sayısı ayrı değişkende.
+  v_lines := 2;
+  IF v_doc.tax_minor > 0 THEN
+    v_lines := 3;
+  END IF;
+  IF (SELECT count(*) FROM public.journal_line l WHERE l.tenant_id = NEW.tenant_id AND l.entry_id = NEW.id) <> v_lines
      OR NOT EXISTS (SELECT 1 FROM public.journal_line l WHERE l.tenant_id = NEW.tenant_id AND l.entry_id = NEW.id
                      AND l.account_id = v_debit AND l.amount_minor = v_debit_amount)
      OR NOT EXISTS (SELECT 1 FROM public.journal_line l WHERE l.tenant_id = NEW.tenant_id AND l.entry_id = NEW.id

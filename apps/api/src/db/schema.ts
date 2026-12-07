@@ -497,7 +497,7 @@ export const ledgerDocument = pgTable(
     // G3 (0033): amountMinor brüttür; vergi ayrı, net = brüt − vergi. Sürüme sabitli (K175).
     taxRateVersionId: uuid('tax_rate_version_id'),
     taxAccountId: uuid('tax_account_id'),
-    taxMinor: bigint('tax_minor', { mode: 'bigint' }).notNull().default(0n),
+    taxMinor: bigint('tax_minor', { mode: 'bigint' }).notNull().default(sql`0`),
     taxComputedMinor: bigint('tax_computed_minor', { mode: 'bigint' }),
     idempotencyKey: text('idempotency_key'),
     requestHash: text('request_hash'),
