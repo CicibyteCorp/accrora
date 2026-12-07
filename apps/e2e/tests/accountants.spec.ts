@@ -7,10 +7,9 @@
 //  - ekran görüntüleri: kayıt türü, müşteri paneli, rehber listesi, profil düzenleme (TR masaüstü, EN mobil)
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
-const outbox = process.env.ACCRORA_MAIL_OUTBOX_DIR ?? '/tmp/accrora-e2e-outbox';
 const BASE = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8060';
 const PASSWORD = 'accountants spec password 2026';
 const shots = process.env.E2E_SHOTS_DIR ?? 'test-results/shots';
@@ -36,26 +35,6 @@ async function noOverflow(page: Page) {
 async function axe(page: Page, found: string[]) {
   const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
   for (const v of result.violations) found.push(`${page.url()}: ${v.id} (${v.impact}) ×${v.nodes.length} ${v.nodes.slice(0, 2).map((n) => n.target.join(' ')).join(' | ')}`);
-}
-
-async function verificationLink(email: string): Promise<string> {
-  for (let i = 0; i < 50; i++) {
-    for (const f of (await readdir(outbox).catch(() => [])).sort().reverse()) {
-      const mail = JSON.parse(await readFile(join(outbox, f), 'utf8')) as { to: string; text: string };
-      const link = mail.to === email ? mail.text.match(/https?:\/\/\S+verify-email\S+/)?.[0] : undefined;
-      if (link) return link;
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error(`no verification mail for ${email}`);
-}
-
-async function register(page: Page, email: string, accountType: string) {
-  const api = page.request;
-  expect((await api.post('/api/auth/sign-up/email', { headers: { origin: BASE }, data: { email, password: PASSWORD, name: 'Ayşe Defter', accountType } })).ok()).toBe(true);
-  const link = new URL(await verificationLink(email));
-  expect((await api.post('/api/auth/verify-email', { headers: { origin: BASE }, data: { token: new URLSearchParams(link.hash.slice(1)).get('token'), password: PASSWORD } })).ok()).toBe(true);
-  expect((await api.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
 }
 
 const shotFor = (locale: string, project: string) => (locale === 'tr' && project === 'desktop') || (locale === 'en' && project === 'mobile');
@@ -86,7 +65,9 @@ test('client panel, profile edit, publish, public directory with filters, unpubl
   const found: string[] = [];
   await mkdir(shots, { recursive: true });
   const stamp = `${info.project.name}-${Date.now()}`;
-  await register(page, `g2-${stamp}@example.test`, 'accountant');
+  // Önceden açılmış muhasebeci hesabı (seed-platform-admins.ts): genel e-posta sınırı tüketilmez.
+  expect((await page.request.post('/api/auth/sign-in/email', { headers: { origin: BASE }, data: { email: `g2-${info.project.name}@example.test`, password: PASSWORD } })).ok()).toBe(true);
+  expect((await (await page.request.get('/api/v1/me')).json()).user.accountType).toBe('accountant');
   const org = await page.request.post('/api/v1/organizations', { headers: { origin: BASE }, data: { displayName: `Client ${stamp}`, baseCurrency: 'TRY', locale: 'tr', timezone: 'Europe/Istanbul', country: 'TR' } });
   expect(org.status()).toBe(201);
   const orgId = (await org.json()).id as string;

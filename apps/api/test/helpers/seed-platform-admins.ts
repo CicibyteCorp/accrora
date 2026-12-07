@@ -22,7 +22,14 @@ try {
     await client.query(`insert into auth_account (id, account_id, provider_id, user_id, password) values ($1, $2, 'credential', $2, $3)`,
       [`${id}-acc`, id, await hashPassword(password)]);
   }
+  // G2 (accountants.spec.ts, K156): muhasebeci türünde, yönetici OLMAYAN iki hesap. Önceden açılır ki uçtan uca koşu
+  // genel saatlik e-posta sınırına (60) bir doğrulama e-postası daha eklemesin; kayıt formunun tür seçimi ayrı testte.
+  for (const [id, email] of [['E2eG2AccountantDesktop0000000005', 'g2-desktop@example.test'], ['E2eG2AccountantMobile00000000006', 'g2-mobile@example.test']]) {
+    await client.query(`insert into auth_user (id, name, email, email_verified, account_type) values ($1, 'Ayşe Defter', $2, true, 'accountant')`, [id, email]);
+    await client.query(`insert into auth_account (id, account_id, provider_id, user_id, password) values ($1, $2, 'credential', $2, $3)`,
+      [`${id}-acc`, id, await hashPassword('accountants spec password 2026')]);
+  }
 } finally {
   await client.end();
 }
-console.log(`seeded ${accounts.length} platform admin accounts`);
+console.log(`seeded ${accounts.length} platform admin accounts and 2 G2 accountant accounts`);
