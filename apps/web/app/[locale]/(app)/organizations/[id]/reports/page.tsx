@@ -13,6 +13,9 @@ export default async function Page({ params, searchParams }: {
   const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : undefined);
   const from = one(q.from);
   const to = one(q.to);
-  return <ReportsScreen locale={locale} id={p.id} initialTab={one(q.tab) === 'tax' ? 'tax' : undefined}
-    initialFrom={from && DATE.test(from) ? from : undefined} initialTo={to && DATE.test(to) ? to : undefined} />;
+  const asOf = one(q.asOf);
+  const tab = one(q.tab);
+  return <ReportsScreen locale={locale} id={p.id} initialTab={tab === 'tax' || tab === 'fx' ? tab : undefined}
+    initialFrom={from && DATE.test(from) ? from : undefined} initialTo={to && DATE.test(to) ? to : undefined}
+    initialAsOf={asOf && DATE.test(asOf) ? asOf : undefined} />;
 }

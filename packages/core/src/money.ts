@@ -90,7 +90,8 @@ export function add(left: Money, right: Money): Money {
   return money(left.minor + right.minor, left.currency);
 }
 
-function divideRounded(numerator: bigint, denominator: bigint, mode: RoundingMode): bigint {
+/** Tam sayı bölmesini yuvarlar (pozitif payda). 'half-up' sıfırdan uzağa, 'half-even' bankacı yuvarlaması. Tek yuvarlama noktası (A4). */
+export function divideRounded(numerator: bigint, denominator: bigint, mode: RoundingMode): bigint {
   const sign = numerator < 0n ? -1n : 1n;
   const magnitude = numerator * sign;
   const quotient = magnitude / denominator;

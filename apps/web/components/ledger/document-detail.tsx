@@ -6,6 +6,7 @@ import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { formatAmount } from '../../lib/app/format.ts';
 import { PageHead, StatusBadge } from '../app/ui.tsx';
+import { showFxRate } from './invoicing.tsx';
 import { Amount, errorText, today } from './common.tsx';
 
 export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id: string; documentId: string }) {
@@ -43,6 +44,11 @@ export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id:
         )}
       />
       {doc.description && <p>{doc.description}</p>}
+      {doc.exchangeRate && doc.baseAmount && (
+        <p className="card" data-testid="doc-fx">
+          {t(locale, 'fx.rateView')}: 1 {doc.currency} = {showFxRate(locale, doc.exchangeRate)} · <Amount locale={locale} value={doc.baseAmount} />
+        </p>
+      )}
       {doc.tax && (
         <p className="card" data-testid="doc-tax">
           {t(locale, 'tax.doc.net')}: <Amount locale={locale} value={doc.tax.net} /> · {doc.tax.name} ({doc.tax.rate}%): <Amount locale={locale} value={doc.tax.amount} />

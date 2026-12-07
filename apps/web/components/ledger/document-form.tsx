@@ -2,7 +2,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import type { Account, Contact, LedgerDocument, TaxRate } from '@accrora/api-client';
-import { money, parseMoney, taxExclusive, taxInclusive, toDecimalString } from '@accrora/core';
+import { convertToBase, money, parseExchangeRate, parseMoney, supportedCurrencies, taxExclusive, taxInclusive, toDecimalString } from '@accrora/core';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { PageHead } from '../app/ui.tsx';
@@ -29,15 +29,20 @@ export function DocumentForm({ locale, id, kind, documentId }: { locale: Locale;
   const [rateId, setRateId] = useState('');
   const [mode, setMode] = useState<'exclusive' | 'inclusive'>('exclusive');
   const [override, setOverride] = useState('');
+  // G4 (K180): belge para birimi ve elle girilen kur; ana para biriminde kur alanı yok.
+  const [baseCurrency, setBaseCurrency] = useState('');
+  const [fxRate, setFxRate] = useState('');
 
   useEffect(() => {
     api.listAccounts(id).then((a) => setAccounts(a.filter((x) => x.status === 'active')), () => {});
     api.listContacts(id).then((c) => setContacts(c.filter((x) => x.status === 'active')), () => {});
     api.ledgerSettings(id).then((s) => setRequireApproval(s.requireApproval), () => {});
     api.listTaxRates(id).then((r) => setRates(r.filter((x) => x.status === 'active')), () => {});
-    api.getOrganization(id).then((o) => setCurrency(o.baseCurrency), () => {});
+    api.getOrganization(id).then((o) => { setBaseCurrency(o.baseCurrency); if (!documentId) setCurrency(o.baseCurrency); }, () => {});
     if (documentId) api.getDocument(id, documentId).then((d) => {
       setExisting(d);
+      setCurrency(d.currency);
+      setFxRate(d.exchangeRate ? (locale === 'tr' ? d.exchangeRate.replace('.', ',') : d.exchangeRate) : '');
       setDate(d.date);
       setAmount(d.amount);
       if (d.tax) {
@@ -50,7 +55,17 @@ export function DocumentForm({ locale, id, kind, documentId }: { locale: Locale;
 
   const docKind = existing?.kind ?? kind;
   const categories = accounts.filter((a) => (docKind === 'expense' ? a.type === 'expense' || ['fixed_asset', 'prepayment'].includes(a.subtype) : a.type === 'income'));
-  const payments = accounts.filter((a) => (docKind === 'expense' ? ['cash_bank', 'credit_card'].includes(a.subtype) : a.subtype === 'cash_bank'));
+  const payments = accounts.filter((a) => (docKind === 'expense' ? ['cash_bank', 'credit_card'].includes(a.subtype) : a.subtype === 'cash_bank')
+    && (!a.currency || a.currency === currency));
+  const foreign = currency !== '' && baseCurrency !== '' && currency !== baseCurrency;
+  const rateOk = (() => { try { return parseExchangeRate(fxRate.trim().replace(',', '.')); } catch { return null; } })();
+  const basePreview = (() => {
+    if (!foreign || !rateOk || !DECIMAL.test(amount.trim())) return null;
+    try {
+      const minor = parseMoney(amount.trim().replace(',', '.'), currency).minor;
+      return formatAmount(locale, toDecimalString(money(convertToBase(minor, currency, baseCurrency, rateOk), baseCurrency)));
+    } catch { return null; }
+  })();
   const people = contacts.filter((c) => c.kind === 'both' || c.kind === (docKind === 'expense' ? 'vendor' : 'customer'));
 
   const preview = (() => {
@@ -82,12 +97,14 @@ export function DocumentForm({ locale, id, kind, documentId }: { locale: Locale;
       categoryAccountId: String(form.get('categoryAccountId')),
       paymentAccountId: String(form.get('paymentAccountId')),
       ...(rateId ? { taxRateId: rateId, taxMode: mode, ...(DECIMAL.test(override.trim()) ? { taxAmount: override.trim().replace(',', '.') } : {}) } : {}),
+      ...(foreign && rateOk ? { exchangeRate: rateOk } : {}),
     };
+    if (foreign && !rateOk) { setError(t(locale, 'ledger.error.invalid_exchange_rate')); return; }
     setBusy(true);
     try {
       const doc = existing
         ? await api.updateDocument(id, existing.id, { ...common, ...(!rateId && existing.tax ? { taxRateId: null } : {}), reference: reference || null, contactId: contactId || null })
-        : await api.createDocument(id, { kind: docKind, ...common, ...(reference ? { reference } : {}), ...(contactId ? { contactId } : {}), post: post && !requireApproval });
+        : await api.createDocument(id, { kind: docKind, ...common, ...(currency ? { currency } : {}), ...(reference ? { reference } : {}), ...(contactId ? { contactId } : {}), post: post && !requireApproval });
       router.push(`/${locale}/organizations/${id}/documents/${doc.id}`);
     } catch (e) {
       setError(errorText(locale, e));
@@ -103,7 +120,17 @@ export function DocumentForm({ locale, id, kind, documentId }: { locale: Locale;
       <PageHead title={t(locale, docKind === 'expense' ? 'doc.newExpense' : 'doc.newIncome')} />
       <form className="stack card" onSubmit={(e) => void onSubmit(e, submitPost)} data-testid="document-form">
         <label>{t(locale, 'doc.date')}<input type="date" name="date" required value={date} onChange={(e) => setDate(e.target.value)} data-testid="doc-date" /></label>
+        <label>{t(locale, 'fx.currency')}
+          <select value={currency} disabled={!!existing} onChange={(e) => setCurrency(e.target.value)} data-testid="doc-currency">
+            {supportedCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
+          </select></label>
         <label>{t(locale, 'doc.amount')}<input name="amount" inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} data-testid="doc-amount" /></label>
+        {foreign && (
+          <label>{t(locale, 'fx.rate', { currency, base: baseCurrency })}
+            <input value={fxRate} inputMode="decimal" required onChange={(e) => setFxRate(e.target.value)} data-testid="doc-rate" />
+            <span className="muted">{t(locale, 'fx.rateHint')}{basePreview ? ` · ${t(locale, 'fx.baseTotal', { base: baseCurrency })}: ${basePreview} ${baseCurrency}` : ''}</span>
+          </label>
+        )}
         {rates.length > 0 && (
           <fieldset className="stack">
             <legend>{t(locale, 'tax.line.rate')}</legend>

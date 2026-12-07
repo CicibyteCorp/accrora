@@ -1,6 +1,6 @@
 // /v1 API sözleşmesi: sunucu (apps/api) ve istemciler aynı şemaları kullanır.
 import { z } from 'zod';
-import { accountSubtypes, accountTypes, isCountryCode, isSupportedDate, isValidSubtype, isValidTimeZone, SUPPORT_STATUSES, SUPPORT_TYPES, supportedCurrencies, uiLanguages } from '@accrora/core';
+import { accountSubtypes, accountTypes, isCountryCode, parseExchangeRate, isSupportedDate, isValidSubtype, isValidTimeZone, SUPPORT_STATUSES, SUPPORT_TYPES, supportedCurrencies, uiLanguages } from '@accrora/core';
 
 export const roles = ['owner', 'admin', 'accountant', 'member', 'viewer'] as const;
 export const Role = z.enum(roles);
@@ -21,6 +21,19 @@ export const HealthResponse = z.object({ status: z.literal('ok') });
 export const CurrencyCode = z
   .string()
   .refine((code) => supportedCurrencies.includes(code), { message: 'unsupported currency' });
+
+/**
+ * Elle girilen kur (G4, K180): belgenin 1 biriminin ana para birimindeki karşılığı; yalnız kesin ondalık metin (sayı, üs, virgül,
+ * sıfır ve negatif yok; en çok 12 tam ve 10 kesir basamağı). Dış kur servisi yoktur.
+ */
+export const ExchangeRate = z.string().max(32).refine((v) => {
+  try {
+    parseExchangeRate(v);
+    return true;
+  } catch {
+    return false;
+  }
+}, { message: 'exchange rate must be a positive decimal string' });
 
 /** ISO 3166-1 alpha-2 (K126). */
 export const CountryCode = z.string().refine((code) => isCountryCode(code), { message: 'unknown country' });
@@ -257,6 +270,8 @@ export const Account = z.object({
   normalBalance: z.enum(['debit', 'credit']),
   status: z.enum(['active', 'archived']),
   description: z.string().nullable(),
+  /** G4: hesap para birimi (yalnız kasa/banka ve kredi kartı); null = ana para birimi (K184). */
+  currency: z.string().nullable().optional(),
 });
 export type Account = z.infer<typeof Account>;
 
@@ -270,6 +285,7 @@ export const CreateAccountBody = z
     subtype: AccountSubtype,
     isContra: z.boolean().optional(),
     description: z.string().max(500).optional(),
+    currency: CurrencyCode.optional(),
   })
   .refine((v) => isValidSubtype(v.type, v.subtype), { message: 'subtype does not belong to type', path: ['subtype'] });
 export type CreateAccountBody = z.infer<typeof CreateAccountBody>;
@@ -280,6 +296,7 @@ export const UpdateAccountBody = z
     name: z.string().trim().min(1).max(200).optional(),
     subtype: AccountSubtype.optional(),
     description: z.string().max(500).nullable().optional(),
+    currency: CurrencyCode.nullable().optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'nothing to update');
 export type UpdateAccountBody = z.infer<typeof UpdateAccountBody>;
@@ -335,6 +352,10 @@ export const JournalLine = z.object({
   accountName: z.string(),
   amount: DecimalText,
   description: z.string().nullable(),
+  /** G4: yabancı para belgesinden gelen satırda işlem para birimi, tutarı ve kuru (amount ana para birimindedir). */
+  txCurrency: z.string().nullable().optional(),
+  txAmount: DecimalText.nullable().optional(),
+  exchangeRate: z.string().nullable().optional(),
 });
 
 export const EntryStatus = z.enum(['draft', 'pending_approval', 'approved', 'posted']);
@@ -367,12 +388,18 @@ export const LedgerSettings = z.object({
   requireApproval: z.boolean(),
   lockedThrough: IsoDate.nullable(),
   fiscalYearStartMonth: z.number().int().min(1).max(12),
+  /** G4: gerçekleşen kur farkı hesabı (diğer gelir/diğer gider), yoksa null (K183). */
+  fxAccountId: z.uuid().nullable().optional(),
 });
 export type LedgerSettings = z.infer<typeof LedgerSettings>;
 
 export const UpdateLedgerSettingsBody = z
-  .object({ requireApproval: z.boolean().optional(), fiscalYearStartMonth: z.number().int().min(1).max(12).optional() })
-  .refine((v) => v.requireApproval !== undefined || v.fiscalYearStartMonth !== undefined, 'nothing to update');
+  .object({
+    requireApproval: z.boolean().optional(),
+    fiscalYearStartMonth: z.number().int().min(1).max(12).optional(),
+    fxAccountId: z.uuid().nullable().optional(),
+  })
+  .refine((v) => v.requireApproval !== undefined || v.fiscalYearStartMonth !== undefined || v.fxAccountId !== undefined, 'nothing to update');
 export const LockDateBody = z.object({ lockedThrough: IsoDate.nullable(), reason: z.string().trim().min(1).max(500).optional() });
 
 export const AccountLedger = z.object({
@@ -382,6 +409,9 @@ export const AccountLedger = z.object({
     amount: DecimalText, balance: DecimalText,
   })),
   balance: DecimalText,
+  /** G4: para birimli hesapta hesap para birimi ve o para birimindeki bakiye (K184). */
+  currency: z.string().nullable().optional(),
+  foreignBalance: DecimalText.nullable().optional(),
 });
 export type AccountLedger = z.infer<typeof AccountLedger>;
 
@@ -439,6 +469,9 @@ export const CreateDocumentBody = z.object({
   taxAmount: NonNegativeAmount.optional(),
   /** Hariç: amount nettir; dahil: amount brüttür (K174). */
   taxMode: TaxMode.default('exclusive'),
+  /** G4: belge para birimi (yoksa ana para birimi) ve elle girilen kur (yabancı parada zorunlu) (K180). */
+  currency: CurrencyCode.optional(),
+  exchangeRate: ExchangeRate.optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
   post: z.boolean().default(false),
 }).refine((b) => b.taxAmount === undefined || b.taxRateId !== undefined, { message: 'taxAmount needs taxRateId', path: ['taxAmount'] });
@@ -457,6 +490,8 @@ export const UpdateDocumentBody = z
     taxRateId: z.uuid().nullable().optional(),
     taxAmount: NonNegativeAmount.optional(),
     taxMode: TaxMode.optional(),
+    /** G4: yalnız yabancı para belgesinde; para birimi değişmez. */
+    exchangeRate: ExchangeRate.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'nothing to update');
 export type UpdateDocumentBody = z.infer<typeof UpdateDocumentBody>;
@@ -484,6 +519,9 @@ export const DocumentSummary = z.object({
   reference: z.string().nullable(),
   contact: z.object({ id: z.uuid(), name: z.string() }).nullable(),
   status: DocumentStatus,
+  /** G4: kur (ana para biriminde null) ve ana para birimindeki brüt tutar. */
+  exchangeRate: z.string().nullable().optional(),
+  baseAmount: DecimalText.optional(),
 });
 export type DocumentSummary = z.infer<typeof DocumentSummary>;
 
@@ -605,6 +643,9 @@ const invoiceFields = {
   terms: OneLine(200).optional(),
   notes: SafeText(2000).default(''),
   lines: z.array(InvoiceLineInput).min(1).max(MAX_INVOICE_LINES),
+  /** G4: belge para birimi (yoksa ana para birimi) ve elle girilen kur; kur belgeye sabitlenir (K180, K185). */
+  currency: CurrencyCode.optional(),
+  exchangeRate: ExchangeRate.optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
 };
 
@@ -623,6 +664,8 @@ export const UpdateInvoiceBody = z.strictObject({
   terms: OneLine(200).nullable().optional(),
   notes: SafeText(2000).optional(),
   lines: z.array(InvoiceLineInput).min(1).max(MAX_INVOICE_LINES).optional(),
+  /** G4: taslakta kur değişebilir (yeniden çevrilir, görünür); para birimi değişmez. */
+  exchangeRate: ExchangeRate.optional(),
 }).refine((v) => Object.keys(v).length > 0, 'nothing to update');
 export type UpdateInvoiceBody = z.input<typeof UpdateInvoiceBody>;
 
@@ -630,6 +673,8 @@ export const CreateCreditNoteBody = z.strictObject({
   issueDate: IsoDate,
   notes: SafeText(2000).default(''),
   lines: z.array(InvoiceLineInput).min(1).max(MAX_INVOICE_LINES),
+  /** G4: dekont faturanın para birimindedir; kur verilmezse faturanın kuru (K182). */
+  exchangeRate: ExchangeRate.optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
 export type CreateCreditNoteBody = z.input<typeof CreateCreditNoteBody>;
@@ -640,6 +685,8 @@ export const RecordPaymentBody = z.strictObject({
   cashAccountId: z.uuid(),
   reference: OneLine(100).optional(),
   description: SafeText(500).default(''),
+  /** G4: faturanın para birimindedir; yabancı parada ödeme günü kuru zorunlu (K182). */
+  exchangeRate: ExchangeRate.optional(),
   idempotencyKey: z.string().min(1).max(200).optional(),
 });
 export type RecordPaymentBody = z.input<typeof RecordPaymentBody>;
@@ -673,6 +720,10 @@ export const InvoiceSummary = z.object({
   status: InvoiceStatus,
   /** Hesaplanır, saklanmaz: açık bakiye var ve vade bugünden (organizasyon saat dilimi) önce. */
   overdue: z.boolean(),
+  /** G4: kur (ana para biriminde null), ana para birimi ve ana toplam (K180). */
+  exchangeRate: z.string().nullable().optional(),
+  baseCurrency: z.string().optional(),
+  baseTotal: DecimalText.optional(),
 });
 export type InvoiceSummary = z.infer<typeof InvoiceSummary>;
 
@@ -689,6 +740,11 @@ export const PaymentView = z.object({
   status: PaymentStatus,
   journalEntryId: z.uuid(),
   voidEntryId: z.uuid().nullable(),
+  /** G4: ödemenin kuru, kasadaki ana tutar, faturadan taşınan ana tutar, gerçekleşen kur farkı (kazanç +) (K182). */
+  exchangeRate: z.string().nullable().optional(),
+  baseAmount: DecimalText.optional(),
+  settledBase: DecimalText.optional(),
+  fxDifference: DecimalText.optional(),
 });
 export type PaymentView = z.infer<typeof PaymentView>;
 
@@ -726,6 +782,8 @@ export const Invoice = InvoiceSummary.extend({
   attachments: z.array(AttachmentInfo),
   /** Tedarikçi faturası: aynı tedarikçi ve aynı fatura numarası (engellenmez, gösterilir). */
   possibleDuplicates: z.array(InvoiceSummary),
+  /** G4: yabancı para dekontunun faturadan taşıdığı ana tutar; diğerlerinde null. */
+  settledBase: DecimalText.nullable().optional(),
 });
 export type Invoice = z.infer<typeof Invoice>;
 
@@ -985,3 +1043,34 @@ export const TaxSummary = z.object({
   consistent: z.boolean(),
 });
 export type TaxSummary = z.infer<typeof TaxSummary>;
+
+// ---------------------------------------------------------------- G4 gerçekleşmemiş kur farkı (K186, A37)
+/** `rates=USD:35,EUR:36.1`: para birimi başına elle girilen değerleme kuru (dış servis yok). Ana para birimi verilemez. */
+export const UnrealizedFxQuery = z.object({
+  asOf: IsoDate,
+  rates: z.string().max(2000).optional(),
+});
+const FxRevaluation = {
+  currency: z.string(),
+  /** Belge/hesap para birimindeki açık bakiye (borç pozitif, alacak negatif). */
+  open: DecimalText,
+  /** Defterde taşınan ana tutar. */
+  carried: DecimalText,
+  rate: z.string().nullable(),
+  revalued: DecimalText.nullable(),
+  /** Değerleme − taşınan: kazanç pozitif; kur girilmediyse null. */
+  difference: DecimalText.nullable(),
+};
+/** Gerçekleşmemiş kur farkı: yalnız rapor, kayda alınmaz (booked: false). */
+export const UnrealizedFx = z.object({
+  asOf: IsoDate,
+  baseCurrency: z.string(),
+  booked: z.literal(false),
+  rates: z.record(z.string(), z.string()),
+  missingRates: z.array(z.string()),
+  receivables: z.array(z.object({ invoiceId: z.uuid(), number: z.string().nullable(), contact: z.string(), ...FxRevaluation })),
+  payables: z.array(z.object({ invoiceId: z.uuid(), number: z.string().nullable(), contact: z.string(), ...FxRevaluation })),
+  accounts: z.array(z.object({ accountId: z.uuid(), code: z.string(), name: z.string(), ...FxRevaluation })),
+  totals: z.object({ carried: DecimalText, revalued: DecimalText, difference: DecimalText }),
+});
+export type UnrealizedFx = z.infer<typeof UnrealizedFx>;

@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
-import { accountSubtypes, accountTypes, type AccountType } from '@accrora/core';
+import { accountSubtypes, accountTypes, supportedCurrencies, type AccountType } from '@accrora/core';
 import type { Account, ChartTemplate } from '@accrora/api-client';
 import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
@@ -14,6 +14,8 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
   const [templateKey, setTemplateKey] = useState('');
   const [confirmed, setConfirmed] = useState(false);
   const [type, setType] = useState<AccountType>('expense');
+  const [subtype, setSubtype] = useState('');
+  const [baseCurrency, setBaseCurrency] = useState('');
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -26,6 +28,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
 
   useEffect(() => {
     void load();
+    api.getOrganization(id).then((o) => setBaseCurrency(o.baseCurrency), () => {});
     api.listChartTemplates().then((list) => {
       setTemplates(list);
       setTemplateKey(list[0]?.key ?? '');
@@ -50,6 +53,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
       await api.createAccount(id, {
         code: String(data.get('code')), name: String(data.get('name')),
         type, subtype: String(data.get('subtype')),
+        ...(data.get('currency') ? { currency: String(data.get('currency')) } : {}),
       });
       form.reset();
     });
@@ -105,7 +109,7 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
               {accounts.map((a) => (
                 <tr key={a.id} className={a.status === 'archived' ? 'muted' : ''}>
                   <td>{a.code}</td>
-                  <td><Link href={`/${locale}/organizations/${id}/accounts/${a.id}`}>{a.name}</Link></td>
+                  <td><Link href={`/${locale}/organizations/${id}/accounts/${a.id}`}>{a.name}</Link>{a.currency && <span className="muted"> ({a.currency})</span>}</td>
                   <td>{t(locale, `ledger.type.${a.type}`)}</td>
                   <td>{t(locale, `subtype.${a.subtype}` as MessageKey)}</td>
                   <td>{t(locale, `ledger.normal.${a.normalBalance}`)}</td>
@@ -128,16 +132,27 @@ export function AccountsScreen({ locale, id }: { locale: Locale; id: string }) {
         <label>{t(locale, 'ledger.account.name')}<input name="name" required maxLength={200} /></label>
         <label>
           {t(locale, 'ledger.account.type')}
-          <select value={type} onChange={(e) => setType(e.target.value as AccountType)}>
+          <select value={type} onChange={(e) => { setType(e.target.value as AccountType); setSubtype(''); }}>
             {accountTypes.map((x) => <option key={x} value={x}>{t(locale, `ledger.type.${x}`)}</option>)}
           </select>
         </label>
         <label>
           {t(locale, 'ledger.account.subtype')}
-          <select name="subtype">
+          <select name="subtype" value={subtype || accountSubtypes[type][0]} onChange={(e) => setSubtype(e.target.value)}>
             {accountSubtypes[type].map((x) => <option key={x} value={x}>{t(locale, `subtype.${x}` as MessageKey)}</option>)}
           </select>
         </label>
+        {['cash_bank', 'credit_card'].includes(subtype || accountSubtypes[type][0]!) && (
+          // G4 (K184): yalnız kasa/banka ve kredi kartı yabancı parada tutulabilir.
+          <label>
+            {t(locale, 'fx.accountCurrency')}
+            <select name="currency" defaultValue="">
+              <option value="">{t(locale, 'fx.accountCurrency.base', { base: baseCurrency })}</option>
+              {supportedCurrencies.filter((c) => c !== baseCurrency).map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+            <span className="muted">{t(locale, 'fx.accountCurrency.help')}</span>
+          </label>
+        )}
         <button className="button primary" type="submit">{t(locale, 'ledger.account.create')}</button>
       </form>
     </div>

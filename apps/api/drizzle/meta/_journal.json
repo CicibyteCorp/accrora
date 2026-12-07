@@ -239,6 +239,13 @@
       "when": 1796070000000,
       "tag": "0033_tax_rates",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796075000000,
+      "tag": "0034_multi_currency",
+      "breakpoints": true
     }
   ]
 }

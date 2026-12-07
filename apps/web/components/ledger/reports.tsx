@@ -9,11 +9,12 @@ import { formatAmount } from '../../lib/app/format.ts';
 import { PageHead, SummaryCards, TableScroll } from '../app/ui.tsx';
 import { Amount, errorText, today } from './common.tsx';
 import { TaxSummaryBody } from './tax-rates.tsx';
+import { UnrealizedFxBody } from './fx-report.tsx';
 
-type Tab = 'trial-balance' | 'income-statement' | 'balance-sheet' | 'general-ledger' | 'tax';
-const tabs: [Tab, 'report.trialBalance' | 'report.incomeStatement' | 'report.balanceSheet' | 'report.generalLedger' | 'tax.summary.tab'][] = [
+type Tab = 'trial-balance' | 'income-statement' | 'balance-sheet' | 'general-ledger' | 'tax' | 'fx';
+const tabs: [Tab, 'report.trialBalance' | 'report.incomeStatement' | 'report.balanceSheet' | 'report.generalLedger' | 'tax.summary.tab' | 'fx.unrealized.tab'][] = [
   ['income-statement', 'report.incomeStatement'], ['balance-sheet', 'report.balanceSheet'],
-  ['trial-balance', 'report.trialBalance'], ['general-ledger', 'report.generalLedger'], ['tax', 'tax.summary.tab'],
+  ['trial-balance', 'report.trialBalance'], ['general-ledger', 'report.generalLedger'], ['tax', 'tax.summary.tab'], ['fx', 'fx.unrealized.tab'],
 ];
 
 function Rows({ locale, rows }: { locale: Locale; rows: { code: string | null; name: string; amount: string; archived: boolean; computed?: string | null }[] }) {
@@ -31,9 +32,11 @@ function Rows({ locale, rows }: { locale: Locale; rows: { code: string | null; n
   );
 }
 
-export function ReportsScreen({ locale, id, initialTab, initialFrom, initialTo }: { locale: Locale; id: string; initialTab?: 'tax' | undefined; initialFrom?: string | undefined; initialTo?: string | undefined }) {
+export function ReportsScreen({ locale, id, initialTab, initialFrom, initialTo, initialAsOf }: {
+  locale: Locale; id: string; initialTab?: 'tax' | 'fx' | undefined; initialFrom?: string | undefined; initialTo?: string | undefined; initialAsOf?: string | undefined;
+}) {
   const [tab, setTab] = useState<Tab>(initialTab ?? 'income-statement');
-  const [asOf, setAsOf] = useState(today);
+  const [asOf, setAsOf] = useState(() => initialAsOf ?? today());
   const [from, setFrom] = useState(() => initialFrom ?? `${today().slice(0, 4)}-01-01`);
   const [to, setTo] = useState(() => initialTo ?? today());
   const [data, setData] = useState<TrialBalance | IncomeStatement | BalanceSheet | GeneralLedger | null>(null);
@@ -44,7 +47,7 @@ export function ReportsScreen({ locale, id, initialTab, initialFrom, initialTo }
   const load = useCallback(async () => {
     setError(null);
     setData(null);
-    if (tab === 'tax') return;
+    if (tab === 'tax' || tab === 'fx') return;
     try {
       if (tab === 'trial-balance') setData(await api.trialBalance(id, asOf));
       if (tab === 'balance-sheet') setData(await api.balanceSheet(id, asOf));
@@ -72,12 +75,13 @@ export function ReportsScreen({ locale, id, initialTab, initialFrom, initialTo }
         ) : (
           <label>{t(locale, 'report.asOf')}<input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} data-testid="report-asof" /></label>
         )}
-        <a className="button" href={api.reportCsvUrl(id, tab === 'tax' ? 'tax-summary' : tab, query)} download data-testid="report-csv">{t(locale, 'report.csv')}</a>
+        {tab !== 'fx' && <a className="button" href={api.reportCsvUrl(id, tab === 'tax' ? 'tax-summary' : tab, query)} download data-testid="report-csv">{t(locale, 'report.csv')}</a>}
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {data && tab !== 'tax' && <SummaryCards locale={locale} cards={reportCards(tab, data)} />}
+      {data && tab !== 'tax' && tab !== 'fx' && <SummaryCards locale={locale} cards={reportCards(tab, data)} />}
       <div className="card za-report" data-testid="report-body">
         {tab === 'tax' && <TaxSummaryBody locale={locale} id={id} from={from} to={to} />}
+        {tab === 'fx' && <UnrealizedFxBody locale={locale} id={id} asOf={asOf} />}
         {data && tab === 'income-statement' && 'netIncome' in data && (
           <TableScroll label={t(locale, 'report.incomeStatement')}>
           <table>

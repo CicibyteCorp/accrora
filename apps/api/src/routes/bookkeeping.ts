@@ -26,6 +26,7 @@ import type { MalwareScanner } from '../malware.ts';
 import { uploadGuard } from './uploads.ts';
 import type { registerLedger } from './ledger.ts';
 import { resolveTaxRate, taxVersionInfo } from './tax.ts';
+import { rateText, resolveFx, toBase, toBaseOrZero, type FxContext } from '../fx.ts';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Auth } from '../auth.ts';
 import { can } from '../permissions.ts';
@@ -141,6 +142,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
       ? await tx.select({ id: contact.id, name: contact.name }).from(contact).where(and(eq(contact.tenantId, tenantId), inArray(contact.id, contactIds)))
       : [];
     const names = new Map(contacts.map((c) => [c.id, c.name]));
+    const base = rows.length ? (await ledger.baseCurrency(tx, tenantId)).currency : '';
     const out = [];
     for (const r of rows) {
       const { status } = await documentStatus(tx, tenantId, r.journalEntryId);
@@ -149,6 +151,9 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
         description: r.description, reference: r.reference,
         contact: r.contactId ? { id: r.contactId, name: names.get(r.contactId) ?? '' } : null,
         status,
+        // G4: kur (ana para biriminde null) ve ana para birimindeki brüt (K180).
+        exchangeRate: rateText(r.exchangeRate),
+        baseAmount: toDecimalString(money(r.baseAmountMinor ?? r.amountMinor, base)),
       });
     }
     return out;
@@ -205,6 +210,17 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
   const taxColumns = (t: Awaited<ReturnType<typeof documentTax>>['tax']) => ({
     taxRateVersionId: t?.versionId ?? null, taxAccountId: t?.accountId ?? null, taxMinor: t?.taxMinor ?? 0n, taxComputedMinor: t?.computedMinor ?? null,
   });
+  /**
+   * G4 (K180, K181): yabancı para belgesinde brüt ve vergi ayrı ayrı çekirdekle çevrilir (yarım yukarı); net ana tutar
+   * farktır, kayıt kendiliğinden dengededir. Ana para biriminde sütunlar boştur.
+   */
+  const fxColumns = (fx: FxContext, grossMinor: bigint, taxMinor: bigint) => {
+    if (fx.rate === null) return { exchangeRate: null, baseAmountMinor: null, baseTaxMinor: null };
+    const baseAmountMinor = toBase(fx, grossMinor);
+    const baseTaxMinor = toBaseOrZero(fx, taxMinor);
+    if (baseTaxMinor >= baseAmountMinor) throw new HttpError(400, 'invalid_amount', 'the tax must be less than the total');
+    return { exchangeRate: fx.rate, baseAmountMinor, baseTaxMinor };
+  };
 
   async function documentView(tx: Tx, tenantId: string, documentId: string) {
     const d = await loadDocument(tx, tenantId, documentId);
@@ -281,24 +297,27 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
             return { status: 200, view: await documentView(tx, ctx.tenantId, existing.id) };
           }
         }
-        const { currency } = await ledger.baseCurrency(tx, ctx.tenantId);
+        const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
+        const fx = resolveFx(baseCurrency, body.currency, body.exchangeRate);
+        const currency = fx.currency;
         const taxed = await documentTax(tx, ctx.tenantId, {
           rateId: body.taxRateId ?? null, taxAmount: body.taxAmount, mode: body.taxMode, amountMinor: positiveMinor(body.amount, currency), date: body.date, currency,
         });
         const amountMinor = taxed.amountMinor;
+        const fxCols = fxColumns(fx, amountMinor, taxed.tax?.taxMinor ?? 0n);
         await assertAccounts(tx, ctx.tenantId, [body.categoryAccountId, body.paymentAccountId]);
         await assertContact(tx, ctx.tenantId, body.contactId);
         const docId = randomUUID();
         const entryId = randomUUID();
         await tx.insert(journalEntry).values({
-          id: entryId, tenantId: ctx.tenantId, entryDate: body.date, currency, description: body.description,
+          id: entryId, tenantId: ctx.tenantId, entryDate: body.date, currency: baseCurrency, description: body.description,
           sourceType: body.kind, sourceId: docId,
         });
         await tx.insert(ledgerDocument).values({
           id: docId, tenantId: ctx.tenantId, kind: body.kind, docDate: body.date, contactId: body.contactId ?? null,
           description: body.description, reference: body.reference ?? null, amountMinor, currency,
           categoryAccountId: body.categoryAccountId, paymentAccountId: body.paymentAccountId, journalEntryId: entryId,
-          ...taxColumns(taxed.tax),
+          ...taxColumns(taxed.tax), ...fxCols,
           idempotencyKey: key ?? null, requestHash: key ? hash : null,
         });
         // Kaydın satırları belgeden veritabanı tetikleyicisince üretilir (0016, A25).
@@ -328,6 +347,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
       // değişirse sabitlenen sürüm kalır (K175).
       const retax = body.amount !== undefined || body.taxRateId !== undefined || body.taxAmount !== undefined || body.taxMode !== undefined;
       let amountMinor = d.amountMinor;
+      let taxMinor = d.taxMinor;
       let taxUpdate = {};
       if (retax) {
         const mode = body.taxMode ?? 'exclusive';
@@ -336,15 +356,20 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
         const input = body.amount !== undefined ? positiveMinor(body.amount, d.currency) : mode === 'inclusive' ? d.amountMinor : d.amountMinor - d.taxMinor;
         const taxed = await documentTax(tx, ctx.tenantId, { rateId, taxAmount: body.taxAmount, mode, amountMinor: input, date, currency: d.currency });
         amountMinor = taxed.amountMinor;
+        taxMinor = taxed.tax?.taxMinor ?? 0n;
         taxUpdate = taxColumns(taxed.tax);
       }
+      // G4: para birimi değişmez; yabancı parada kur değişebilir. Tutar veya kur değişince ana tutarlar yeniden çevrilir.
+      const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
+      const fx = resolveFx(baseCurrency, d.currency, body.exchangeRate ?? rateText(d.exchangeRate) ?? undefined);
+      const fxUpdate = fxColumns(fx, amountMinor, taxMinor);
       const category = body.categoryAccountId ?? d.categoryAccountId;
       const payment = body.paymentAccountId ?? d.paymentAccountId;
       await assertAccounts(tx, ctx.tenantId, [category, payment]);
       if (body.contactId !== undefined) await assertContact(tx, ctx.tenantId, body.contactId);
       const description = body.description ?? d.description;
       await tx.update(ledgerDocument).set({
-        docDate: date, description, amountMinor, categoryAccountId: category, paymentAccountId: payment, ...taxUpdate,
+        docDate: date, description, amountMinor, categoryAccountId: category, paymentAccountId: payment, ...taxUpdate, ...fxUpdate,
         ...(body.reference !== undefined ? { reference: body.reference } : {}),
         ...(body.contactId !== undefined ? { contactId: body.contactId } : {}),
       }).where(and(eq(ledgerDocument.tenantId, ctx.tenantId), eq(ledgerDocument.id, documentId)));

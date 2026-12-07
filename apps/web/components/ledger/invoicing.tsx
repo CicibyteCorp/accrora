@@ -5,7 +5,7 @@ import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import type { Account, AgingReport, Contact, Invoice, InvoiceProfile, InvoiceSummary, Organization, TaxRate } from '@accrora/api-client';
-import { money, parseMoney, taxExclusive, toDecimalString } from '@accrora/core';
+import { convertToBase, money, parseExchangeRate, parseMoney, supportedCurrencies, taxExclusive, toDecimalString } from '@accrora/core';
 import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { formatAmount } from '../../lib/app/format.ts';
@@ -103,6 +103,12 @@ function computedTax(l: LineState, rate: TaxRate | undefined, date: string, curr
   } catch { return null; }
 }
 const inputAmount = (locale: Locale, v: string) => (locale === 'tr' ? v.replace('.', ',') : v);
+/** G4: kur gösterimi (kesin metin, yalnız ondalık ayırıcı dile göre). */
+export const showFxRate = (locale: Locale, rate: string) => (locale === 'tr' ? rate.replace('.', ',') : rate);
+/** Girilen kur metni → sade kur (geçersizse null); son söz sunucuda. */
+const rateOf = (v: string) => {
+  try { return parseExchangeRate(v.trim().replace(',', '.')); } catch { return null; }
+};
 
 // Dekont formu oran seçimi göstermez (rates boş): orada yalnız elle vergi satırı (K57).
 const NO_RATES: TaxRate[] = [];
@@ -187,6 +193,42 @@ function formTotal(lines: LineState[], currency: string, locale: Locale): string
   } catch { return ''; }
 }
 
+/** G4: formda ana para birimi karşılığı; sunucuyla aynı kural (satır başına çevrim, çekirdek). Yalnız gösterim. */
+function formBaseTotal(lines: LineState[], currency: string, base: string, rateText: string, locale: Locale): string {
+  const rate = rateOf(rateText);
+  if (!currency || !base || currency === base || !rate) return '';
+  try {
+    let total = 0n;
+    const add = (minor: bigint) => { if (minor > 0n) total += convertToBase(minor, currency, base, rate); };
+    for (const l of lines) {
+      if (!DECIMAL.test(l.unitPrice.trim())) continue;
+      add(parseMoney(toAmount(l.unitPrice), currency).minor * BigInt(l.isTax ? 1 : /^\d+$/.test(l.quantity.trim()) ? Number(l.quantity) : 0));
+      if (!l.isTax && l.taxRateId && DECIMAL.test(l.taxAmount.trim())) add(parseMoney(toAmount(l.taxAmount), currency).minor);
+    }
+    return `${formatAmount(locale, toDecimalString(money(total, base)))} ${base}`;
+  } catch { return ''; }
+}
+
+/** G4: para birimi ve kur alanları (ana para biriminde kur alanı yok). */
+function CurrencyFields({ locale, base, currency, setCurrency, rate, setRate, fixed }: {
+  locale: Locale; base: string; currency: string; setCurrency: (c: string) => void; rate: string; setRate: (r: string) => void; fixed: boolean;
+}) {
+  return (
+    <>
+      <label>{t(locale, 'fx.currency')}
+        <select value={currency} disabled={fixed} onChange={(e) => setCurrency(e.target.value)} data-testid="inv-currency">
+          {supportedCurrencies.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select></label>
+      {currency && base && currency !== base && (
+        <label>{t(locale, 'fx.rate', { currency, base })}
+          <input value={rate} inputMode="decimal" required onChange={(e) => setRate(e.target.value)} data-testid="inv-rate" />
+          <span className="muted">{t(locale, 'fx.rateHint')}</span>
+        </label>
+      )}
+    </>
+  );
+}
+
 function linesPayload(lines: LineState[]) {
   for (const l of lines) {
     if (!DECIMAL.test(l.unitPrice.trim()) || (!l.isTax && !/^\d+$/.test(l.quantity.trim()))) return null;
@@ -215,16 +257,20 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
   const [busy, setBusy] = useState(false);
   const [rates, setRates] = useState<TaxRate[]>([]);
   const [currency, setCurrency] = useState('');
+  const [baseCurrency, setBaseCurrency] = useState('');
+  const [rate, setRate] = useState('');
   const [issueDate, setIssueDate] = useState(today);
 
   useEffect(() => {
     api.listAccounts(id).then((a) => setAccounts(a.filter((x) => x.status === 'active')), () => {});
     api.listContacts(id).then((c) => setContacts(c.filter((x) => x.status === 'active')), () => {});
     api.listTaxRates(id).then((r) => setRates(r.filter((x) => x.status === 'active')), () => {});
-    api.getOrganization(id).then((o) => setCurrency(o.baseCurrency), () => {});
+    api.getOrganization(id).then((o) => { setBaseCurrency(o.baseCurrency); if (!invoiceId) setCurrency(o.baseCurrency); }, () => {});
     if (invoiceId) api.getInvoice(id, invoiceId).then((inv) => {
       setExisting(inv);
       setIssueDate(inv.issueDate);
+      setCurrency(inv.currency);
+      setRate(inv.exchangeRate ? inputAmount(locale, inv.exchangeRate) : '');
       // Oranlı vergi satırları ayrı düzenlenmez: matrah satırına oran ve tutar olarak geri döner.
       const out: LineState[] = [];
       for (const l of inv.lines) {
@@ -252,12 +298,15 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
     const payloadLines = linesPayload(lines);
     if (!payloadLines) { setError(t(locale, 'ledger.error.invalid_amount')); return; }
     const value = (name: string) => String(form.get(name) ?? '').trim();
+    const foreign = currency !== '' && baseCurrency !== '' && currency !== baseCurrency;
+    const fxRate = foreign ? rateOf(rate) : null;
+    if (foreign && !fxRate) { setError(t(locale, 'ledger.error.invalid_exchange_rate')); return; }
     setBusy(true);
     try {
       let saved: Invoice;
       if (existing) {
         saved = await api.updateInvoice(id, existing.id, {
-          issueDate: value('issueDate'), notes: String(form.get('notes') ?? ''), lines: payloadLines,
+          issueDate: value('issueDate'), notes: String(form.get('notes') ?? ''), lines: payloadLines, ...(fxRate ? { exchangeRate: fxRate } : {}),
           ...(docKind !== 'credit_note' ? { dueDate: value('dueDate'), contactId: value('contactId'), terms: value('terms') || null } : {}),
           ...(docKind === 'bill' ? { supplierReference: value('supplierReference') } : {}),
         });
@@ -265,6 +314,7 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
         const common = {
           contactId: value('contactId'), issueDate: value('issueDate'), dueDate: value('dueDate'), notes: String(form.get('notes') ?? ''), lines: payloadLines,
           ...(value('terms') ? { terms: value('terms') } : {}), ...(value('controlAccountId') ? { controlAccountId: value('controlAccountId') } : {}),
+          ...(currency ? { currency } : {}), ...(fxRate ? { exchangeRate: fxRate } : {}),
         };
         saved = await api.createInvoice(id, docKind === 'bill' ? { kind: 'bill', supplierReference: value('supplierReference'), ...common } : { kind: 'sales', ...common });
       }
@@ -304,8 +354,12 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
               {controls.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}
             </select></label>
         )}
+        <CurrencyFields locale={locale} base={baseCurrency} currency={currency} setCurrency={setCurrency} rate={rate} setRate={setRate} fixed={!!existing} />
         <LinesEditor locale={locale} lines={lines} setLines={setLines} accounts={lineAccounts(accounts, docKind)} taxAccounts={taxAccountsOf(accounts)}
           rates={rates} date={issueDate} currency={currency} />
+        {currency && baseCurrency && currency !== baseCurrency && (
+          <p data-testid="inv-form-base-total">{t(locale, 'fx.baseTotal', { base: baseCurrency })}: <strong>{formBaseTotal(lines, currency, baseCurrency, rate, locale)}</strong></p>
+        )}
         <label>{t(locale, 'inv.notes')}<textarea name="notes" maxLength={2000} rows={3} defaultValue={existing?.notes ?? ''} data-testid="inv-notes" /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
@@ -341,7 +395,10 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
   const base = `/${locale}/organizations/${id}`;
   const posted = !['draft', 'pending_approval', 'approved'].includes(inv.status);
   const open = posted && !['voided', 'void_pending'].includes(inv.status) && inv.kind !== 'credit_note' && !isZero(inv.open);
-  const cashAccounts = accounts.filter((a) => a.subtype === 'cash_bank' || (inv.kind === 'bill' && a.subtype === 'credit_card'));
+  // G4: para birimli kasa/banka yalnız kendi para biriminde ödeme alır (K184).
+  const cashAccounts = accounts.filter((a) => (a.subtype === 'cash_bank' || (inv.kind === 'bill' && a.subtype === 'credit_card'))
+    && (!a.currency || a.currency === inv.currency));
+  const baseCur = inv.baseCurrency ?? inv.currency;
 
   async function recordPayment(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -349,9 +406,14 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
     const amount = String(form.get('amount') ?? '');
     if (!DECIMAL.test(amount.trim())) { setError(t(locale, 'ledger.error.invalid_amount')); return; }
     const reference = String(form.get('reference') ?? '').trim();
+    const fxRate = inv!.exchangeRate ? rateOf(String(form.get('exchangeRate') ?? '')) : null;
+    if (inv!.exchangeRate && !fxRate) { setError(t(locale, 'ledger.error.invalid_exchange_rate')); return; }
     const target = event.currentTarget;
     await act(async () => {
-      await api.recordPayment(id, inv!.id, { date: String(form.get('date')), amount: toAmount(amount), cashAccountId: String(form.get('cashAccountId')), ...(reference ? { reference } : {}) });
+      await api.recordPayment(id, inv!.id, {
+        date: String(form.get('date')), amount: toAmount(amount), cashAccountId: String(form.get('cashAccountId')),
+        ...(reference ? { reference } : {}), ...(fxRate ? { exchangeRate: fxRate } : {}),
+      });
       target.reset();
     });
   }
@@ -361,9 +423,12 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
     const form = new FormData(event.currentTarget);
     const payloadLines = linesPayload(cnLines);
     if (!payloadLines) { setError(t(locale, 'ledger.error.invalid_amount')); return; }
+    const cnRate = String(form.get('exchangeRate') ?? '').trim();
+    const fxRate = inv!.exchangeRate && cnRate ? rateOf(cnRate) : null;
+    if (cnRate && !fxRate) { setError(t(locale, 'ledger.error.invalid_exchange_rate')); return; }
     setError(null);
     try {
-      const cn = await api.createCreditNote(id, inv!.id, { issueDate: String(form.get('issueDate')), lines: payloadLines });
+      const cn = await api.createCreditNote(id, inv!.id, { issueDate: String(form.get('issueDate')), lines: payloadLines, ...(fxRate ? { exchangeRate: fxRate } : {}) });
       router.push(`${base}/invoices/${cn.id}`);
     } catch (e) { setError(errorText(locale, e)); }
   }
@@ -404,6 +469,13 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
           </tbody>
           <tfoot>
             <tr><th colSpan={4}>{t(locale, 'inv.total')}</th><td data-testid="inv-total"><Amount locale={locale} value={inv.total} /> {inv.currency}</td></tr>
+            {inv.exchangeRate && (
+              <>
+                <tr><th colSpan={4}>{t(locale, 'fx.rateView')}</th><td data-testid="inv-rate-view" className="num">1 {inv.currency} = {showFxRate(locale, inv.exchangeRate)} {baseCur}</td></tr>
+                <tr><th colSpan={4}>{t(locale, 'fx.baseTotal', { base: baseCur })}</th><td data-testid="inv-base-total"><Amount locale={locale} value={inv.baseTotal ?? inv.total} /> {baseCur}</td></tr>
+                {inv.settledBase && <tr><th colSpan={4}>{t(locale, 'fx.settled')}</th><td><Amount locale={locale} value={inv.settledBase} /> {baseCur}</td></tr>}
+              </>
+            )}
             {inv.kind !== 'credit_note' && <tr><th colSpan={4}>{t(locale, 'inv.paid')}</th><td><Amount locale={locale} value={inv.paid} /></td></tr>}
             {inv.kind === 'sales' && <tr><th colSpan={4}>{t(locale, 'inv.credited')}</th><td><Amount locale={locale} value={inv.credited} /></td></tr>}
             {inv.kind !== 'credit_note' && <tr><th colSpan={4}>{t(locale, 'inv.open')}</th><td data-testid="inv-open"><Amount locale={locale} value={inv.open} /></td></tr>}
@@ -457,6 +529,10 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
               {inv.payments.map((p) => (
                 <li key={p.id}>
                   {p.date} · <Amount locale={locale} value={p.amount} /> {p.currency} <StatusBadge locale={locale} kind="payment" status={p.status} />{p.reference ? ` · ${p.reference}` : ''}
+                  {p.exchangeRate && p.fxDifference && (
+                    <span className="muted"> · {showFxRate(locale, p.exchangeRate)} · <Amount locale={locale} value={p.baseAmount ?? p.amount} /> {baseCur} · {t(locale, 'fx.difference')}: {p.fxDifference.startsWith('-') ? '' : '+'}<Amount locale={locale} value={p.fxDifference} /> {baseCur}
+                      {!isZero(p.fxDifference) && ` (${t(locale, p.fxDifference.startsWith('-') ? 'fx.loss' : 'fx.gain')})`}</span>
+                  )}
                   {writer && p.status === 'posted' && <> <button className="button" type="button" onClick={() => void act(() => api.voidPayment(id, p.id, today()))}>{t(locale, 'inv.void')}</button></>}
                   {approver && p.status === 'pending_approval' && <> <button className="button" type="button" onClick={() => void act(() => api.paymentAction(id, p.id, 'approve'))}>{t(locale, 'ledger.entry.approve')}</button></>}
                   {writer && p.status === 'approved' && <> <button className="button" type="button" onClick={() => void act(() => api.paymentAction(id, p.id, 'post'))}>{t(locale, 'ledger.entry.post')}</button></>}
@@ -473,6 +549,10 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
                   <option value="">—</option>
                   {cashAccounts.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}
                 </select></label>
+              {inv.exchangeRate && (
+                <label>{t(locale, 'fx.paymentRate', { currency: inv.currency, base: baseCur })}
+                  <input name="exchangeRate" inputMode="decimal" required defaultValue={inputAmount(locale, inv.exchangeRate)} data-testid="pay-rate" /></label>
+              )}
               <label>{t(locale, 'inv.payment.reference')}<input name="reference" maxLength={100} /></label>
               <button className="button primary" type="submit" data-testid="pay-save">{t(locale, inv.kind === 'bill' ? 'inv.payment.payment' : 'inv.payment.receipt')}</button>
               <span className="muted">{t(locale, 'inv.payment.note')}</span>
@@ -490,6 +570,10 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
           {writer && open && (
             <form className="stack" onSubmit={(e) => void createCreditNote(e)} data-testid="credit-note-form">
               <label>{t(locale, 'inv.issueDate')}<input type="date" name="issueDate" required defaultValue={today()} /></label>
+              {inv.exchangeRate && (
+                <label>{t(locale, 'fx.creditRate', { currency: inv.currency, base: baseCur })}
+                  <input name="exchangeRate" inputMode="decimal" placeholder={inputAmount(locale, inv.exchangeRate)} /></label>
+              )}
               <LinesEditor locale={locale} lines={cnLines} setLines={setCnLines} accounts={lineAccounts(accounts, 'credit_note')} taxAccounts={taxAccountsOf(accounts)} />
               <div className="actions"><button className="button" type="submit" data-testid="cn-create">{t(locale, 'inv.creditNote.create')}</button></div>
             </form>

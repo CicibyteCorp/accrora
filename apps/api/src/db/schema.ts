@@ -326,6 +326,8 @@ export const ledgerSettings = pgTable(
   /** Satış faturası ve alacak dekontu numara sayaçları (M4): yalnız kesinleştirmede, boşluksuz ilerler. */
   nextInvoiceNumber: bigint('next_invoice_number', { mode: 'bigint' }).notNull().default(sql`1`),
   nextCreditNoteNumber: bigint('next_credit_note_number', { mode: 'bigint' }).notNull().default(sql`1`),
+  /** G4 (0034): gerçekleşen kur farkı hesabı (diğer gelir veya diğer gider, K183). */
+  fxAccountId: uuid('fx_account_id'),
   updatedAt: updatedAt(),
   },
   (t) => [
@@ -356,6 +358,8 @@ export const account = pgTable(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
+    /** G4 (0034): hesap para birimi; yalnız kasa/banka ve kredi kartında, ana para biriminden farklı; null = ana para birimi (K184). */
+    currency: text('currency'),
   },
   (t) => [
     unique('account_tenant_id_uq').on(t.tenantId, t.id),
@@ -429,6 +433,10 @@ export const journalLine = pgTable(
     amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
     currency: text('currency').notNull().references(() => currency.code, { onDelete: 'restrict' }),
     description: text('description'),
+    /** G4 (0034): yabancı para belgesinden gelen satırda işlem para birimi, tutarı ve kuru; amountMinor ana para birimindedir. */
+    txCurrency: text('tx_currency'),
+    txAmountMinor: bigint('tx_amount_minor', { mode: 'bigint' }),
+    exchangeRate: numeric('exchange_rate', { precision: 22, scale: 10 }),
   },
   (t) => [
     uniqueIndex('journal_line_entry_no_uq').on(t.entryId, t.lineNo),
@@ -499,6 +507,10 @@ export const ledgerDocument = pgTable(
     taxAccountId: uuid('tax_account_id'),
     taxMinor: bigint('tax_minor', { mode: 'bigint' }).notNull().default(sql`0`),
     taxComputedMinor: bigint('tax_computed_minor', { mode: 'bigint' }),
+    // G4 (0034): yabancı para belgesinde kur ve ana para birimindeki brüt ve vergi; ana para biriminde null (K180).
+    exchangeRate: numeric('exchange_rate', { precision: 22, scale: 10 }),
+    baseAmountMinor: bigint('base_amount_minor', { mode: 'bigint' }),
+    baseTaxMinor: bigint('base_tax_minor', { mode: 'bigint' }),
     idempotencyKey: text('idempotency_key'),
     requestHash: text('request_hash'),
     createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
@@ -515,7 +527,6 @@ export const ledgerDocument = pgTable(
     foreignKey({ name: 'ledger_document_category_fk', columns: [t.tenantId, t.categoryAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
     foreignKey({ name: 'ledger_document_payment_fk', columns: [t.tenantId, t.paymentAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
     foreignKey({ name: 'ledger_document_contact_fk', columns: [t.tenantId, t.contactId], foreignColumns: [contact.tenantId, contact.id] }).onDelete('restrict'),
-    foreignKey({ name: 'ledger_document_org_currency_fk', columns: [t.tenantId, t.currency], foreignColumns: [organization.id, organization.baseCurrency] }),
     check('ledger_document_kind_check', sql`${t.kind} in ('expense', 'income')`),
     check('ledger_document_amount_check', sql`${t.amountMinor} > 0`),
     check('ledger_document_date_range_check', sql`${t.docDate} between '1900-01-01' and '2200-12-31'`),
@@ -653,6 +664,11 @@ export const invoice = pgTable(
     buyerName: text('buyer_name'),
     buyerTaxId: text('buyer_tax_id'),
     buyerEmail: text('buyer_email'),
+    // G4 (0034): kur ve ana toplam (yabancı parada); dekontta faturadan taşınan ana tutar ve kur farkı hesabı (K180, K182).
+    exchangeRate: numeric('exchange_rate', { precision: 22, scale: 10 }),
+    baseTotalMinor: bigint('base_total_minor', { mode: 'bigint' }),
+    settledBaseMinor: bigint('settled_base_minor', { mode: 'bigint' }),
+    fxAccountId: uuid('fx_account_id'),
     createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -669,7 +685,6 @@ export const invoice = pgTable(
     foreignKey({ name: 'invoice_contact_fk', columns: [t.tenantId, t.contactId], foreignColumns: [contact.tenantId, contact.id] }).onDelete('restrict'),
     foreignKey({ name: 'invoice_control_fk', columns: [t.tenantId, t.controlAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
     foreignKey({ name: 'invoice_original_fk', columns: [t.tenantId, t.originalInvoiceId], foreignColumns: [t.tenantId, t.id] }).onDelete('restrict'),
-    foreignKey({ name: 'invoice_org_currency_fk', columns: [t.tenantId, t.currency], foreignColumns: [organization.id, organization.baseCurrency] }),
     check('invoice_kind_check', sql`${t.kind} in ('sales', 'credit_note', 'bill')`),
     check('invoice_total_check', sql`${t.totalMinor} > 0`),
     check('invoice_date_range_check', sql`${t.issueDate} between '1900-01-01' and '2200-12-31' and (${t.dueDate} is null or ${t.dueDate} between '1900-01-01' and '2200-12-31')`),
@@ -702,6 +717,8 @@ export const invoiceLine = pgTable(
     taxBaseMinor: bigint('tax_base_minor', { mode: 'bigint' }),
     taxComputedMinor: bigint('tax_computed_minor', { mode: 'bigint' }),
     taxBaseLineNo: integer('tax_base_line_no'),
+    /** G4 (0034): satırın ana para birimindeki tutarı (yabancı parada). */
+    baseAmountMinor: bigint('base_amount_minor', { mode: 'bigint' }),
   },
   (t) => [
     uniqueIndex('invoice_line_no_uq').on(t.tenantId, t.invoiceId, t.lineNo),
@@ -733,6 +750,11 @@ export const payment = pgTable(
     journalEntryId: uuid('journal_entry_id').notNull(),
     idempotencyKey: text('idempotency_key'),
     requestHash: text('request_hash'),
+    // G4 (0034): ödemenin kuru, kasadaki ana tutar, faturadan taşınan ana tutar, kur farkı hesabı (K182).
+    exchangeRate: numeric('exchange_rate', { precision: 22, scale: 10 }),
+    baseAmountMinor: bigint('base_amount_minor', { mode: 'bigint' }),
+    settledBaseMinor: bigint('settled_base_minor', { mode: 'bigint' }),
+    fxAccountId: uuid('fx_account_id'),
     createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -745,7 +767,6 @@ export const payment = pgTable(
     foreignKey({ name: 'payment_invoice_fk', columns: [t.tenantId, t.invoiceId], foreignColumns: [invoice.tenantId, invoice.id] }).onDelete('restrict'),
     foreignKey({ name: 'payment_entry_fk', columns: [t.tenantId, t.journalEntryId], foreignColumns: [journalEntry.tenantId, journalEntry.id] }).onDelete('restrict'),
     foreignKey({ name: 'payment_cash_fk', columns: [t.tenantId, t.cashAccountId], foreignColumns: [account.tenantId, account.id] }).onDelete('restrict'),
-    foreignKey({ name: 'payment_org_currency_fk', columns: [t.tenantId, t.currency], foreignColumns: [organization.id, organization.baseCurrency] }),
     check('payment_kind_check', sql`${t.kind} in ('receipt', 'payment')`),
     check('payment_amount_check', sql`${t.amountMinor} > 0`),
     check('payment_date_range_check', sql`${t.payDate} between '1900-01-01' and '2200-12-31'`),

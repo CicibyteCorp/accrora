@@ -39,6 +39,7 @@ import {
   JournalEntry,
   JournalEntrySummary,
   LedgerSettings,
+  UnrealizedFx,
   ExportStatus,
   ImportApplied,
   ImportBatch,
@@ -239,6 +240,9 @@ export function createClient(options: ClientOptions) {
     ledgerSettings: (id: string) => call(LedgerSettings, 'GET', `${org(id)}/ledger/settings`),
     setRequireApproval: (id: string, requireApproval: boolean) =>
       call(LedgerSettings, 'PATCH', `${org(id)}/ledger/settings`, { requireApproval }),
+    /** G4 (K183): gerçekleşen kur farkı hesabı. */
+    setFxAccount: (id: string, fxAccountId: string | null) =>
+      call(LedgerSettings, 'PATCH', `${org(id)}/ledger/settings`, { fxAccountId }),
     setLockDate: (id: string, lockedThrough: string | null, reason?: string) =>
       call(LedgerSettings, 'PUT', `${org(id)}/ledger/lock-date`, { lockedThrough, ...(reason ? { reason } : {}) }),
     listJournalEntries: (id: string) => call(z.array(JournalEntrySummary), 'GET', `${org(id)}/journal-entries`),
@@ -367,6 +371,11 @@ export function createClient(options: ClientOptions) {
     setTaxRateArchived: (id: string, rateId: string, archived: boolean) =>
       call(TaxRate, 'POST', `${org(id)}/tax-rates/${encodeURIComponent(rateId)}/${archived ? 'archive' : 'unarchive'}`, {}),
     taxSummary: (id: string, from: string, to: string) => call(TaxSummary, 'GET', `${org(id)}/reports/tax-summary?from=${from}&to=${to}`),
+    /** G4 (K186): gerçekleşmemiş kur farkı; kurlar elle girilir (`{ USD: '35' }`), kayda alınmaz. */
+    unrealizedFx: (id: string, asOf: string, rates: Record<string, string>) => {
+      const r = Object.entries(rates).filter(([, v]) => v.trim()).map(([k, v]) => `${k}:${v.trim()}`).join(',');
+      return call(UnrealizedFx, 'GET', `${org(id)}/reports/unrealized-fx?asOf=${asOf}${r ? `&rates=${encodeURIComponent(r)}` : ''}`);
+    },
   };
 }
 

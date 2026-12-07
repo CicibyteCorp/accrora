@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { fromNodeHeaders } from 'better-auth/node';
-import { money, parseMoney, taxExclusive, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
+import { convertToBase, isSupportedCurrency, money, parseMoney, realizedFx, settlementBase, taxExclusive, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
 import { MAX_INVOICE_LINES } from '@accrora/api-client/contract';
 import {
   CreateCreditNoteBody,
@@ -15,6 +15,7 @@ import {
   IsoDate,
   RecordPaymentBody,
   UpdateInvoiceBody,
+  UnrealizedFxQuery,
   UpdateInvoiceProfileBody,
   VoidBody,
   agingBuckets,
@@ -39,6 +40,7 @@ import { uploadGuard } from './uploads.ts';
 import { MAX_ATTACHMENTS_PER_DOCUMENT, MAX_DOCUMENT_BYTES } from './bookkeeping.ts';
 import type { registerLedger } from './ledger.ts';
 import { isStale, resolveTaxRate, taxVersionInfo } from './tax.ts';
+import { normalRate, rateText, resolveFx, toBase, type FxContext } from '../fx.ts';
 
 type InTenant = <T>(
   request: FastifyRequest,
@@ -98,6 +100,21 @@ interface ParsedLine {
   isTax: boolean;
   /** G3: oranlı vergi satırı (K175, K176). */
   tax?: { versionId: string; baseMinor: bigint; computedMinor: bigint; baseLineNo: number };
+  /** G4: satırın ana para birimindeki tutarı (yabancı parada; satır başına çevrilir, K181). */
+  baseAmountMinor?: bigint | null;
+}
+
+/** G4 (K181): her satır ayrı çevrilir (yarım yukarı); ana toplam satırların toplamıdır, kayıt kendiliğinden dengededir. */
+function convertLines(lines: ParsedLine[], fx: FxContext): { lines: ParsedLine[]; baseTotal: bigint | null } {
+  if (fx.rate === null) return { lines: lines.map((l) => ({ ...l, baseAmountMinor: null })), baseTotal: null };
+  let baseTotal = 0n;
+  const out = lines.map((l) => {
+    const b = toBase(fx, l.amountMinor);
+    baseTotal += b;
+    return { ...l, baseAmountMinor: b };
+  });
+  if (baseTotal > INT64_MAX) throw new HttpError(400, 'invalid_amount', 'the total is out of range in the base currency');
+  return { lines: out, baseTotal };
 }
 
 type LineInput = z.output<typeof CreateCreditNoteBody>['lines'][number];
@@ -169,12 +186,14 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     voidEntryId: string | null;
     paid: bigint;
     credited: bigint;
+    /** G4: uygulamaların (kesinleşmiş, iptal edilmemiş) faturadan taşıdığı ana tutar (A34). */
+    settledBase: bigint;
     pastDue: boolean;
   }
 
   async function invoiceStates(tx: Tx, tenantId: string, ids: string[]): Promise<Map<string, State>> {
     if (!ids.length) return new Map();
-    const r = await tx.execute<{ id: string; entry_status: string; void_status: string | null; void_entry: string | null; paid: string; credited: string; past_due: boolean }>(sql`
+    const r = await tx.execute<{ id: string; entry_status: string; void_status: string | null; void_entry: string | null; paid: string; credited: string; settled: string; past_due: boolean }>(sql`
       select i.id, j.status as entry_status, r.status as void_status, v.reversal_entry_id as void_entry,
         coalesce((select sum(p.amount_minor) from payment p
                    join journal_entry pj on pj.tenant_id = p.tenant_id and pj.id = p.journal_entry_id and pj.status = 'posted'
@@ -186,6 +205,16 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
                   where c.tenant_id = i.tenant_id and c.original_invoice_id = i.id and c.kind = 'credit_note'
                     and not exists (select 1 from document_void cv join journal_entry cr on cr.tenant_id = cv.tenant_id and cr.id = cv.reversal_entry_id
                                      where cv.tenant_id = c.tenant_id and cv.invoice_id = c.id and cr.status = 'posted')), 0)::text as credited,
+        (coalesce((select sum(coalesce(p.settled_base_minor, p.amount_minor)) from payment p
+                   join journal_entry pj on pj.tenant_id = p.tenant_id and pj.id = p.journal_entry_id and pj.status = 'posted'
+                  where p.tenant_id = i.tenant_id and p.invoice_id = i.id
+                    and not exists (select 1 from document_void pv join journal_entry pr on pr.tenant_id = pv.tenant_id and pr.id = pv.reversal_entry_id
+                                     where pv.tenant_id = p.tenant_id and pv.payment_id = p.id and pr.status = 'posted')), 0)
+         + coalesce((select sum(coalesce(c.settled_base_minor, c.total_minor)) from invoice c
+                   join journal_entry cj on cj.tenant_id = c.tenant_id and cj.id = c.journal_entry_id and cj.status = 'posted'
+                  where c.tenant_id = i.tenant_id and c.original_invoice_id = i.id and c.kind = 'credit_note'
+                    and not exists (select 1 from document_void cv join journal_entry cr on cr.tenant_id = cv.tenant_id and cr.id = cv.reversal_entry_id
+                                     where cv.tenant_id = c.tenant_id and cv.invoice_id = c.id and cr.status = 'posted')), 0))::text as settled,
         coalesce(i.due_date < (now() at time zone o.timezone)::date, false) as past_due
       from invoice i
       join journal_entry j on j.tenant_id = i.tenant_id and j.id = i.journal_entry_id
@@ -195,7 +224,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       where i.tenant_id = ${tenantId} and i.id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
     return new Map(r.rows.map((x) => [x.id, {
       entryStatus: x.entry_status, voidStatus: x.void_status, voidEntryId: x.void_entry,
-      paid: BigInt(x.paid), credited: BigInt(x.credited), pastDue: x.past_due,
+      paid: BigInt(x.paid), credited: BigInt(x.credited), settledBase: BigInt(x.settled), pastDue: x.past_due,
     }]));
   }
 
@@ -221,6 +250,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       ? await tx.select({ id: contact.id, name: contact.name }).from(contact).where(and(eq(contact.tenantId, tenantId), inArray(contact.id, contactIds)))
       : [];
     const names = new Map(contacts.map((c) => [c.id, c.name]));
+    const baseCurrency = rows.length ? (await ledger.baseCurrency(tx, tenantId)).currency : '';
     return rows.map((r) => {
       const s = states.get(r.id)!;
       const { status, open, overdue } = statusOf(r, s);
@@ -230,6 +260,8 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         issueDate: r.issueDate, dueDate: r.dueDate, currency: r.currency,
         total: fmt(r.totalMinor, r.currency), paid: fmt(s.paid, r.currency), credited: fmt(s.credited, r.currency), open: fmt(open, r.currency),
         status, overdue,
+        // G4: kur belgeye sabitlenir (K185); ana toplam saklanandır, sonradan yeniden çevrilmez.
+        exchangeRate: rateText(r.exchangeRate), baseCurrency, baseTotal: fmt(r.baseTotalMinor ?? r.totalMinor, baseCurrency),
       };
     });
   }
@@ -251,13 +283,18 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         left join journal_entry r on r.tenant_id = v.tenant_id and r.id = v.reversal_entry_id
        where p.tenant_id = ${tenantId} and p.id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
     const by = new Map(st.rows.map((x) => [x.id, x]));
+    const baseCurrency = (await ledger.baseCurrency(tx, tenantId)).currency;
     return rows.map((p) => {
       const s = by.get(p.id)!;
+      const paidBase = p.baseAmountMinor ?? p.amountMinor;
+      const settled = p.settledBaseMinor ?? p.amountMinor;
       const status = s.void_status === 'posted' ? 'voided' : s.void_status ? 'void_pending' : s.entry_status;
       return {
         id: p.id, kind: p.kind as 'receipt' | 'payment', invoiceId: p.invoiceId, date: p.payDate, amount: fmt(p.amountMinor, p.currency),
         currency: p.currency, cashAccountId: p.cashAccountId, reference: p.reference, description: p.description,
         status, journalEntryId: p.journalEntryId, voidEntryId: s.void_entry,
+        exchangeRate: rateText(p.exchangeRate), baseAmount: fmt(paidBase, baseCurrency), settledBase: fmt(settled, baseCurrency),
+        fxDifference: fmt(realizedFx(p.kind as 'receipt' | 'payment', paidBase, settled), baseCurrency),
       };
     });
   }
@@ -299,6 +336,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       creditNotes: await summaries(tx, tenantId, credits),
       attachments: files.map((f) => ({ id: f.id, name: f.displayName, contentType: f.contentType, size: f.sizeBytes, createdAt: f.createdAt.toISOString() })),
       possibleDuplicates: await duplicatesOf(tx, tenantId, r),
+      settledBase: r.settledBaseMinor === null ? null : fmt(r.settledBaseMinor, summary!.baseCurrency),
     };
   }
 
@@ -343,6 +381,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
 
   async function insertInvoiceLines(tx: Tx, tenantId: string, invoiceId: string, lines: ParsedLine[]) {
     await tx.insert(invoiceLine).values(lines.map((l, i) => ({
+      baseAmountMinor: l.baseAmountMinor ?? null,
       tenantId, invoiceId, lineNo: i + 1, description: l.description, accountId: l.accountId,
       quantity: l.quantity, unitPriceMinor: l.unitPriceMinor, amountMinor: l.amountMinor, isTax: l.isTax,
       taxRateVersionId: l.tax?.versionId ?? null, taxBaseMinor: l.tax?.baseMinor ?? null, taxComputedMinor: l.tax?.computedMinor ?? null,
@@ -384,6 +423,57 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     return e.id;
   }
 
+  // ---------------------------------------------------------------- G4 kur farkı (A34, K182)
+  async function fxAccountOf(tx: Tx, tenantId: string): Promise<string | null> {
+    const r = await tx.execute<{ fx: string | null }>(sql`select fx_account_id as fx from ledger_settings where tenant_id = ${tenantId}`);
+    return r.rows[0]?.fx ?? null;
+  }
+
+  /**
+   * Uygulamanın (tahsilat/ödeme/dekont) yabancı para faturasından taşıdığı ana tutar: kısmi uygulama payı kadar, açık bakiyeyi
+   * kapatan kalanın tamamı (çekirdek settlementBase). Fark (ödemenin/dekontun kendi ana tutarıyla) kur farkı hesabına yazılır;
+   * hesap yoksa 409. Ana para birimindeki faturada null.
+   */
+  async function settlementFor(tx: Tx, tenantId: string, inv: InvoiceRow, amountMinor: bigint, ownBaseMinor: bigint,
+  ): Promise<{ settledBaseMinor: bigint | null; fxAccountId: string | null }> {
+    if (inv.exchangeRate === null) return { settledBaseMinor: null, fxAccountId: null };
+    const s = (await invoiceStates(tx, tenantId, [inv.id])).get(inv.id)!;
+    const openBefore = inv.totalMinor - s.paid - s.credited;
+    if (amountMinor > openBefore) throw new HttpError(409, 'payment_exceeds_open_balance', 'the payment exceeds the open balance of the invoice');
+    const settled = settlementBase({
+      amountMinor, openBeforeMinor: openBefore, totalMinor: inv.totalMinor, baseTotalMinor: inv.baseTotalMinor!, settledBaseBeforeMinor: s.settledBase,
+    });
+    if (settled <= 0n) throw new HttpError(409, 'fx_amount_too_small', 'this amount carries nothing of the invoice in the base currency');
+    let fxAccountId: string | null = null;
+    if (ownBaseMinor !== settled) {
+      fxAccountId = await fxAccountOf(tx, tenantId);
+      if (!fxAccountId) throw new HttpError(409, 'fx_account_required', 'choose an exchange difference account in the ledger settings first');
+    }
+    return { settledBaseMinor: settled, fxAccountId };
+  }
+
+  /** Taslak uygulamanın taşıdığı tutarı gönderme/kesinleştirme öncesi günceller (başka uygulama araya girdiyse, K182). */
+  async function refreshPaymentSettlement(tx: Tx, tenantId: string, p: PaymentRow) {
+    const [e] = await tx.select({ status: journalEntry.status }).from(journalEntry).where(and(eq(journalEntry.tenantId, tenantId), eq(journalEntry.id, p.journalEntryId)));
+    if (e?.status !== 'draft' || p.exchangeRate === null) return;
+    const inv = await loadInvoice(tx, tenantId, p.invoiceId);
+    const next = await settlementFor(tx, tenantId, inv, p.amountMinor, p.baseAmountMinor!);
+    if (next.settledBaseMinor !== p.settledBaseMinor || next.fxAccountId !== p.fxAccountId) {
+      await tx.update(payment).set(next).where(and(eq(payment.tenantId, tenantId), eq(payment.id, p.id)));
+    }
+  }
+
+  async function refreshCreditSettlement(tx: Tx, tenantId: string, cn: InvoiceRow) {
+    if (cn.kind !== 'credit_note' || cn.exchangeRate === null) return;
+    const states = await invoiceStates(tx, tenantId, [cn.id]);
+    if (states.get(cn.id)!.entryStatus !== 'draft') return;
+    const original = await loadInvoice(tx, tenantId, cn.originalInvoiceId!);
+    const next = await settlementFor(tx, tenantId, original, cn.totalMinor, cn.baseTotalMinor!);
+    if (next.settledBaseMinor !== cn.settledBaseMinor || next.fxAccountId !== cn.fxAccountId) {
+      await tx.update(invoice).set(next).where(and(eq(invoice.tenantId, tenantId), eq(invoice.id, cn.id)));
+    }
+  }
+
   // ---------------------------------------------------------------- faturalar
   const ListQuery = z.object({ kind: z.enum(['sales', 'credit_note', 'bill']).optional() });
 
@@ -406,8 +496,12 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       setKey(body.idempotencyKey, hash);
       const existing = await existingByKey(tx, 'invoice', ctx.tenantId, body.idempotencyKey, hash);
       if (existing) return { status: 200, view: await invoiceView(tx, ctx.tenantId, existing) };
-      const { currency } = await ledger.baseCurrency(tx, ctx.tenantId);
-      const { lines, total } = await expandTaxLines(tx, ctx.tenantId, body.lines, currency, body.issueDate);
+      const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
+      const fx = resolveFx(baseCurrency, body.currency, body.exchangeRate);
+      const currency = fx.currency;
+      const expanded = await expandTaxLines(tx, ctx.tenantId, body.lines, currency, body.issueDate);
+      const total = expanded.total;
+      const { lines, baseTotal } = convertLines(expanded.lines, fx);
       const c = await assertContact(tx, ctx.tenantId, body.contactId);
       const control = await controlAccount(tx, ctx.tenantId, body.kind, body.controlAccountId);
       await assertAccounts(tx, ctx.tenantId, [control, ...lines.map((l) => l.accountId)]);
@@ -415,12 +509,13 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       const invoiceId = randomUUID();
       const entryId = randomUUID();
       await tx.insert(journalEntry).values({
-        id: entryId, tenantId: ctx.tenantId, entryDate: body.issueDate, currency,
+        id: entryId, tenantId: ctx.tenantId, entryDate: body.issueDate, currency: baseCurrency,
         description: entryDescription(body.kind, c.name, supplierReference), sourceType: sourceType(body.kind), sourceId: invoiceId,
       });
       await tx.insert(invoice).values({
         id: invoiceId, tenantId: ctx.tenantId, kind: body.kind, contactId: body.contactId, issueDate: body.issueDate, dueDate: body.dueDate,
         supplierReference, terms: body.terms ?? null, notes: body.notes, controlAccountId: control, currency, totalMinor: total,
+        exchangeRate: fx.rate, baseTotalMinor: baseTotal,
         journalEntryId: entryId, idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? hash : null,
       });
       // Kaydın satırları faturadan veritabanı tetikleyicisince üretilir (0016, A25).
@@ -452,17 +547,30 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         ({ lines, total } = await expandTaxLines(tx, ctx.tenantId, body.lines, r.currency, issueDate));
       } else {
         lines = (await tx.select().from(invoiceLine).where(and(eq(invoiceLine.tenantId, ctx.tenantId), eq(invoiceLine.invoiceId, r.id))).orderBy(asc(invoiceLine.lineNo)))
-          .map((l) => ({ description: l.description, accountId: l.accountId, quantity: l.quantity, unitPriceMinor: l.unitPriceMinor, amountMinor: l.amountMinor, isTax: l.isTax }));
+          .map((l) => ({
+            description: l.description, accountId: l.accountId, quantity: l.quantity, unitPriceMinor: l.unitPriceMinor, amountMinor: l.amountMinor, isTax: l.isTax,
+            ...(l.taxRateVersionId ? { tax: { versionId: l.taxRateVersionId, baseMinor: l.taxBaseMinor!, computedMinor: l.taxComputedMinor!, baseLineNo: l.taxBaseLineNo! } } : {}),
+          }));
       }
+      // G4: para birimi değişmez; taslakta kur değişebilir. Kur veya satırlar değişince satırlar yeniden çevrilir (görünür, K185).
+      const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
+      const fx = resolveFx(baseCurrency, r.currency, body.exchangeRate ?? rateText(r.exchangeRate) ?? undefined);
+      const rateChanged = fx.rate !== rateText(r.exchangeRate);
+      const converted = convertLines(lines, fx);
+      lines = converted.lines;
+      const settlement = r.kind === 'credit_note' && fx.rate !== null
+        ? await settlementFor(tx, ctx.tenantId, await loadInvoice(tx, ctx.tenantId, r.originalInvoiceId!), total, converted.baseTotal!)
+        : {};
       await assertAccounts(tx, ctx.tenantId, [control, ...lines.map((l) => l.accountId)]);
       const supplierReference = r.kind === 'bill' ? body.supplierReference ?? r.supplierReference : null;
       await tx.update(invoice).set({
         contactId, issueDate, dueDate, controlAccountId: control, supplierReference, totalMinor: total,
+        exchangeRate: fx.rate, baseTotalMinor: converted.baseTotal, ...settlement,
         ...(body.terms !== undefined ? { terms: body.terms } : {}),
         ...(body.notes !== undefined ? { notes: body.notes } : {}),
       }).where(and(eq(invoice.tenantId, ctx.tenantId), eq(invoice.id, r.id)));
       // Kaydın başlığı ve satırları faturadan veritabanı tetikleyicisince yeniden üretilir (0016, A25).
-      if (body.lines) {
+      if (body.lines || rateChanged) {
         await tx.delete(invoiceLine).where(and(eq(invoiceLine.tenantId, ctx.tenantId), eq(invoiceLine.invoiceId, r.id)));
         await insertInvoiceLines(tx, ctx.tenantId, r.id, lines);
       }
@@ -480,6 +588,8 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     app.post(`${base}/invoices/:invoiceId/${path}`, async (request) =>
       inTenant(request, permission, async (tx, ctx) => {
         const r = await loadInvoice(tx, ctx.tenantId, idParam(request, 'invoiceId'));
+        // G4: taslak dekontun taşıdığı ana tutar gönderme/kesinleştirme anındaki duruma göre güncellenir (K182).
+        if (to === 'pending_approval' || to === 'posted') await refreshCreditSettlement(tx, ctx.tenantId, r);
         await ledger.setEntryStatus(tx, request, ctx, r.journalEntryId, to, action, validate);
         if (to === 'posted') await doAudit(tx, request, ctx, r.kind === 'bill' ? 'bill.recorded' : 'invoice.issued', 'invoice', r.id);
         return invoiceView(tx, ctx.tenantId, r.id);
@@ -567,20 +677,27 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       const s = (await invoiceStates(tx, ctx.tenantId, [original.id])).get(original.id)!;
       if (s.entryStatus !== 'posted' || s.voidStatus) throw new HttpError(409, 'invoice_not_open', 'the invoice is not issued or has been voided');
       if (body.issueDate < original.issueDate) throw new HttpError(400, 'dated_before_invoice', 'this cannot be dated before the invoice');
-      const { lines, total } = await expandTaxLines(tx, ctx.tenantId, body.lines, original.currency, body.issueDate);
+      const expanded = await expandTaxLines(tx, ctx.tenantId, body.lines, original.currency, body.issueDate);
+      const total = expanded.total;
       // Ön denetim; son söz kesinleştirmede veritabanında (eşzamanlı tahsilat/dekont).
       if (total > original.totalMinor - s.paid - s.credited) throw new HttpError(409, 'credit_exceeds_open_balance', 'the credit note exceeds the open balance of the invoice');
+      // G4: dekont faturanın para birimindedir; kur verilmezse faturanın kuru (K182).
+      const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
+      const fx = resolveFx(baseCurrency, original.currency, body.exchangeRate ?? rateText(original.exchangeRate) ?? undefined);
+      const { lines, baseTotal } = convertLines(expanded.lines, fx);
+      const settlement = await settlementFor(tx, ctx.tenantId, original, total, baseTotal ?? total);
       await assertAccounts(tx, ctx.tenantId, lines.map((l) => l.accountId));
       const [c] = await tx.select({ name: contact.name }).from(contact).where(and(eq(contact.tenantId, ctx.tenantId), eq(contact.id, original.contactId)));
       const id = randomUUID();
       const entryId = randomUUID();
       await tx.insert(journalEntry).values({
-        id: entryId, tenantId: ctx.tenantId, entryDate: body.issueDate, currency: original.currency,
+        id: entryId, tenantId: ctx.tenantId, entryDate: body.issueDate, currency: baseCurrency,
         description: entryDescription('credit_note', c?.name ?? '', invoiceNumber(original.kind, original.number)), sourceType: 'credit_note', sourceId: id,
       });
       await tx.insert(invoice).values({
         id, tenantId: ctx.tenantId, kind: 'credit_note', contactId: original.contactId, issueDate: body.issueDate, dueDate: null,
         notes: body.notes, originalInvoiceId: original.id, controlAccountId: original.controlAccountId, currency: original.currency, totalMinor: total,
+        exchangeRate: fx.rate, baseTotalMinor: baseTotal, ...settlement,
         journalEntryId: entryId, idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? hash : null,
       });
       await insertInvoiceLines(tx, ctx.tenantId, id, lines);
@@ -612,18 +729,28 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       // Ön denetim; son söz kesinleştirmede veritabanında, fatura satırı kilitliyken (eşzamanlı tahsilat).
       if (amountMinor > inv.totalMinor - s.paid - s.credited) throw new HttpError(409, 'payment_exceeds_open_balance', 'the payment exceeds the open balance of the invoice');
       await assertAccounts(tx, ctx.tenantId, [body.cashAccountId]);
+      // G4: ödeme faturanın para birimindedir, ödeme günü kuruyla çevrilir; faturadan taşınan ana tutarla fark gerçekleşen
+      // kur farkıdır (A34, K182). Para birimli kasa/banka hesabı yalnız kendi para biriminde ödeme alır (K184).
+      const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
+      const fx = resolveFx(baseCurrency, inv.currency, body.exchangeRate);
+      const [cash] = await tx.select({ currency: account.currency }).from(account).where(and(eq(account.tenantId, ctx.tenantId), eq(account.id, body.cashAccountId)));
+      if (cash?.currency && cash.currency !== inv.currency) throw new HttpError(409, 'account_currency_mismatch', `this account holds ${cash.currency}`);
+      const baseAmountMinor = fx.rate === null ? null : toBase(fx, amountMinor);
+      const settlement = fx.rate === null ? { settledBaseMinor: null, fxAccountId: null }
+        : await settlementFor(tx, ctx.tenantId, inv, amountMinor, baseAmountMinor!);
       const c = await tx.select({ name: contact.name }).from(contact).where(and(eq(contact.tenantId, ctx.tenantId), eq(contact.id, inv.contactId)));
       const id = randomUUID();
       const entryId = randomUUID();
       const label = kind === 'receipt' ? 'Customer receipt' : 'Supplier payment';
       await tx.insert(journalEntry).values({
-        id: entryId, tenantId: ctx.tenantId, entryDate: body.date, currency: inv.currency,
+        id: entryId, tenantId: ctx.tenantId, entryDate: body.date, currency: baseCurrency,
         description: `${label} · ${c[0]?.name ?? ''} · ${invoiceNumber(inv.kind, inv.number) ?? inv.supplierReference ?? ''}`.slice(0, 500),
         sourceType: paymentSourceType(kind), sourceId: id,
       });
       await tx.insert(payment).values({
         id, tenantId: ctx.tenantId, kind, invoiceId: inv.id, payDate: body.date, amountMinor, currency: inv.currency,
         cashAccountId: body.cashAccountId, reference: body.reference ?? null, description: body.description, journalEntryId: entryId,
+        exchangeRate: fx.rate, baseAmountMinor, ...settlement,
         idempotencyKey: body.idempotencyKey ?? null, requestHash: body.idempotencyKey ? hash : null,
       });
       // Satırlar ödemeden veritabanı tetikleyicisince üretilir (0016, A25).
@@ -653,6 +780,8 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     app.post(`${base}/payments/:paymentId/${path}`, async (request) =>
       inTenant(request, permission, async (tx, ctx) => {
         const p = await loadPayment(tx, ctx.tenantId, idParam(request, 'paymentId'));
+        // G4: taslağın taşıdığı ana tutar gönderme/kesinleştirme anındaki duruma göre güncellenir (K182).
+        if (to === 'pending_approval' || to === 'posted') await refreshPaymentSettlement(tx, ctx.tenantId, p);
         await ledger.setEntryStatus(tx, request, ctx, p.journalEntryId, to, action, validate);
         return paymentView(tx, ctx.tenantId, p.id);
       }));
@@ -902,5 +1031,91 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
         ]));
     });
   }
+  // ---------------------------------------------------------------- gerçekleşmemiş kur farkı (yalnız rapor, K186, A37)
+  /** `USD:35,EUR:36.1` → para birimi → sade kur. Ana para birimi, bilinmeyen para birimi veya geçersiz kur 400. */
+  function parseRates(text: string | undefined, baseCurrency: string): Map<string, string> {
+    const out = new Map<string, string>();
+    if (!text) return out;
+    for (const part of text.split(',').map((x) => x.trim()).filter(Boolean)) {
+      const [code, rate, ...rest] = part.split(':');
+      if (!code || !rate || rest.length || !isSupportedCurrency(code) || code === baseCurrency) {
+        throw new HttpError(400, 'invalid_request', `rates: ${JSON.stringify(part)} is not CURRENCY:RATE for a foreign currency`);
+      }
+      out.set(code, normalRate(rate));
+    }
+    return out;
+  }
+
+  /**
+   * Açık yabancı para faturaları ve para birimli hesaplar, girilen kurla yeniden değerlenir. Açık tutar ve taşınan ana tutar
+   * yalnız defterden (kontrol/hesap satırlarının işlem ve ana tutarları, tarih ≤ asOf). Kayıt atılmaz; fark yalnız gösterilir.
+   */
+  async function unrealizedFx(tx: Tx, tenantId: string, asOf: string, ratesText: string | undefined) {
+    const { currency: baseCurrency } = await ledger.baseCurrency(tx, tenantId);
+    const rates = parseRates(ratesText, baseCurrency);
+    const docs = await tx.execute<{ id: string; kind: string; number: string | null; supplier_reference: string | null; currency: string; contact: string; base: string; tx: string }>(sql`
+      with src as (
+        select i.id as invoice_id, i.journal_entry_id as entry_id from invoice i where i.tenant_id = ${tenantId} and i.kind in ('sales', 'bill')
+        union all select c.original_invoice_id, c.journal_entry_id from invoice c where c.tenant_id = ${tenantId} and c.kind = 'credit_note'
+        union all select p.invoice_id, p.journal_entry_id from payment p where p.tenant_id = ${tenantId}
+        union all select coalesce(i.original_invoice_id, i.id), v.reversal_entry_id from document_void v
+                    join invoice i on i.tenant_id = v.tenant_id and i.id = v.invoice_id where v.tenant_id = ${tenantId}
+        union all select p.invoice_id, v.reversal_entry_id from document_void v
+                    join payment p on p.tenant_id = v.tenant_id and p.id = v.payment_id where v.tenant_id = ${tenantId}
+      ), amounts as (
+        select s.invoice_id, sum(l.amount_minor) as base, sum(l.tx_amount_minor) as tx
+          from src s
+          join journal_entry j on j.tenant_id = ${tenantId} and j.id = s.entry_id and j.status = 'posted' and j.entry_date <= ${asOf}::date
+          join invoice i on i.tenant_id = ${tenantId} and i.id = s.invoice_id
+          join journal_line l on l.tenant_id = j.tenant_id and l.entry_id = j.id and l.account_id = i.control_account_id
+         group by s.invoice_id
+      )
+      select i.id, i.kind, i.number::text as number, i.supplier_reference, i.currency, c.name as contact, a.base::text as base, a.tx::text as tx
+        from amounts a
+        join invoice i on i.tenant_id = ${tenantId} and i.id = a.invoice_id and i.exchange_rate is not null
+        join contact c on c.tenant_id = i.tenant_id and c.id = i.contact_id
+       where a.tx <> 0 or a.base <> 0
+       order by c.name, i.issue_date, i.id`);
+    const accounts = await tx.execute<{ id: string; code: string; name: string; currency: string; base: string; tx: string }>(sql`
+      select a.id, a.code, a.name, a.currency, coalesce(sum(l.amount_minor), 0)::text as base, coalesce(sum(l.tx_amount_minor), 0)::text as tx
+        from account a
+        join journal_line l on l.tenant_id = a.tenant_id and l.account_id = a.id
+        join journal_entry j on j.tenant_id = l.tenant_id and j.id = l.entry_id and j.status = 'posted' and j.entry_date <= ${asOf}::date
+       where a.tenant_id = ${tenantId} and a.currency is not null
+       group by a.id, a.code, a.name, a.currency
+       order by a.code`);
+    const missing = new Set<string>();
+    let carriedTotal = 0n; let revaluedTotal = 0n;
+    const revalue = (currency: string, txMinor: bigint, baseMinor: bigint) => {
+      const rate = rates.get(currency) ?? null;
+      if (rate === null) {
+        missing.add(currency);
+        return { currency, open: fmt(txMinor, currency), carried: fmt(baseMinor, baseCurrency), rate: null, revalued: null, difference: null };
+      }
+      const revalued = convertToBase(txMinor, currency, baseCurrency, rate);
+      carriedTotal += baseMinor; revaluedTotal += revalued;
+      return { currency, open: fmt(txMinor, currency), carried: fmt(baseMinor, baseCurrency), rate, revalued: fmt(revalued, baseCurrency), difference: fmt(revalued - baseMinor, baseCurrency) };
+    };
+    const docRow = (x: (typeof docs.rows)[number]) => ({
+      invoiceId: x.id, number: x.kind === 'bill' ? x.supplier_reference : invoiceNumber(x.kind, x.number === null ? null : BigInt(x.number)),
+      contact: x.contact, ...revalue(x.currency, BigInt(x.tx), BigInt(x.base)),
+    });
+    const receivables = docs.rows.filter((x) => x.kind === 'sales').map(docRow);
+    const payables = docs.rows.filter((x) => x.kind === 'bill').map(docRow);
+    const accountRows = accounts.rows.map((x) => ({ accountId: x.id, code: x.code, name: x.name, ...revalue(x.currency, BigInt(x.tx), BigInt(x.base)) }));
+    return {
+      asOf, baseCurrency, booked: false as const, rates: Object.fromEntries(rates), missingRates: [...missing].sort(),
+      receivables, payables, accounts: accountRows,
+      // Toplamlar yalnız kuru girilmiş satırlardan (eksik kur ayrıca listelenir).
+      totals: { carried: fmt(carriedTotal, baseCurrency), revalued: fmt(revaluedTotal, baseCurrency), difference: fmt(revaluedTotal - carriedTotal, baseCurrency) },
+    };
+  }
+
+  app.get(`${base}/reports/unrealized-fx`, async (request) =>
+    inTenant(request, 'ledger.read', async (tx, ctx) => {
+      const q = parse(UnrealizedFxQuery, request.query);
+      return unrealizedFx(tx, ctx.tenantId, q.asOf, q.rates);
+    }));
+
   return { aging };
 }
