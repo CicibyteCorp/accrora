@@ -374,6 +374,7 @@ Yayın öncesi koşu (2026-12-07, `0a75120`, `origin/main` `9c9c763` birleşik):
 - [x] Ekstre satırı defter kaydı değil; öneri (aynı hesap, tutar eşit, ±7 gün) + kullanıcı onaylı eşleşme (1:1, 1:n, n:1), eşleşmeyen satırdan belge yoluyla kayıt (dört göz uyumlu)
 - [x] Mutabakat farkı (ekstre kapanışı − defter bakiyesi, açıklanamayan fark), hesap başına kilit (eşleşmeler, satırlar ve bu hesaba kesinleştirme kilitli tarihe kadar değişmez), kilit açma yalnız sahip/yönetici + gerekçe + denetim kaydı
 - [x] Web TR/EN (defter ayarlarında giriş kartı), dışa aktarmada dört tablo (yalnız sahip)
+- [x] Doğrulama (2026-12-07): önce başarısız API+çekirdek 24 (16 başarısız + 8 iptal; yeni banka dosyaları), Playwright banka 4/4 başarısız; uygulamadan sonra core 102, i18n 6, api-client 9, web 136, api 848 geçti; tip denetimi ve `next build`, duman ve site duman (4396) geçti; Playwright 171 geçti / 5 atlandı (banka 4/4); 5 mutasyonun 5'i yakalandı (sessiz mükerrer, kilitli eşleşmenin kaldırılması, ondalık ayırıcının ters seçilmesi, RLS kiracı koşulunun kalkması, belirsiz biçimin tahmin edilmesi)
 - [ ] Kurucu soruları: muhasebeci rolü, gizlilik metninde ekstre satırlarının kalıcılığı, mutabakat raporu CSV/PDF
 - [ ] `main`'e birleştirme (kurucu onayı)
 
