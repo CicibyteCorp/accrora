@@ -85,6 +85,9 @@ test('client panel, profile edit, publish, public directory with filters, unpubl
     await expect(row.locator('[data-client-avatar]')).toBeVisible();
     await expect(row.locator('[data-client-invite]')).toHaveAttribute('href', `/${locale}/organizations/${orgId}/team`);
     await expect(page.locator('[data-new-client]')).toBeVisible();
+    await noOverflow(page);
+    await axe(page, found);
+    if (shotFor(locale, info.project.name)) await page.screenshot({ path: join(shots, `g2-clients-${locale}-${info.project.name}.png`), fullPage: true });
     // Yeni müşteri: mevcut "Yeni şirket" penceresi açılır.
     await page.locator('[data-new-client]').click();
     await expect(page.getByRole('dialog')).toBeVisible();
@@ -93,7 +96,6 @@ test('client panel, profile edit, publish, public directory with filters, unpubl
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await noOverflow(page);
     await axe(page, found);
-    if (shotFor(locale, info.project.name)) await page.screenshot({ path: join(shots, `g2-clients-${locale}-${info.project.name}.png`), fullPage: true });
   }
 
   // Profil düzenleme ve yayın (TR masaüstünde / EN mobilde görüntü).
