@@ -27,7 +27,7 @@ Tek ZIP, organizasyon başına. Dosya adı: `accrora-export-<org kimliğinin ilk
 `public.organization` (yalnız bu organizasyonun satırı), `public.membership`, `app.export_grant`, `public.ledger_settings`,
 `public.account`, `public.contact`, `public.journal_entry`, `public.journal_line`, `public.ledger_document`,
 `public.invoice_profile`, `public.invoice`, `public.invoice_line`, `public.payment`, `public.document_void`,
-`public.attachment`, `public.audit_log`.
+`public.attachment`, `public.audit_log`, `public.tax_rate`, `public.tax_rate_version` (G3, K178).
 
 - `public.account` ve `public.contact` 0024'ten beri `import_batch_id` sütununu taşır (içe aktarma partisi, K134; elle
   girilen kayıtta boş). `app.import_batch` dışa aktarılmaz (dosya özeti, sayılar ve kısa ömürlü önizleme verisi).

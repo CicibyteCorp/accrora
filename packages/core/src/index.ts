@@ -11,3 +11,4 @@ export * from './format.ts';
 export * from './import.ts';
 export * from './timezones.ts';
 export * from './amount.ts';
+export * from './tax.ts';

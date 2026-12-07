@@ -12,6 +12,7 @@ import {
   inet,
   integer,
   jsonb,
+  numeric,
   pgTable,
   smallint,
   text,
@@ -493,6 +494,11 @@ export const ledgerDocument = pgTable(
     categoryAccountId: uuid('category_account_id').notNull(),
     paymentAccountId: uuid('payment_account_id').notNull(),
     journalEntryId: uuid('journal_entry_id').notNull(),
+    // G3 (0033): amountMinor brüttür; vergi ayrı, net = brüt − vergi. Sürüme sabitli (K175).
+    taxRateVersionId: uuid('tax_rate_version_id'),
+    taxAccountId: uuid('tax_account_id'),
+    taxMinor: bigint('tax_minor', { mode: 'bigint' }).notNull().default(0n),
+    taxComputedMinor: bigint('tax_computed_minor', { mode: 'bigint' }),
     idempotencyKey: text('idempotency_key'),
     requestHash: text('request_hash'),
     createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
@@ -691,6 +697,11 @@ export const invoiceLine = pgTable(
     unitPriceMinor: bigint('unit_price_minor', { mode: 'bigint' }).notNull(),
     amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
     isTax: boolean('is_tax').notNull().default(false),
+    // G3 (0033): oranlı vergi satırı; sürüm, matrah, hesaplanan tutar ve matrah satırı (K175, K176).
+    taxRateVersionId: uuid('tax_rate_version_id'),
+    taxBaseMinor: bigint('tax_base_minor', { mode: 'bigint' }),
+    taxComputedMinor: bigint('tax_computed_minor', { mode: 'bigint' }),
+    taxBaseLineNo: integer('tax_base_line_no'),
   },
   (t) => [
     uniqueIndex('invoice_line_no_uq').on(t.tenantId, t.invoiceId, t.lineNo),
@@ -771,3 +782,29 @@ export const documentVoid = pgTable(
     check('document_void_reason_check', sql`length(${t.reason}) <= 500`),
   ],
 );
+
+// ---------------- Vergi oranları (G3, 0033; kısıtlar ve tetikleyiciler SQL migrasyonunda) ----------------
+
+/** Şirketin tanımladığı vergi oranı; silinmez, arşivlenir. */
+export const taxRate = pgTable('tax_rate', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull(),
+  status: text('status').notNull().default('active'),
+  createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Oranın tarihli sürümü; yalnız eklenir. Oran kesin ondalıktır (numeric, metin olarak okunur). */
+export const taxRateVersion = pgTable('tax_rate_version', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  taxRateId: uuid('tax_rate_id').notNull(),
+  rate: numeric('rate', { precision: 7, scale: 4 }).notNull(),
+  accountId: uuid('account_id').notNull(),
+  effectiveFrom: date('effective_from', { mode: 'string' }).notNull(),
+  createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  createdAt: createdAt(),
+});

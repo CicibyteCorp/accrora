@@ -28,7 +28,13 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A20 | Faturaya veya ödemeye bağlı kayıt genel yevmiyeden ters çevrilemez, kaynak bağı sökülemez; iptal ters kayıt + iptal kaydıyla yapılır ve kesindir (tersi alınamaz); tahsilatı veya dekontu olan fatura iptal edilemez | — | M4 |
 | A21 | Fatura durumu ve vadesinin geçmesi hesaplanır, saklanmaz; ödeme iptali faturanın açık bakiyesini ve durumunu geri getirir; hiçbir belge kaydı silinmez | — | M4 |
 | A22 | Alacak/borç yaşlandırma yalnız defterden üretilir; kontrol hesaplarının defter bakiyesiyle fark her zaman ayrı satırda gösterilir, gizlenmez | — | M4 (rapor) |
-| A23 | Vergi otomatik hesaplanmaz; yalnız kullanıcının seçtiği hesaba elle girilen ayrı satırdır (kasa/banka, alacak, borç, kredi kartı, özkaynak olamaz); uyumluluk iddiası yoktur | — | M4 |
+| A23 | Elle girilen vergi satırı kullanıcının seçtiği hesaba yazılan ayrı satırdır (kasa/banka, alacak, borç, kredi kartı, özkaynak olamaz); uyumluluk iddiası yoktur | — | M4 |
+| A27 | Vergi tek kuralla hesaplanır (`packages/core/src/tax.ts`): satır başına, yarım yukarı, belgenin para biriminin en küçük biriminde; oran 0–100 arası en çok 4 basamaklı kesin ondalık; kayan nokta yok. Vergi hesabı yalnız vergi borcu/vergi varlığı hesabıdır | G3 | G3 (0033) |
+| A28 | Vergi oranı sürümlü ve tarihlidir; sürüm yalnız eklenir, değişmez ve silinmez; oran silinmez, arşivlenir. Belge satırı kaydedildiği sürüme sabitlenir; yeni sürüm kesinleşmiş (ve taslak) belgeyi değiştirmez, eşzamanlılıkta da | — | G3 (0033) |
+| A29 | Oranlı vergi her zaman görünürdür: hesaplanan tutar, oran ve matrah belgede ayrı vergi satırı olarak gösterilir; hiçbir vergi sessizce uygulanmaz | — | G3 |
+| A30 | Kullanıcı vergi tutarını değiştirebilir; hesaplanan tutar saklanır ve fark "elle değiştirildi" olarak görünür; elle vergi satırı (A23) yanında çalışır | — | G3 (0033) |
+| A31 | Vergili belgenin muhasebe etkisi tek yoldan (K38, A18): net gelir/gidere, vergi oranın vergi hesabına, brüt alacak/borç veya kasa/bankaya; satırları veritabanı belgeden üretir | — | G3 (0033) |
+| A32 | Vergi özeti yalnız defterden üretilir (A15): oran ve dönem başına tahsil edilen / ödenen; vergi hesaplarının defter hareketi ve defterle fark her zaman gösterilir | — | G3 (rapor) |
 | A24 | Kesilmiş satış faturası ve dekontun satıcı ve alıcı bilgileri kesim anında belgeye sabitlenir; sonradan profil veya kişi değişse de belge (PDF) değişmez | — | M4 (0016) |
 | A25 | Belgeye (fatura, ödeme, iptal, M3 belgesi) bağlı kaydın başlığı ve satırları yalnız belgeden üretilir; genel yevmiyeden düzenlenemez ve silinemez | — | M4 (0016) |
 | A26 | Fatura iptali, faturaya uygulanmış kayıtların ve onların iptallerinin en son tarihinden önce olamaz | — | M4 (0016) |
@@ -63,3 +69,12 @@ kiracının hesabına ve kaydına bağlanır; dönem kârı (`current_earnings`)
 açılış bakiyesi yalnız bilanço hesaplarına yazılır; onay zorunluysa kaydı oluşturan, gönderen veya düzenleyen onaylayamaz (K35);
 geçmişi olan hesabın türü ve alt türü değişmez; arşivli hesaba yalnız orijinalin aynası olan ters kayıt yazılabilir (K36);
 saklanan tutar işaretli 64 bit en küçük birimdir, kayıt tarihi 1900–2200 aralığındadır (K37).
+
+G3 kuralları `apps/api/drizzle/0033_tax_rates.sql` ile zorlanır. Testler (adları kural numarasıyla başlar):
+
+| Kural | Test |
+|---|---|
+| A27 | `packages/core/test/tax.test.ts` (elle hesaplanmış USD/TRY/JPY/KWD, satır başına, dahil fiyat, büyük tutar, oran biçimi), `tax-api.test.ts` "A27 …" (kesin ondalık, vergi hesabı türü, roller) |
+| A28 | `tax-api.test.ts` "A28 …" (yeni sürüm sonrası kesinleşmiş ve taslak belge, sürüm sırası, değişmezlik tablo sahibine karşı, arşiv), `tax-concurrency.test.ts` (iki gerçek bağlantı; RC, RR, SER: kesinleştirme sırasında sürüm, aynı tarihe iki sürüm, arşiv ile satır yazımı) |
+| A29–A31 | `tax-api.test.ts` "A29–A31 …" (satır başına görünür vergi ve kayıt bölünmesi, geçersiz kılma, elle satır yanında, tedarikçi faturası, dahil/hariç belge, JPY ve KWD) |
+| A32 | `tax-api.test.ts` "A32 …" (iptal, dönem dışı, taslak, elle satır; mizanla eşitlik; CSV K43) |

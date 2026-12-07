@@ -8,6 +8,10 @@ import {
   SupportTicketSummary,
   type SupportType,
   AgingReport,
+  TaxRate,
+  TaxSummary,
+  type CreateTaxRateBody,
+  type AddTaxRateVersionBody,
   Invoice,
   InvoiceProfile,
   InvoiceSummary,
@@ -201,7 +205,7 @@ export function createClient(options: ClientOptions) {
     updateAccount: (id: string, accountId: string, body: UpdateAccountBody) =>
       call(Account, 'PATCH', `${org(id)}/accounts/${encodeURIComponent(accountId)}`, body),
     archiveAccount: (id: string, accountId: string, archived: boolean) =>
-      call(Account, 'POST', `${org(id)}/accounts/${encodeURIComponent(accountId)}/${archived ? 'archive' : 'unarchive'}`),
+      call(Account, 'POST', `${org(id)}/accounts/${encodeURIComponent(accountId)}/${archived ? 'archive' : 'unarchive'}`, {}),
     deleteAccount: (id: string, accountId: string) => call(ok, 'DELETE', `${org(id)}/accounts/${encodeURIComponent(accountId)}`),
     accountLedger: (id: string, accountId: string) =>
       call(AccountLedger, 'GET', `${org(id)}/accounts/${encodeURIComponent(accountId)}/ledger`),
@@ -256,7 +260,7 @@ export function createClient(options: ClientOptions) {
     updateContact: (id: string, contactId: string, body: UpdateContactBody) =>
       call(Contact, 'PATCH', `${org(id)}/contacts/${encodeURIComponent(contactId)}`, body),
     archiveContact: (id: string, contactId: string, archived: boolean) =>
-      call(Contact, 'POST', `${org(id)}/contacts/${encodeURIComponent(contactId)}/${archived ? 'archive' : 'unarchive'}`),
+      call(Contact, 'POST', `${org(id)}/contacts/${encodeURIComponent(contactId)}/${archived ? 'archive' : 'unarchive'}`, {}),
     listDocuments: (id: string) => call(z.array(DocumentSummary), 'GET', `${org(id)}/documents`),
     getDocument: (id: string, documentId: string) => call(LedgerDocument, 'GET', `${org(id)}/documents/${encodeURIComponent(documentId)}`),
     createDocument: (id: string, body: CreateDocumentBody) => call(LedgerDocument, 'POST', `${org(id)}/documents`, body),
@@ -353,6 +357,14 @@ export function createClient(options: ClientOptions) {
       call(PlatformDirectoryLock, 'POST', `/v1/platform/directory/${encodeURIComponent(profileId)}/${lock ? 'lock' : 'unlock'}`, { reason }),
     aging: (id: string, kind: 'receivable' | 'payable', asOf: string) =>
       call(AgingReport, 'GET', `${org(id)}/reports/${kind === 'receivable' ? 'ar' : 'ap'}-aging?asOf=${asOf}`),
+    // G3 vergi oranları (K172–K178)
+    listTaxRates: (id: string) => call(TaxRate.array(), 'GET', `${org(id)}/tax-rates`),
+    createTaxRate: (id: string, body: CreateTaxRateBody) => call(TaxRate, 'POST', `${org(id)}/tax-rates`, body),
+    addTaxRateVersion: (id: string, rateId: string, body: AddTaxRateVersionBody) =>
+      call(TaxRate, 'POST', `${org(id)}/tax-rates/${encodeURIComponent(rateId)}/versions`, body),
+    setTaxRateArchived: (id: string, rateId: string, archived: boolean) =>
+      call(TaxRate, 'POST', `${org(id)}/tax-rates/${encodeURIComponent(rateId)}/${archived ? 'archive' : 'unarchive'}`, {}),
+    taxSummary: (id: string, from: string, to: string) => call(TaxSummary, 'GET', `${org(id)}/reports/tax-summary?from=${from}&to=${to}`),
   };
 }
 

@@ -4,7 +4,8 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import type { Account, AgingReport, Contact, Invoice, InvoiceProfile, InvoiceSummary, Organization } from '@accrora/api-client';
+import type { Account, AgingReport, Contact, Invoice, InvoiceProfile, InvoiceSummary, Organization, TaxRate } from '@accrora/api-client';
+import { money, parseMoney, taxExclusive, toDecimalString } from '@accrora/core';
 import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { formatAmount } from '../../lib/app/format.ts';
@@ -12,6 +13,7 @@ import { agingCards, invoiceCards, invoiceDetailCards } from '../../lib/app/card
 import { useNavSection } from '../app/side-nav.tsx';
 import { EmptyState, OverdueBadge, PageHead, StatusBadge, SummaryCards, TableScroll } from '../app/ui.tsx';
 import { Amount, errorText, today } from './common.tsx';
+import { showRate, TaxNote, versionOn } from './tax-rates.tsx';
 
 const DECIMAL = /^\d+([.,]\d+)?$/;
 const toAmount = (v: string) => v.trim().replace(',', '.');
@@ -83,13 +85,41 @@ export function InvoicesList({ locale, id, kind }: { locale: Locale; id: string;
 }
 
 // ---------------------------------------------------------------- satırlar
-interface LineState { description: string; accountId: string; quantity: string; unitPrice: string; isTax: boolean }
-const emptyLine = (isTax = false): LineState => ({ description: '', accountId: '', quantity: '1', unitPrice: '', isTax });
+interface LineState {
+  description: string; accountId: string; quantity: string; unitPrice: string; isTax: boolean;
+  /** G3: net satırda seçilen oran; taxAmount ekranda görünen (gerekirse elle değiştirilen) vergi tutarı. */
+  taxRateId: string; taxAmount: string; taxEdited: boolean;
+}
+const emptyLine = (isTax = false): LineState => ({ description: '', accountId: '', quantity: '1', unitPrice: '', isTax, taxRateId: '', taxAmount: '', taxEdited: false });
 
-function LinesEditor({ locale, lines, setLines, accounts, taxAccounts }: {
+/** Satırın hesaplanan vergisi (çekirdek kuralı, K173); hesaplanamıyorsa null. Ekran yalnız gösterir; son söz sunucuda. */
+function computedTax(l: LineState, rate: TaxRate | undefined, date: string, currency: string): string | null {
+  if (!rate || l.isTax || !DECIMAL.test(l.unitPrice.trim()) || !/^\d+$/.test(l.quantity.trim())) return null;
+  const v = versionOn(rate, date);
+  if (!v) return null;
+  try {
+    const net = parseMoney(toAmount(l.unitPrice), currency).minor * BigInt(l.quantity.trim());
+    return toDecimalString(money(taxExclusive(net, v.rate), currency));
+  } catch { return null; }
+}
+const inputAmount = (locale: Locale, v: string) => (locale === 'tr' ? v.replace('.', ',') : v);
+
+function LinesEditor({ locale, lines, setLines, accounts, taxAccounts, rates, date, currency }: {
   locale: Locale; lines: LineState[]; setLines: (l: LineState[]) => void; accounts: Account[]; taxAccounts: Account[];
+  rates: TaxRate[]; date: string; currency: string;
 }) {
-  const update = (i: number, patch: Partial<LineState>) => setLines(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  // Elle değiştirilmemiş vergi tutarı, oran/fiyat/miktar değişince yeniden hesaplanır ve görünür (sessiz uygulama yok, K176).
+  const retax = (l: LineState): LineState => {
+    if (l.taxEdited) return l;
+    const c = computedTax(l, rates.find((r) => r.id === l.taxRateId), date, currency);
+    return { ...l, taxAmount: c === null ? '' : inputAmount(locale, c) };
+  };
+  const update = (i: number, patch: Partial<LineState>) => setLines(lines.map((l, j) => (j === i ? retax({ ...l, ...patch }) : l)));
+  useEffect(() => {
+    const next = lines.map(retax);
+    if (next.some((l, i) => l.taxAmount !== lines[i]!.taxAmount)) setLines(next);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [date, currency, rates]);
   return (
     <fieldset className="stack">
       <legend>{t(locale, 'inv.lines')}</legend>
@@ -108,6 +138,25 @@ function LinesEditor({ locale, lines, setLines, accounts, taxAccounts }: {
           )}
           <label>{t(locale, l.isTax ? 'inv.line.amount' : 'inv.line.unitPrice')}
             <input value={l.unitPrice} inputMode="decimal" required onChange={(e) => update(i, { unitPrice: e.target.value })} data-testid={`line-price-${i}`} /></label>
+          {!l.isTax && rates.length > 0 && (
+            <label>{t(locale, 'tax.line.rate')}
+              <select value={l.taxRateId} onChange={(e) => update(i, { taxRateId: e.target.value, taxEdited: false })} data-testid={`line-tax-rate-${i}`}>
+                <option value="">{t(locale, 'tax.line.none')}</option>
+                {rates.map((r) => {
+                  const v = versionOn(r, date);
+                  return <option key={r.id} value={r.id} disabled={!v}>{r.name}{v ? ` (${showRate(locale, v.rate)}%)` : ''}</option>;
+                })}
+              </select></label>
+          )}
+          {!l.isTax && l.taxRateId && (() => {
+            const c = computedTax(l, rates.find((r) => r.id === l.taxRateId), date, currency);
+            return (
+              <label>{t(locale, 'tax.line.amount')}
+                <input value={l.taxAmount} inputMode="decimal" onChange={(e) => update(i, { taxAmount: e.target.value, taxEdited: true })} data-testid={`line-tax-amount-${i}`} />
+                {c !== null && <span className="muted">{t(locale, l.taxEdited && toAmount(l.taxAmount) !== c ? 'tax.line.overridden' : 'tax.line.computed', { amount: formatAmount(locale, c) })}</span>}
+              </label>
+            );
+          })()}
           {lines.length > 1 && <button className="button" type="button" onClick={() => setLines(lines.filter((_, j) => j !== i))}>{t(locale, 'inv.line.remove')}</button>}
         </div>
       ))}
@@ -116,16 +165,35 @@ function LinesEditor({ locale, lines, setLines, accounts, taxAccounts }: {
         <button className="button" type="button" onClick={() => setLines([...lines, emptyLine(true)])} data-testid="line-add-tax">{t(locale, 'inv.line.addTax')}</button>
       </div>
       <p className="muted">{t(locale, 'inv.taxNote')}</p>
+      {rates.length > 0 && <TaxNote locale={locale} />}
+      <p data-testid="inv-form-total">{t(locale, 'tax.formTotal')}: <strong>{formTotal(lines, currency, locale)}</strong></p>
     </fieldset>
   );
+}
+
+/** Formdaki toplam (net + görünen vergi); yalnız gösterim, son söz sunucuda. */
+function formTotal(lines: LineState[], currency: string, locale: Locale): string {
+  if (!currency) return '';
+  try {
+    let total = 0n;
+    for (const l of lines) {
+      if (!DECIMAL.test(l.unitPrice.trim())) continue;
+      total += parseMoney(toAmount(l.unitPrice), currency).minor * BigInt(l.isTax ? 1 : /^\d+$/.test(l.quantity.trim()) ? Number(l.quantity) : 0);
+      if (!l.isTax && l.taxRateId && DECIMAL.test(l.taxAmount.trim())) total += parseMoney(toAmount(l.taxAmount), currency).minor;
+    }
+    return `${formatAmount(locale, toDecimalString(money(total, currency)))} ${currency}`;
+  } catch { return ''; }
 }
 
 function linesPayload(lines: LineState[]) {
   for (const l of lines) {
     if (!DECIMAL.test(l.unitPrice.trim()) || (!l.isTax && !/^\d+$/.test(l.quantity.trim()))) return null;
+    if (l.taxRateId && l.taxEdited && !/^\d+([.,]\d+)?$/.test(l.taxAmount.trim())) return null;
   }
   return lines.map((l) => ({
     description: l.description, accountId: l.accountId, quantity: l.isTax ? 1 : Number(l.quantity), unitPrice: toAmount(l.unitPrice), isTax: l.isTax,
+    // Oran sunucuya gider; tutar yalnız kullanıcı değiştirdiyse (geçersiz kılma) gönderilir, yoksa sunucu hesaplar (K176).
+    ...(!l.isTax && l.taxRateId ? { taxRateId: l.taxRateId, ...(l.taxEdited ? { taxAmount: toAmount(l.taxAmount) } : {}) } : {}),
   }));
 }
 
@@ -143,13 +211,30 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
   const [lines, setLines] = useState<LineState[]>([emptyLine()]);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [rates, setRates] = useState<TaxRate[]>([]);
+  const [currency, setCurrency] = useState('');
+  const [issueDate, setIssueDate] = useState(today);
 
   useEffect(() => {
     api.listAccounts(id).then((a) => setAccounts(a.filter((x) => x.status === 'active')), () => {});
     api.listContacts(id).then((c) => setContacts(c.filter((x) => x.status === 'active')), () => {});
+    api.listTaxRates(id).then((r) => setRates(r.filter((x) => x.status === 'active')), () => {});
+    api.getOrganization(id).then((o) => setCurrency(o.baseCurrency), () => {});
     if (invoiceId) api.getInvoice(id, invoiceId).then((inv) => {
       setExisting(inv);
-      setLines(inv.lines.map((l) => ({ description: l.description, accountId: l.accountId, quantity: String(l.quantity), unitPrice: l.unitPrice, isTax: l.isTax })));
+      setIssueDate(inv.issueDate);
+      // Oranlı vergi satırları ayrı düzenlenmez: matrah satırına oran ve tutar olarak geri döner.
+      const out: LineState[] = [];
+      for (const l of inv.lines) {
+        const base: LineState = { ...emptyLine(l.isTax), description: l.description, accountId: l.accountId, quantity: String(l.quantity), unitPrice: l.unitPrice };
+        if (l.isTax && l.tax) {
+          const owner = out.at(-1);
+          if (owner) Object.assign(owner, { taxRateId: l.tax.rateId, taxAmount: inputAmount(locale, l.amount), taxEdited: l.tax.overridden });
+          continue;
+        }
+        out.push(base);
+      }
+      setLines(out);
     }, (e: unknown) => setError(errorText(locale, e)));
   }, [id, invoiceId, locale]);
 
@@ -204,7 +289,7 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
         {docKind === 'bill' && (
           <label>{t(locale, 'inv.supplierReference')}<input name="supplierReference" required maxLength={100} defaultValue={existing?.supplierReference ?? ''} data-testid="inv-supplier-ref" /></label>
         )}
-        <label>{t(locale, 'inv.issueDate')}<input type="date" name="issueDate" required defaultValue={existing?.issueDate ?? today()} data-testid="inv-issue-date" /></label>
+        <label>{t(locale, 'inv.issueDate')}<input type="date" name="issueDate" required value={issueDate} onChange={(e) => setIssueDate(e.target.value)} data-testid="inv-issue-date" /></label>
         {docKind !== 'credit_note' && (
           <label>{t(locale, 'inv.dueDate')}<input type="date" name="dueDate" required defaultValue={existing?.dueDate ?? today()} data-testid="inv-due-date" /></label>
         )}
@@ -217,7 +302,8 @@ export function InvoiceForm({ locale, id, kind, invoiceId }: { locale: Locale; i
               {controls.map((a) => <option key={a.id} value={a.id}>{a.code} {a.name}</option>)}
             </select></label>
         )}
-        <LinesEditor locale={locale} lines={lines} setLines={setLines} accounts={lineAccounts(accounts, docKind)} taxAccounts={taxAccountsOf(accounts)} />
+        <LinesEditor locale={locale} lines={lines} setLines={setLines} accounts={lineAccounts(accounts, docKind)} taxAccounts={taxAccountsOf(accounts)}
+          rates={rates} date={issueDate} currency={currency} />
         <label>{t(locale, 'inv.notes')}<textarea name="notes" maxLength={2000} rows={3} defaultValue={existing?.notes ?? ''} data-testid="inv-notes" /></label>
         {error && <p className="error" role="alert">{error}</p>}
         <div className="actions">
@@ -300,13 +386,15 @@ export function InvoiceDetail({ locale, id, invoiceId }: { locale: Locale; id: s
           <ul>{inv.possibleDuplicates.map((d) => <li key={d.id}><Link href={`${base}/invoices/${d.id}`}>{d.supplierReference} · {d.issueDate} · {formatAmount(locale, d.total)}</Link> <StatusBadge locale={locale} kind="invoice" status={d.status} /></li>)}</ul>
         </div>
       )}
+      {inv.staleTaxRates && <p className="card warning" role="status" data-testid="inv-stale-tax">{t(locale, 'tax.stale')}</p>}
       <TableScroll label={t(locale, 'inv.lines')}>
-        <table>
+        <table data-testid="inv-lines">
           <thead><tr><th>{t(locale, 'inv.line.description')}</th><th>{t(locale, 'inv.line.account')}</th><th className="za-num">{t(locale, 'inv.line.quantity')}</th><th className="za-num">{t(locale, 'inv.line.unitPrice')}</th><th className="za-num">{t(locale, 'inv.line.amount')}</th></tr></thead>
           <tbody>
             {inv.lines.map((l) => (
               <tr key={l.lineNo}>
-                <td>{l.description}{l.isTax && <span className="muted"> ({t(locale, 'inv.line.tax')})</span>}</td>
+                <td>{l.description}{l.isTax && !l.tax && <span className="muted"> ({t(locale, 'inv.line.tax')})</span>}
+                  {l.tax && <span className="muted"> · {t(locale, l.tax.overridden ? 'tax.line.overridden' : 'tax.line.computed', { amount: formatAmount(locale, l.tax.computed) })}</span>}</td>
                 <td>{l.accountCode} {l.accountName}</td><td className="num">{l.quantity}</td>
                 <td><Amount locale={locale} value={l.unitPrice} /></td><td><Amount locale={locale} value={l.amount} /></td>
               </tr>

@@ -411,6 +411,9 @@ export const UpdateContactBody = z
 export type UpdateContactBody = z.infer<typeof UpdateContactBody>;
 
 export const DocumentKind = z.enum(['expense', 'income']);
+/** Sıfır veya pozitif tutar (vergi tutarı; 0 = vergi satırı yok). */
+export const NonNegativeAmount = Amount.refine((v) => !v.startsWith('-'), 'amount must not be negative');
+export const TaxMode = z.enum(['exclusive', 'inclusive']);
 /** Belge tutarı pozitiftir; yön (borç/alacak) belge türünden gelir. */
 export const PositiveAmount = Amount.refine((v) => !v.startsWith('-') && /[1-9]/.test(v), 'amount must be positive');
 
@@ -423,9 +426,14 @@ export const CreateDocumentBody = z.object({
   contactId: z.uuid().optional(),
   categoryAccountId: z.uuid(),
   paymentAccountId: z.uuid(),
+  /** G3: oran seçilirse vergi hesaplanır ve görünür (K175); taxAmount kullanıcının değiştirdiği tutar (K176). */
+  taxRateId: z.uuid().optional(),
+  taxAmount: NonNegativeAmount.optional(),
+  /** Hariç: amount nettir; dahil: amount brüttür (K174). */
+  taxMode: TaxMode.default('exclusive'),
   idempotencyKey: z.string().min(1).max(200).optional(),
   post: z.boolean().default(false),
-});
+}).refine((b) => b.taxAmount === undefined || b.taxRateId !== undefined, { message: 'taxAmount needs taxRateId', path: ['taxAmount'] });
 export type CreateDocumentBody = z.input<typeof CreateDocumentBody>;
 
 export const UpdateDocumentBody = z
@@ -437,6 +445,10 @@ export const UpdateDocumentBody = z
     contactId: z.uuid().nullable().optional(),
     categoryAccountId: z.uuid().optional(),
     paymentAccountId: z.uuid().optional(),
+    /** null vergiyi kaldırır. Vergi alanlarından biri verilirse tutar ve vergi birlikte yeniden hesaplanır. */
+    taxRateId: z.uuid().nullable().optional(),
+    taxAmount: NonNegativeAmount.optional(),
+    taxMode: TaxMode.optional(),
   })
   .refine((v) => Object.keys(v).length > 0, 'nothing to update');
 export type UpdateDocumentBody = z.infer<typeof UpdateDocumentBody>;
@@ -472,6 +484,11 @@ export const LedgerDocument = DocumentSummary.extend({
   paymentAccountId: z.uuid(),
   journalEntryId: z.uuid(),
   voidEntryId: z.uuid().nullable(),
+  /** G3: amount brüttür; vergi varsa net, uygulanan ve hesaplanan tutar ile oran görünür. */
+  tax: z.object({
+    rateId: z.uuid(), versionId: z.uuid(), name: z.string(), rate: z.string(), accountId: z.uuid(),
+    net: DecimalText, amount: DecimalText, computed: DecimalText, overridden: z.boolean(),
+  }).nullable().optional(),
   attachments: z.array(AttachmentInfo),
   possibleDuplicates: z.array(DocumentSummary),
 });
@@ -561,9 +578,15 @@ export const InvoiceLineInput = z.strictObject({
   accountId: z.uuid(),
   quantity: z.number().int().min(1).max(1_000_000).default(1),
   unitPrice: PositiveAmount,
-  /** Vergi elle girilen bir satırdır (K57); otomatik hesap yok, miktarı 1. */
+  /** Elle girilen vergi satırı (K57): oran yok, miktarı 1. */
   isTax: z.boolean().default(false),
-}).refine((l) => !l.isTax || l.quantity === 1, { message: 'a tax line has quantity 1', path: ['quantity'] });
+  /** G3: net satırda oran seçimi; vergi satır başına hesaplanır ve ayrı vergi satırı olarak görünür (K173, K175). */
+  taxRateId: z.uuid().optional(),
+  /** Kullanıcının değiştirdiği vergi tutarı (K176); 0 = vergi satırı yok. */
+  taxAmount: NonNegativeAmount.optional(),
+}).refine((l) => !l.isTax || l.quantity === 1, { message: 'a tax line has quantity 1', path: ['quantity'] })
+  .refine((l) => !(l.isTax && l.taxRateId), { message: 'a rate goes on a net line, not on a tax line', path: ['taxRateId'] })
+  .refine((l) => l.taxAmount === undefined || l.taxRateId !== undefined, { message: 'taxAmount needs taxRateId', path: ['taxAmount'] });
 export type InvoiceLineInput = z.input<typeof InvoiceLineInput>;
 
 const invoiceFields = {
@@ -671,9 +694,18 @@ export const InvoiceLineView = z.object({
   unitPrice: DecimalText,
   amount: DecimalText,
   isTax: z.boolean(),
+  /** G3: oranlı vergi satırı (null: net satır veya elle girilen vergi satırı). */
+  tax: z.object({
+    rateId: z.uuid(), versionId: z.uuid(), name: z.string(), rate: z.string(),
+    base: DecimalText, computed: DecimalText, overridden: z.boolean(),
+  }).nullable().optional(),
+  /** Oranlı vergi satırının matrah satırı numarası. */
+  taxForLine: z.number().int().nullable().optional(),
 });
 
 export const Invoice = InvoiceSummary.extend({
+  /** Satırların sabitlendiği oran sürümlerinden biri fatura tarihinde artık geçerli değilse true (sessizce değiştirilmez). */
+  staleTaxRates: z.boolean().optional(),
   terms: z.string().nullable(),
   notes: z.string(),
   controlAccountId: z.uuid(),
@@ -889,3 +921,59 @@ export const DirectoryQuery = z.strictObject({
   language: DirectoryLanguage.optional(),
   page: z.coerce.number().int().min(1).max(1000).optional(),
 });
+
+// ---------------- Vergi oranları (G3, K172–K178) ----------------
+// Oranları şirket tanımlar; ülke kuralı ve hazır oran yoktur. Oran kesin ondalık yüzde metnidir (0–100, en çok 4 basamak).
+
+export const TaxKind = z.enum(['vat', 'gst', 'sales_tax', 'other']);
+export type TaxKind = z.infer<typeof TaxKind>;
+export const TaxRateText = z.string().regex(/^\d{1,3}(\.\d{1,4})?$/, 'rate must be a decimal percent with at most 4 decimals')
+  .refine((v) => Number(v.split('.')[0]) < 100 || /^100(\.0{1,4})?$/.test(v), 'rate must be between 0 and 100');
+
+export const CreateTaxRateBody = z.strictObject({
+  name: OneLine(100),
+  kind: TaxKind,
+  rate: TaxRateText,
+  accountId: z.uuid(),
+  effectiveFrom: IsoDate,
+});
+export type CreateTaxRateBody = z.input<typeof CreateTaxRateBody>;
+
+export const AddTaxRateVersionBody = z.strictObject({ rate: TaxRateText, accountId: z.uuid(), effectiveFrom: IsoDate });
+export type AddTaxRateVersionBody = z.input<typeof AddTaxRateVersionBody>;
+
+export const TaxRateVersion = z.object({
+  id: z.uuid(), rate: z.string(), accountId: z.uuid(), accountCode: z.string(), accountName: z.string(),
+  effectiveFrom: IsoDate, createdAt: z.string(),
+});
+export const TaxRate = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  kind: TaxKind,
+  status: z.enum(['active', 'archived']),
+  /** Bugün geçerli sürüm (yoksa null: ilk sürüm ileri tarihli). */
+  current: TaxRateVersion.nullable(),
+  versions: z.array(TaxRateVersion),
+});
+export type TaxRate = z.infer<typeof TaxRate>;
+
+export const TaxSummaryQuery = z.object({ from: IsoDate, to: IsoDate, format: z.enum(['json', 'csv']).default('json') })
+  .refine((q) => q.from <= q.to, { message: 'from must not be after to', path: ['from'] });
+
+const TaxSummaryAmounts = { collected: DecimalText, paid: DecimalText, other: DecimalText, net: DecimalText };
+/** Vergi özeti (A32): yalnız defterden. Satır = oran sürümü × vergi hesabı; oransız hareketler (elle vergi satırı, yevmiye) ayrı satır. */
+export const TaxSummary = z.object({
+  from: IsoDate,
+  to: IsoDate,
+  currency: z.string(),
+  rows: z.array(z.object({
+    rateId: z.uuid().nullable(), versionId: z.uuid().nullable(), name: z.string().nullable(), rate: z.string().nullable(),
+    accountId: z.uuid(), accountCode: z.string(), accountName: z.string(), ...TaxSummaryAmounts,
+  })),
+  totals: z.object(TaxSummaryAmounts),
+  /** Vergi hesaplarının dönem içi defter hareketi (alacak pozitif). */
+  ledgerTotal: DecimalText,
+  difference: DecimalText,
+  consistent: z.boolean(),
+});
+export type TaxSummary = z.infer<typeof TaxSummary>;

@@ -8,11 +8,12 @@ import { reportCards } from '../../lib/app/cards.ts';
 import { formatAmount } from '../../lib/app/format.ts';
 import { PageHead, SummaryCards, TableScroll } from '../app/ui.tsx';
 import { Amount, errorText, today } from './common.tsx';
+import { TaxSummaryBody } from './tax-rates.tsx';
 
-type Tab = 'trial-balance' | 'income-statement' | 'balance-sheet' | 'general-ledger';
-const tabs: [Tab, 'report.trialBalance' | 'report.incomeStatement' | 'report.balanceSheet' | 'report.generalLedger'][] = [
+type Tab = 'trial-balance' | 'income-statement' | 'balance-sheet' | 'general-ledger' | 'tax';
+const tabs: [Tab, 'report.trialBalance' | 'report.incomeStatement' | 'report.balanceSheet' | 'report.generalLedger' | 'tax.summary.tab'][] = [
   ['income-statement', 'report.incomeStatement'], ['balance-sheet', 'report.balanceSheet'],
-  ['trial-balance', 'report.trialBalance'], ['general-ledger', 'report.generalLedger'],
+  ['trial-balance', 'report.trialBalance'], ['general-ledger', 'report.generalLedger'], ['tax', 'tax.summary.tab'],
 ];
 
 function Rows({ locale, rows }: { locale: Locale; rows: { code: string | null; name: string; amount: string; archived: boolean; computed?: string | null }[] }) {
@@ -30,19 +31,20 @@ function Rows({ locale, rows }: { locale: Locale; rows: { code: string | null; n
   );
 }
 
-export function ReportsScreen({ locale, id }: { locale: Locale; id: string }) {
-  const [tab, setTab] = useState<Tab>('income-statement');
+export function ReportsScreen({ locale, id, initialTab, initialFrom, initialTo }: { locale: Locale; id: string; initialTab?: 'tax' | undefined; initialFrom?: string | undefined; initialTo?: string | undefined }) {
+  const [tab, setTab] = useState<Tab>(initialTab ?? 'income-statement');
   const [asOf, setAsOf] = useState(today);
-  const [from, setFrom] = useState(() => `${today().slice(0, 4)}-01-01`);
-  const [to, setTo] = useState(today);
+  const [from, setFrom] = useState(() => initialFrom ?? `${today().slice(0, 4)}-01-01`);
+  const [to, setTo] = useState(() => initialTo ?? today());
   const [data, setData] = useState<TrialBalance | IncomeStatement | BalanceSheet | GeneralLedger | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const ranged = tab === 'income-statement' || tab === 'general-ledger';
+  const ranged = tab === 'income-statement' || tab === 'general-ledger' || tab === 'tax';
   const query = ranged ? `from=${from}&to=${to}` : `asOf=${asOf}`;
 
   const load = useCallback(async () => {
     setError(null);
     setData(null);
+    if (tab === 'tax') return;
     try {
       if (tab === 'trial-balance') setData(await api.trialBalance(id, asOf));
       if (tab === 'balance-sheet') setData(await api.balanceSheet(id, asOf));
@@ -70,11 +72,12 @@ export function ReportsScreen({ locale, id }: { locale: Locale; id: string }) {
         ) : (
           <label>{t(locale, 'report.asOf')}<input type="date" value={asOf} onChange={(e) => setAsOf(e.target.value)} data-testid="report-asof" /></label>
         )}
-        <a className="button" href={api.reportCsvUrl(id, tab, query)} download data-testid="report-csv">{t(locale, 'report.csv')}</a>
+        <a className="button" href={api.reportCsvUrl(id, tab === 'tax' ? 'tax-summary' : tab, query)} download data-testid="report-csv">{t(locale, 'report.csv')}</a>
       </div>
       {error && <p className="error" role="alert">{error}</p>}
-      {data && <SummaryCards locale={locale} cards={reportCards(tab, data)} />}
+      {data && tab !== 'tax' && <SummaryCards locale={locale} cards={reportCards(tab, data)} />}
       <div className="card za-report" data-testid="report-body">
+        {tab === 'tax' && <TaxSummaryBody locale={locale} id={id} from={from} to={to} />}
         {data && tab === 'income-statement' && 'netIncome' in data && (
           <TableScroll label={t(locale, 'report.incomeStatement')}>
           <table>

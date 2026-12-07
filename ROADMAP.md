@@ -530,3 +530,17 @@ kilit kullanıcıya bağlı ayrı kayıtta, silip yeniden açmak kilidi aşmaz (
 - [x] Bağımsız doğrulama `9a291cc`: yayımlanmamış profil görünmez; başkasının profili değiştirilemez/silinemez; herkese açık liste hesap kimliği sızdırmaz; bozuk girdi 400; üyelik bitince müşteri paneli kaydı düşer; yönetici kilidi silip yeniden açmayla aşılamaz; tam koşu (API 742, web 132, Playwright 147/5 atlandı). Gizlilik bölümü, profil silme ve dizinlememe kurucu onaylı (K170); migrasyon 0029–0031
 - [ ] Gerçek hesapla canlıda rehber ve yönetici kilidi denenmedi
 - [ ] Sahiplik devri (K162) kurucuya sorulacak
+
+## G3 — Vergi oranları (dal `g3-tax`, main `24a344f` üzerine; birleştirilmedi)
+
+Kurucu onaylı kapsam (güvencelerle). Kararlar K172–K178, kurallar A27–A32, migrasyon `0033_tax_rates`
+(K171 ve 0032 paralel sahiplik devri dalına ayrıldı).
+
+- [x] Şirket başına vergi oranları: ad, tür (KDV/GST/satış vergisi/diğer), kesin ondalık oran, vergi hesabı, geçerlilik başlangıcı; sürümlü ve tarihli, sürüm yalnız eklenir, oran silinmez (arşiv) (K172, K175, K177)
+- [x] Fatura, tedarikçi faturası, alacak dekontu ve gelir/gider belgesinde oran seçimi; vergi satır başına hesaplanır, görünür ve değiştirilebilir; elle vergi satırı (K57) sürer; kayıt tek yoldan (K38) (K176)
+- [x] Yuvarlama tek yerde (`packages/core/src/tax.ts`): satır başına, yarım yukarı, para birimi basamağına göre; dahil fiyat yalnız gelir/gider belgesinde (K173, K174)
+- [x] Vergi özeti (raporlarda "Vergi özeti" sekmesi): oran ve dönem başına tahsil edilen/ödenen, yalnız defterden, defterle fark her zaman; CSV (K43) (K178)
+- [x] Ülke kuralı ve hazır oran yok; not "Oranları siz tanımlarsınız; doğruluğunu mali müşavirinizle denetleyin"
+- [x] RLS, roller (yalnız sahip/yönetici yazar), denetim kaydı, köken; dışa aktarmada `tax_rate`, `tax_rate_version`
+- [ ] Kurucu kararı bekleyenler: muhasebeci rolünün oran yönetmesi; site/rehber/kullanım metinlerindeki "vergi otomatik hesaplanmaz" cümlelerinin güncellenmesi (taslak raporda)
+- [ ] `main`'e birleştirme (kurucu onayı)

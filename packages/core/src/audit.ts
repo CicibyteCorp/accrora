@@ -16,6 +16,7 @@ export const auditActions = [
   'invoice.created', 'invoice.updated', 'invoice.issued', 'invoice.voided', 'bill.recorded', 'credit_note.created',
   'payment.recorded', 'payment.voided',
   'invoice_profile.updated',
+  'tax_rate.created', 'tax_rate.version_added', 'tax_rate.archived', 'tax_rate.unarchived',
   'export.requested', 'export.downloaded', 'export.permission_changed',
   'import.started', 'import.applied', 'import.undone',
 ] as const;

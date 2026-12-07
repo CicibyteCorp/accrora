@@ -7,7 +7,8 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { fromNodeHeaders } from 'better-auth/node';
-import { money, parseMoney, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
+import { money, parseMoney, taxExclusive, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
+import { MAX_INVOICE_LINES } from '@accrora/api-client/contract';
 import {
   CreateCreditNoteBody,
   CreateInvoiceBody,
@@ -37,6 +38,7 @@ import type { MalwareScanner } from '../malware.ts';
 import { uploadGuard } from './uploads.ts';
 import { MAX_ATTACHMENTS_PER_DOCUMENT, MAX_DOCUMENT_BYTES } from './bookkeeping.ts';
 import type { registerLedger } from './ledger.ts';
+import { isStale, resolveTaxRate, taxVersionInfo } from './tax.ts';
 
 type InTenant = <T>(
   request: FastifyRequest,
@@ -94,6 +96,46 @@ interface ParsedLine {
   unitPriceMinor: bigint;
   amountMinor: bigint;
   isTax: boolean;
+  /** G3: oranlı vergi satırı (K175, K176). */
+  tax?: { versionId: string; baseMinor: bigint; computedMinor: bigint; baseLineNo: number };
+}
+
+type LineInput = z.output<typeof CreateCreditNoteBody>['lines'][number];
+
+/**
+ * Oran seçilmiş net satırların vergisini hesaplar (çekirdek, satır başına yarım yukarı, K173) ve her birinin ardına
+ * görünür bir vergi satırı ekler. Kullanıcının verdiği tutar (taxAmount) hesaplananın yerine geçer, hesaplanan saklanır
+ * (K176); 0 ise vergi satırı yazılmaz. Sürüm belge tarihine göre seçilir ve satıra sabitlenir (K175).
+ */
+async function expandTaxLines(tx: Tx, tenantId: string, input: LineInput[], currency: string, date: string) {
+  const { lines } = parseInvoiceLines(input, currency);
+  const out: ParsedLine[] = [];
+  for (const [i, l] of lines.entries()) {
+    out.push(l);
+    const rateId = input[i]!.taxRateId;
+    if (!rateId) continue;
+    const r = await resolveTaxRate(tx, tenantId, rateId, date);
+    const computed = taxExclusive(l.amountMinor, r.rate);
+    const given = input[i]!.taxAmount;
+    let applied = computed;
+    if (given !== undefined) {
+      try {
+        applied = parseMoney(given, currency).minor;
+      } catch (error) {
+        if (error instanceof MoneyError) throw new HttpError(400, 'invalid_amount', `line ${i + 1}: ${error.message}`);
+        throw error;
+      }
+    }
+    if (applied <= 0n) continue;
+    out.push({
+      description: `${r.name} (${r.rate}%)`.slice(0, 500), accountId: r.accountId, quantity: 1, unitPriceMinor: applied, amountMinor: applied, isTax: true,
+      tax: { versionId: r.versionId, baseMinor: l.amountMinor, computedMinor: computed, baseLineNo: out.length },
+    });
+  }
+  if (out.length > MAX_INVOICE_LINES) throw new HttpError(400, 'invalid_request', `lines: at most ${MAX_INVOICE_LINES} lines including tax lines`);
+  const total = out.reduce((s, l) => s + l.amountMinor, 0n);
+  if (total > INT64_MAX) throw new HttpError(400, 'invalid_amount', 'the total is out of range');
+  return { lines: out, total };
 }
 
 /** Satır tutarı = miktar × birim fiyat (tam sayı); satır ve toplam 64 bite sığmalı (K37). */
@@ -230,6 +272,8 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     const pays = await tx.select().from(payment).where(and(eq(payment.tenantId, tenantId), eq(payment.invoiceId, r.id))).orderBy(asc(payment.payDate), asc(payment.createdAt));
     const credits = await tx.select().from(invoice).where(and(eq(invoice.tenantId, tenantId), eq(invoice.originalInvoiceId, r.id))).orderBy(asc(invoice.issueDate), asc(invoice.createdAt));
     const files = await tx.select().from(attachment).where(and(eq(attachment.tenantId, tenantId), eq(attachment.invoiceId, r.id))).orderBy(asc(attachment.createdAt));
+    const info = await taxVersionInfo(tx, tenantId, lines.map((x) => x.line.taxRateVersionId).filter((x): x is string => !!x));
+    const stale = lines.some(({ line: l }) => l.taxRateVersionId && isStale(info.get(l.taxRateVersionId)!, l.taxRateVersionId, r.issueDate));
     let original: { id: string; number: string | null } | null = null;
     if (r.originalInvoiceId) {
       const o = await loadInvoice(tx, tenantId, r.originalInvoiceId);
@@ -243,7 +287,14 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       lines: lines.map(({ line: l, code, name }) => ({
         lineNo: l.lineNo, description: l.description, accountId: l.accountId, accountCode: code, accountName: name,
         quantity: l.quantity, unitPrice: fmt(l.unitPriceMinor, r.currency), amount: fmt(l.amountMinor, r.currency), isTax: l.isTax,
+        tax: l.taxRateVersionId ? {
+          rateId: info.get(l.taxRateVersionId)!.rateId, versionId: l.taxRateVersionId, name: info.get(l.taxRateVersionId)!.name,
+          rate: info.get(l.taxRateVersionId)!.rate, base: fmt(l.taxBaseMinor!, r.currency), computed: fmt(l.taxComputedMinor!, r.currency),
+          overridden: l.taxComputedMinor !== l.amountMinor,
+        } : null,
+        taxForLine: l.taxBaseLineNo,
       })),
+      staleTaxRates: stale,
       payments: await paymentViews(tx, tenantId, pays),
       creditNotes: await summaries(tx, tenantId, credits),
       attachments: files.map((f) => ({ id: f.id, name: f.displayName, contentType: f.contentType, size: f.sizeBytes, createdAt: f.createdAt.toISOString() })),
@@ -294,6 +345,8 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
     await tx.insert(invoiceLine).values(lines.map((l, i) => ({
       tenantId, invoiceId, lineNo: i + 1, description: l.description, accountId: l.accountId,
       quantity: l.quantity, unitPriceMinor: l.unitPriceMinor, amountMinor: l.amountMinor, isTax: l.isTax,
+      taxRateVersionId: l.tax?.versionId ?? null, taxBaseMinor: l.tax?.baseMinor ?? null, taxComputedMinor: l.tax?.computedMinor ?? null,
+      taxBaseLineNo: l.tax?.baseLineNo ?? null,
     })));
   }
 
@@ -354,7 +407,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       const existing = await existingByKey(tx, 'invoice', ctx.tenantId, body.idempotencyKey, hash);
       if (existing) return { status: 200, view: await invoiceView(tx, ctx.tenantId, existing) };
       const { currency } = await ledger.baseCurrency(tx, ctx.tenantId);
-      const { lines, total } = parseInvoiceLines(body.lines, currency);
+      const { lines, total } = await expandTaxLines(tx, ctx.tenantId, body.lines, currency, body.issueDate);
       const c = await assertContact(tx, ctx.tenantId, body.contactId);
       const control = await controlAccount(tx, ctx.tenantId, body.kind, body.controlAccountId);
       await assertAccounts(tx, ctx.tenantId, [control, ...lines.map((l) => l.accountId)]);
@@ -396,7 +449,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       let lines: ParsedLine[];
       let total = r.totalMinor;
       if (body.lines) {
-        ({ lines, total } = parseInvoiceLines(body.lines, r.currency));
+        ({ lines, total } = await expandTaxLines(tx, ctx.tenantId, body.lines, r.currency, issueDate));
       } else {
         lines = (await tx.select().from(invoiceLine).where(and(eq(invoiceLine.tenantId, ctx.tenantId), eq(invoiceLine.invoiceId, r.id))).orderBy(asc(invoiceLine.lineNo)))
           .map((l) => ({ description: l.description, accountId: l.accountId, quantity: l.quantity, unitPriceMinor: l.unitPriceMinor, amountMinor: l.amountMinor, isTax: l.isTax }));
@@ -514,7 +567,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       const s = (await invoiceStates(tx, ctx.tenantId, [original.id])).get(original.id)!;
       if (s.entryStatus !== 'posted' || s.voidStatus) throw new HttpError(409, 'invoice_not_open', 'the invoice is not issued or has been voided');
       if (body.issueDate < original.issueDate) throw new HttpError(400, 'dated_before_invoice', 'this cannot be dated before the invoice');
-      const { lines, total } = parseInvoiceLines(body.lines, original.currency);
+      const { lines, total } = await expandTaxLines(tx, ctx.tenantId, body.lines, original.currency, body.issueDate);
       // Ön denetim; son söz kesinleştirmede veritabanında (eşzamanlı tahsilat/dekont).
       if (total > original.totalMinor - s.paid - s.credited) throw new HttpError(409, 'credit_exceeds_open_balance', 'the credit note exceeds the open balance of the invoice');
       await assertAccounts(tx, ctx.tenantId, lines.map((l) => l.accountId));

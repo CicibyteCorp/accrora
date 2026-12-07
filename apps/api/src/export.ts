@@ -79,6 +79,9 @@ export const EXPORTED_TABLES: readonly ExportedTable[] = [
   { table: 'public.attachment', file: 'attachment', key: 'tenant_id' },
   // K122: denetim kaydı IP ve tarayıcı adı olmadan; rol matrisindeki gibi (audit.read) yalnız sahibin dışa aktarımında.
   { table: 'public.audit_log', file: 'audit_log', key: 'tenant_id', omitColumns: ['ip_address', 'user_agent'], roles: ['owner'] },
+  // G3 (K178): vergi oranları ve sürümleri (fatura satırı ve belge sürüm kimliğiyle bağlanır).
+  { table: 'public.tax_rate', file: 'tax_rate', key: 'tenant_id' },
+  { table: 'public.tax_rate_version', file: 'tax_rate_version', key: 'tenant_id' },
 ];
 
 /** Kiracıya bağlı ama dışa aktarılmayan tablolar ve gerekçesi (K122). Katalog testi listeyi zorlar. */

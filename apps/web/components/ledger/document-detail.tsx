@@ -43,6 +43,12 @@ export function DocumentDetail({ locale, id, documentId }: { locale: Locale; id:
         )}
       />
       {doc.description && <p>{doc.description}</p>}
+      {doc.tax && (
+        <p className="card" data-testid="doc-tax">
+          {t(locale, 'tax.doc.net')}: <Amount locale={locale} value={doc.tax.net} /> · {doc.tax.name} ({doc.tax.rate}%): <Amount locale={locale} value={doc.tax.amount} />
+          <span className="muted"> · {t(locale, doc.tax.overridden ? 'tax.line.overridden' : 'tax.line.computed', { amount: formatAmount(locale, doc.tax.computed) })}</span>
+        </p>
+      )}
       {doc.possibleDuplicates.length > 0 && (
         <div className="card warning" role="status" data-testid="doc-duplicates">
           <p>{t(locale, 'doc.duplicates')}</p>

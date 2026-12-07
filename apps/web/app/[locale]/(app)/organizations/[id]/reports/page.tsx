@@ -1,9 +1,18 @@
-
 import { ReportsScreen } from '../../../../../../components/ledger/reports.tsx';
 import { localeFrom } from '../../../../../../lib/locale.ts';
 
-export default async function Page({ params }: { params: Promise<{ locale: string; id: string }> }) {
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+export default async function Page({ params, searchParams }: {
+  params: Promise<{ locale: string; id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const locale = await localeFrom(params);
   const p = await params;
-  return <ReportsScreen locale={locale} id={p.id} />;
+  const q = await searchParams;
+  const one = (v: string | string[] | undefined) => (typeof v === 'string' ? v : undefined);
+  const from = one(q.from);
+  const to = one(q.to);
+  return <ReportsScreen locale={locale} id={p.id} initialTab={one(q.tab) === 'tax' ? 'tax' : undefined}
+    initialFrom={from && DATE.test(from) ? from : undefined} initialTo={to && DATE.test(to) ? to : undefined} />;
 }

@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
-import { money, parseMoney, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
+import { money, parseMoney, taxExclusive, taxInclusive, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
 import {
   CreateContactBody,
   CreateDocumentBody,
@@ -25,6 +25,7 @@ import type { QuarantineStore } from '../storage.ts';
 import type { MalwareScanner } from '../malware.ts';
 import { uploadGuard } from './uploads.ts';
 import type { registerLedger } from './ledger.ts';
+import { resolveTaxRate, taxVersionInfo } from './tax.ts';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Auth } from '../auth.ts';
 import { can } from '../permissions.ts';
@@ -173,8 +174,42 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
     return d;
   }
 
+  /**
+   * G3 belge vergisi (K174–K176): hariçte amount nettir, vergi eklenir; dahilde amount brüttür, net yarım yukarı yuvarlanır,
+   * vergi kalandır. Kullanıcının tutarı hesaplananın yerine geçer (hesaplanan saklanır). Saklanan amount her zaman brüttür.
+   */
+  async function documentTax(tx: Tx, tenantId: string, o: { rateId: string | null; taxAmount?: string | undefined; mode: 'exclusive' | 'inclusive'; amountMinor: bigint; date: string; currency: string }) {
+    if (!o.rateId) return { amountMinor: o.amountMinor, tax: null };
+    const r = await resolveTaxRate(tx, tenantId, o.rateId, o.date);
+    let override: bigint | undefined;
+    if (o.taxAmount !== undefined) {
+      try {
+        override = parseMoney(o.taxAmount, o.currency).minor;
+      } catch (error) {
+        if (error instanceof MoneyError) throw new HttpError(400, 'invalid_amount', error.message);
+        throw error;
+      }
+    }
+    let gross: bigint; let computed: bigint;
+    if (o.mode === 'inclusive') {
+      gross = o.amountMinor;
+      computed = taxInclusive(gross, r.rate).tax;
+    } else {
+      computed = taxExclusive(o.amountMinor, r.rate);
+      gross = o.amountMinor + (override ?? computed);
+    }
+    const applied = override ?? computed;
+    if (applied >= gross) throw new HttpError(400, 'invalid_amount', 'the tax must be less than the total');
+    return { amountMinor: gross, tax: { versionId: r.versionId, accountId: r.accountId, taxMinor: applied, computedMinor: computed } };
+  }
+  const taxColumns = (t: Awaited<ReturnType<typeof documentTax>>['tax']) => ({
+    taxRateVersionId: t?.versionId ?? null, taxAccountId: t?.accountId ?? null, taxMinor: t?.taxMinor ?? 0n, taxComputedMinor: t?.computedMinor ?? null,
+  });
+
   async function documentView(tx: Tx, tenantId: string, documentId: string) {
     const d = await loadDocument(tx, tenantId, documentId);
+    const info = d.taxRateVersionId ? (await taxVersionInfo(tx, tenantId, [d.taxRateVersionId])).get(d.taxRateVersionId)! : null;
+    const f = (v: bigint) => toDecimalString(money(v, d.currency));
     const [summary] = await summaries(tx, tenantId, [d]);
     const { voidEntryId } = await documentStatus(tx, tenantId, d.journalEntryId);
     const files = await tx.select().from(attachment).where(and(eq(attachment.tenantId, tenantId), eq(attachment.documentId, d.id))).orderBy(asc(attachment.createdAt));
@@ -184,6 +219,10 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
       paymentAccountId: d.paymentAccountId,
       journalEntryId: d.journalEntryId,
       voidEntryId,
+      tax: info && d.taxRateVersionId ? {
+        rateId: info.rateId, versionId: d.taxRateVersionId, name: info.name, rate: info.rate, accountId: d.taxAccountId!,
+        net: f(d.amountMinor - d.taxMinor), amount: f(d.taxMinor), computed: f(d.taxComputedMinor!), overridden: d.taxMinor !== d.taxComputedMinor,
+      } : null,
       attachments: files.map((f) => ({ id: f.id, name: f.displayName, contentType: f.contentType, size: f.sizeBytes, createdAt: f.createdAt.toISOString() })),
       possibleDuplicates: await duplicatesOf(tx, tenantId, d),
     };
@@ -243,7 +282,10 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
           }
         }
         const { currency } = await ledger.baseCurrency(tx, ctx.tenantId);
-        const amountMinor = positiveMinor(body.amount, currency);
+        const taxed = await documentTax(tx, ctx.tenantId, {
+          rateId: body.taxRateId ?? null, taxAmount: body.taxAmount, mode: body.taxMode, amountMinor: positiveMinor(body.amount, currency), date: body.date, currency,
+        });
+        const amountMinor = taxed.amountMinor;
         await assertAccounts(tx, ctx.tenantId, [body.categoryAccountId, body.paymentAccountId]);
         await assertContact(tx, ctx.tenantId, body.contactId);
         const docId = randomUUID();
@@ -256,6 +298,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
           id: docId, tenantId: ctx.tenantId, kind: body.kind, docDate: body.date, contactId: body.contactId ?? null,
           description: body.description, reference: body.reference ?? null, amountMinor, currency,
           categoryAccountId: body.categoryAccountId, paymentAccountId: body.paymentAccountId, journalEntryId: entryId,
+          ...taxColumns(taxed.tax),
           idempotencyKey: key ?? null, requestHash: key ? hash : null,
         });
         // Kaydın satırları belgeden veritabanı tetikleyicisince üretilir (0016, A25).
@@ -280,15 +323,28 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
       const d = await loadDocument(tx, ctx.tenantId, documentId);
       const { status } = await documentStatus(tx, ctx.tenantId, d.journalEntryId);
       if (status !== 'draft') throw new HttpError(409, 'document_immutable', 'only a draft can be edited; void it instead');
-      const amountMinor = body.amount !== undefined ? positiveMinor(body.amount, d.currency) : d.amountMinor;
+      const date = body.date ?? d.docDate;
+      // Tutar veya vergi alanı verilirse vergi görünür biçimde yeniden hesaplanır (belge tarihindeki sürüm); yalnız tarih
+      // değişirse sabitlenen sürüm kalır (K175).
+      const retax = body.amount !== undefined || body.taxRateId !== undefined || body.taxAmount !== undefined || body.taxMode !== undefined;
+      let amountMinor = d.amountMinor;
+      let taxUpdate = {};
+      if (retax) {
+        const mode = body.taxMode ?? 'exclusive';
+        const rateId = body.taxRateId !== undefined ? body.taxRateId
+          : d.taxRateVersionId ? (await taxVersionInfo(tx, ctx.tenantId, [d.taxRateVersionId])).get(d.taxRateVersionId)!.rateId : null;
+        const input = body.amount !== undefined ? positiveMinor(body.amount, d.currency) : mode === 'inclusive' ? d.amountMinor : d.amountMinor - d.taxMinor;
+        const taxed = await documentTax(tx, ctx.tenantId, { rateId, taxAmount: body.taxAmount, mode, amountMinor: input, date, currency: d.currency });
+        amountMinor = taxed.amountMinor;
+        taxUpdate = taxColumns(taxed.tax);
+      }
       const category = body.categoryAccountId ?? d.categoryAccountId;
       const payment = body.paymentAccountId ?? d.paymentAccountId;
       await assertAccounts(tx, ctx.tenantId, [category, payment]);
       if (body.contactId !== undefined) await assertContact(tx, ctx.tenantId, body.contactId);
-      const date = body.date ?? d.docDate;
       const description = body.description ?? d.description;
       await tx.update(ledgerDocument).set({
-        docDate: date, description, amountMinor, categoryAccountId: category, paymentAccountId: payment,
+        docDate: date, description, amountMinor, categoryAccountId: category, paymentAccountId: payment, ...taxUpdate,
         ...(body.reference !== undefined ? { reference: body.reference } : {}),
         ...(body.contactId !== undefined ? { contactId: body.contactId } : {}),
       }).where(and(eq(ledgerDocument.tenantId, ctx.tenantId), eq(ledgerDocument.id, documentId)));
