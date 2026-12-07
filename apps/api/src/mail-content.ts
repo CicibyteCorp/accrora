@@ -42,8 +42,8 @@ export function escapeHtml(value: string): string {
     .replace(/'/g, '&#39;');
 }
 
-type BodyKey = 'mail.verify.body' | 'mail.invite.body' | 'mail.reset.body' | 'mail.reset.bodyGoogle' | 'mail.support.body' | 'mail.supportAdmin.body';
-type SubjectKey = 'mail.verify.subject' | 'mail.invite.subject' | 'mail.reset.subject' | 'mail.support.subject' | 'mail.supportAdmin.subject';
+type BodyKey = 'mail.verify.body' | 'mail.invite.body' | 'mail.reset.body' | 'mail.reset.bodyGoogle' | 'mail.support.body' | 'mail.supportAdmin.body' | 'mail.ownership.body';
+type SubjectKey = 'mail.verify.subject' | 'mail.invite.subject' | 'mail.reset.subject' | 'mail.support.subject' | 'mail.supportAdmin.subject' | 'mail.ownership.subject';
 
 function compose(
   locale: Locale,
@@ -110,4 +110,12 @@ export function supportMail(locale: Locale, p: { to: string; url: string }): Mai
 /** Destek ekibine: kuyrukta yeni talep veya kullanıcı yanıtı (yalnız panel bağlantısı). */
 export function supportAdminMail(locale: Locale, p: { to: string; url: string }): Mail {
   return compose(locale, p.to, 'mail.supportAdmin.subject', 'mail.supportAdmin.body', {}, p.url);
+}
+
+/**
+ * Sahiplik devri bildirimi (K171): eski ve yeni sahibe aynı ileti, yalnız ekip sayfasının bağlantısı. Organizasyon adı,
+ * kişi adları ve adresler iletiye girmez (K118 ile aynı ilke); ayrıntı oturum açıldıktan sonra uygulamada görülür.
+ */
+export function ownershipMail(locale: Locale, p: { to: string; url: string }): Mail {
+  return compose(locale, p.to, 'mail.ownership.subject', 'mail.ownership.body', {}, p.url);
 }

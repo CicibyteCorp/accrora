@@ -29,10 +29,8 @@ async function mailLink(email: string, pattern: RegExp): Promise<string> {
   throw new Error(`no mail for ${email}`);
 }
 
-async function signUpVerified(api: APIRequestContext, email: string, name: string) {
-  expect((await api.post(`${BASE}/api/auth/sign-up/email`, { headers: { origin: BASE }, data: { email, password: PASSWORD, name } })).ok()).toBe(true);
-  const link = new URL(await mailLink(email, /https?:\/\/\S+verify-email\S+/));
-  expect((await api.post(`${BASE}/api/auth/verify-email`, { headers: { origin: BASE }, data: { token: new URLSearchParams(link.hash.slice(1)).get('token'), password: PASSWORD } })).ok()).toBe(true);
+/** Hesaplar önceden açılır (seed-platform-admins.ts): kayıt doğrulama e-postası genel havuzu tüketmez. */
+async function signIn(api: APIRequestContext, email: string) {
   expect((await api.post(`${BASE}/api/auth/sign-in/email`, { headers: { origin: BASE }, data: { email, password: PASSWORD } })).ok()).toBe(true);
 }
 
@@ -57,15 +55,14 @@ for (const locale of ['tr', 'en'] as const) {
   test(`ownership transfer dialog: confirmation + re-auth, wrong password, success (${locale})`, async ({ page, browser }, info) => {
     test.setTimeout(180_000);
     if (info.project.name === 'mobile') await page.setViewportSize({ width: 375, height: 812 });
-    const stamp = `${info.project.name}-${locale}-${Date.now()}`;
-    const ownerEmail = `owner-${stamp}@example.test`;
-    const memberEmail = `member-${stamp}@example.test`;
-    await signUpVerified(page.request, ownerEmail, 'Ayşe Owner');
+    const ownerEmail = `own-owner-${info.project.name}-${locale}@example.test`;
+    const memberEmail = `own-member-${info.project.name}-${locale}@example.test`;
+    await signIn(page.request, ownerEmail);
     const org = (await (await page.request.post('/api/v1/organizations', { headers: { origin: BASE }, data: { displayName: 'Devir Ltd', baseCurrency: 'USD', locale, timezone: 'UTC' } })).json()).id as string;
     expect((await page.request.post(`/api/v1/organizations/${org}/invitations`, { headers: { origin: BASE }, data: { email: memberEmail, role: 'member' } })).status()).toBe(201);
     const ctx = await browser.newContext({ extraHTTPHeaders: { 'x-forwarded-for': info.project.name === 'mobile' ? '198.51.100.133' : '198.51.100.132' } });
     try {
-      await signUpVerified(ctx.request, memberEmail, 'Mehmet Member');
+      await signIn(ctx.request, memberEmail);
       const link = new URL(await mailLink(memberEmail, /https?:\/\/\S+invitations\/accept\S+/));
       const token = link.searchParams.get('token') ?? new URLSearchParams(link.hash.slice(1)).get('token');
       expect((await ctx.request.post(`${BASE}/api/v1/invitations/accept`, { headers: { origin: BASE }, data: { token } })).ok()).toBe(true);

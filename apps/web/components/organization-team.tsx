@@ -1,13 +1,15 @@
 'use client';
 // Ekip sayfası (K149): üyeler ve rolleri (her üye görür), davet formu, bekleyen davetler ve denetim kaydı (sahip/yönetici).
+// Sahip, kabul edilmiş üyeye sahipliği onay + yeniden kimlik doğrulamalı pencereyle devreder (K171).
 // Davetler yalnız burada gönderilir; genel bakışta davet formu yok. Yetki sunucuda da denetlenir (invitations.manage).
-import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { useRouter } from 'next/navigation';
 import { ApiError, type AuditEntry, type Invitation, type Member, type Organization } from '@accrora/api-client';
 import { formatInstant } from '@accrora/core';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
 import { auditActionLabel } from '../lib/app/audit.ts';
+import { Dialog } from './app/dialog.tsx';
 import { PageHead, TableScroll } from './app/ui.tsx';
 import { SpamNote } from './spam-note.tsx';
 
@@ -23,11 +25,19 @@ export function OrganizationTeam({ locale, id }: { locale: Locale; id: string })
   /** Kalıcı olmayan uyarı (ör. gönderim sınırı): sayfayı hata durumuna düşürmez. */
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [twoFactor, setTwoFactor] = useState(false);
+  /** Sahiplik devri penceresi: hedef üye, onay, pencere içi hata. */
+  const [transfer, setTransfer] = useState<Member | null>(null);
+  const [confirmed, setConfirmed] = useState(false);
+  const [transferError, setTransferError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const transferButton = useRef<HTMLButtonElement | null>(null);
 
   const load = useCallback(async () => {
     try {
       const o = await api.getOrganization(id);
       setOrg(o);
+      if (o.role === 'owner') setTwoFactor((await api.me()).user.twoFactorEnabled);
       setMembers(await api.listMembers(id));
       if (o.role === 'owner' || o.role === 'admin') {
         setInvitations((await api.listInvitations(id)).filter((i) => i.status === 'pending'));
@@ -78,6 +88,44 @@ export function OrganizationTeam({ locale, id }: { locale: Locale; id: string })
     await load();
   }
 
+  function openTransfer(m: Member, button: HTMLButtonElement) {
+    transferButton.current = button;
+    setConfirmed(false);
+    setTransferError(null);
+    setTransfer(m);
+  }
+
+  async function onTransfer(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!transfer || !confirmed) return;
+    const form = new FormData(event.currentTarget);
+    const code = String(form.get('code') ?? '').trim();
+    setBusy(true);
+    setTransferError(null);
+    try {
+      await api.transferOwnership(id, {
+        targetUserId: transfer.userId, password: String(form.get('password')), confirm: true, ...(code ? { code } : {}),
+      });
+      setTransfer(null);
+      setNotice(null);
+      setMessage(t(locale, 'org.transfer.done'));
+      await load();
+    } catch (e) {
+      const code = e instanceof ApiError ? e.code : '';
+      const key = code === 'INVALID_PASSWORD' ? 'org.transfer.wrongPassword'
+        : code === 'INVALID_CODE' || code === 'two_factor_required' ? 'org.transfer.wrongCode'
+        : code === 'password_required' ? 'org.transfer.passwordRequired'
+        : code === 'target_not_verified' ? 'org.transfer.notVerified'
+        : code === 'rate_limited' ? 'org.transfer.limited'
+        : code === 'concurrent_change' || code === 'invalid_target' || code === 'forbidden' ? 'org.transfer.conflict'
+        : 'error.generic';
+      if (code === 'two_factor_required') setTwoFactor(true);
+      setTransferError(t(locale, key));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   if (error) return <p className="error" role="alert">{error}</p>;
   if (!org) return <p>{t(locale, 'common.loading')}</p>;
   const manager = org.role === 'owner' || org.role === 'admin';
@@ -86,7 +134,7 @@ export function OrganizationTeam({ locale, id }: { locale: Locale; id: string })
     <div className="stack wide">
       <PageHead title={t(locale, 'org.members.title')} meta={<p className="za-meta">{t(locale, 'org.team.lead')}</p>} />
       {message && <p role="status">{message}</p>}
-      {message && <SpamNote locale={locale} kind="invitee" />}
+      {message && message !== t(locale, 'org.transfer.done') && <SpamNote locale={locale} kind="invitee" />}
       {notice && <p className="error" role="alert">{notice}</p>}
 
       <section className="card">
@@ -99,12 +147,50 @@ export function OrganizationTeam({ locale, id }: { locale: Locale; id: string })
                 <td>{m.name}</td>
                 <td>{m.email}</td>
                 <td><span className="za-badge za-badge-s">{t(locale, `role.${m.role}`)}</span></td>
+                {org.role === 'owner' && (
+                  <td>
+                    {m.role !== 'owner' && (
+                      <button className="button" type="button" aria-haspopup="dialog" onClick={(e) => openTransfer(m, e.currentTarget)}>
+                        {t(locale, 'org.transfer.button')}
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>
         </table>
         </TableScroll>
       </section>
+
+      {transfer && (
+        <Dialog titleId="transfer-title" title={t(locale, 'org.transfer.title')} closeLabel={t(locale, 'org.transfer.close')}
+          onClose={() => setTransfer(null)} returnFocus={transferButton} describedBy="transfer-lead">
+          <form className="stack" onSubmit={(e) => void onTransfer(e)}>
+            <p id="transfer-lead">{t(locale, 'org.transfer.lead')} <strong className="za-break">{transfer.name} ({transfer.email})</strong></p>
+            <p className="muted">{t(locale, 'org.transfer.effects')}</p>
+            <label className="check">
+              <input type="checkbox" checked={confirmed} onChange={(e) => setConfirmed(e.currentTarget.checked)} data-autofocus />
+              <span>{t(locale, 'org.transfer.confirm')}</span>
+            </label>
+            <label>
+              {t(locale, 'org.transfer.password')}
+              <input name="password" type="password" required autoComplete="current-password" maxLength={256} />
+            </label>
+            {twoFactor && (
+              <label>
+                {t(locale, 'org.transfer.code')}
+                <input name="code" inputMode="numeric" pattern="[0-9]{6}" maxLength={6} autoComplete="one-time-code" required />
+              </label>
+            )}
+            {transferError && <p className="error" role="alert">{transferError}</p>}
+            <div className="actions za-dialog-actions">
+              <button className="button" type="button" onClick={() => setTransfer(null)}>{t(locale, 'org.transfer.cancel')}</button>
+              <button className="button primary" type="submit" disabled={!confirmed || busy}>{t(locale, 'org.transfer.submit')}</button>
+            </div>
+          </form>
+        </Dialog>
+      )}
 
       {!manager && <p className="muted">{t(locale, 'org.team.readOnly')}</p>}
       {manager && (

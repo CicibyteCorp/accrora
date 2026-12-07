@@ -9,6 +9,7 @@ import { fromNodeHeaders } from 'better-auth/node';
 import {
   AcceptInvitationBody,
   ChangeRoleBody,
+  TransferOwnershipBody,
   PreviewInvitationBody,
   CreateInvitationBody,
   CreateOrganizationBody,
@@ -27,7 +28,8 @@ import { registerLogo } from './logo.ts';
 import { registerOverview } from './overview.ts';
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Mail } from '../mail.ts';
-import { invitationMail } from '../mail-content.ts';
+import { invitationMail, ownershipMail } from '../mail-content.ts';
+import { reauthenticate } from '../reauth.ts';
 import type { MailService, Reservation } from '../mail-service.ts';
 import { can, canChangeRole, type Permission } from '../permissions.ts';
 import { registerLedger } from './ledger.ts';
@@ -434,6 +436,10 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       const from = current[0]?.role as Role | undefined;
       if (!from) throw notFound();
       if (!canChangeRole(ctx.role, from, role)) throw new HttpError(403, 'forbidden', 'only an owner can grant or change ownership');
+      // Tek sahip (K171): sahiplik rol değişikliğiyle verilmez; yeniden kimlik doğrulamalı devir ucunu kullanır.
+      if (role === 'owner' && from !== 'owner') {
+        throw new HttpError(409, 'ownership_transfer_required', 'use the ownership transfer to make someone the owner');
+      }
       await tx
         .update(membership)
         .set({ role, updatedAt: new Date() })
@@ -444,6 +450,40 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       });
       return { ok: true as const };
     }));
+
+  /**
+   * Sahiplik devri (K171): yalnız mevcut sahip; açık onay + yeniden kimlik doğrulama (parola, 2FA açıksa kod; parolasız
+   * hesap 403 `password_required`). Hedef, yetki ve tek sahip kuralı veritabanı işlevinde (app.transfer_ownership, 0032)
+   * tek işlemde; denetim kaydı aynı işlemde. Bildirim e-postası (yalnız bağlantı, organizasyonun dilinde) kesinleşmeden
+   * sonra iki tarafa destek bildirimi havuzundan (K118) gider; gönderilemezse devir geri alınmaz.
+   */
+  app.post('/v1/organizations/:id/ownership-transfer', async (request, reply) => {
+    const me = user(request);
+    // Yetki önce (gövdeden ve yeniden kimlik doğrulamadan önce, giriş kovalarına dokunmadan): sahip olmayan 403,
+    // üye olmayan 404.
+    await inTenant(request, 'members.manage', async (_tx, ctx) => {
+      if (ctx.role !== 'owner') throw new HttpError(403, 'forbidden', 'only the owner can transfer ownership');
+    });
+    const body = parse(TransferOwnershipBody, request.body);
+    if (body.targetUserId === me.id) throw new HttpError(400, 'invalid_target', 'choose another member');
+    await reauthenticate({ db, auth, limiter: options.limiter, ip: request.ip, user: me, password: body.password, code: body.code });
+    const done = await inTenant(request, 'members.manage', async (tx, ctx) => {
+      const r = await tx.execute<{ previous: string }>(sql`select app.transfer_ownership(${ctx.tenantId}::uuid, ${body.targetUserId}) as previous`);
+      await audit(tx, {
+        tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'organization.ownership_transferred',
+        targetType: 'user', targetId: body.targetUserId,
+        metadata: { from: ctx.userId, to: body.targetUserId, previousRole: r.rows[0]!.previous }, ...meta(request),
+      });
+      const people = await tx.execute<{ email: string }>(sql`select email from auth_user where id in (${ctx.userId}, ${body.targetUserId})`);
+      const org = await tx.select({ locale: organization.locale }).from(organization).where(eq(organization.id, ctx.tenantId));
+      return { tenantId: ctx.tenantId, emails: people.rows.map((p) => p.email), locale: org[0]?.locale };
+    });
+    const l = done.locale === 'tr' || done.locale?.startsWith('tr-') ? 'tr' : 'en';
+    for (const to of done.emails) {
+      mail.enqueue('support', ownershipMail(l, { to, url: `${publicWebUrl}/${l}/organizations/${done.tenantId}/team` }));
+    }
+    return reply.header('cache-control', 'no-store').send({ ok: true as const });
+  });
 
   app.delete('/v1/organizations/:id/members/:userId', async (request) =>
     inTenant(request, 'members.manage', async (tx, ctx) => {

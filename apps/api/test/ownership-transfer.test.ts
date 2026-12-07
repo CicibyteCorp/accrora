@@ -18,7 +18,8 @@ let t: TestApp;
 
 before(async () => {
   db = await createTestDatabase();
-  t = await createTestApp(db);
+  // Dosya ~60 hesap açar: genel e-posta havuzu (K50, 60/sa) test kurulumunu durdurmasın; devrin kendi kuralları değişmez.
+  t = await createTestApp(db, { mailLimits: { globalPerHour: 100_000, globalPerDay: 100_000 } });
 });
 
 after(async () => {
