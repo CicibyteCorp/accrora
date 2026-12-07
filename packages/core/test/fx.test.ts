@@ -79,3 +79,13 @@ test('A34 realised exchange difference: receipt gain/loss and supplier payment g
   assert.equal(realizedFx('payment', 340000n, 345000n), 5000n);
   assert.equal(realizedFx('receipt', 345000n, 345000n), 0n);
 });
+
+test('K194 a partial settlement that would carry the whole remaining base amount strands the invoice', async () => {
+  const { strandsForeignBalance } = await import('../src/fx.ts');
+  // 10 JPY = 0.01 TRY; 6 JPY taşır 0.01 (kalan ana tutarın tamamı), 4 JPY kalır → kapanamaz.
+  assert.equal(strandsForeignBalance({ amountMinor: 6n, openBeforeMinor: 10n, settledMinor: 1n, remainingBaseMinor: 1n }), true);
+  // Kapatan uygulama kalanın tamamını taşır: sorun değil.
+  assert.equal(strandsForeignBalance({ amountMinor: 10n, openBeforeMinor: 10n, settledMinor: 1n, remainingBaseMinor: 1n }), false);
+  // Olağan kısmi uygulama: 500 / 1000 JPY = 0.50 / 1.00 TRY.
+  assert.equal(strandsForeignBalance({ amountMinor: 500n, openBeforeMinor: 1000n, settledMinor: 50n, remainingBaseMinor: 100n }), false);
+});
