@@ -39,8 +39,8 @@ const noScroll = async (page: Page) =>
 const shoot = (locale: string, project: string) => (locale === 'tr' && project === 'desktop') || (locale === 'en' && project === 'mobile');
 
 const TEXT = {
-  tr: { title: 'Ülke paketi', notice: 'mali müşavir', adopted: 'Benimsendi', vatAccount: '391' },
-  en: { title: 'Country pack', notice: 'accountant', adopted: 'Adopted', vatAccount: '391' },
+  tr: { title: 'Ülke paketi', notice: /mali müşavir/i, adopted: 'Benimsendi', vatAccount: '391' },
+  en: { title: 'Country pack', notice: /accountant/i, adopted: 'Adopted', vatAccount: '391' },
 } as const;
 
 for (const locale of ['tr', 'en'] as const) {

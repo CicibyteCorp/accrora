@@ -40,7 +40,7 @@ function ItemLinks({ locale, id, item, state }: { locale: Locale; id: string; it
     <span>
       {source && (
         <a href={source.url} target="_blank" rel="noopener noreferrer" data-testid={`pack-source-${item.id}`}
-          aria-label={`${t(locale, 'pack.source')}: ${source.title} (${label})`}>
+          aria-label={`${source.publishedIn} (${t(locale, 'pack.source')}: ${label})`}>
           {source.publishedIn}
         </a>
       )}
