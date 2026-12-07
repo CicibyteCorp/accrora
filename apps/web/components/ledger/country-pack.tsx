@@ -117,6 +117,9 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
   const rates = state.items.filter((i): i is Item<'tax_rate'> => i.kind === 'tax_rate');
   const accountItems = state.items.filter((i): i is Item<'account'> => i.kind === 'account');
   const settings = state.items.filter((i): i is Item<'setting'> => i.kind === 'setting');
+  const infoItems = state.items.filter((i): i is Item<'info'> => i.kind === 'info');
+  // Pakete özgü başlıklar (K199): ör. ABD "eyalet satış vergisi", TR "KDV"; yoksa genel metin.
+  const L = state.labels;
   const taxAccounts = taxRateAccounts(accounts);
   const openAccounts = accountItems.filter((i) => i.status === 'available').map((i) => i.id);
   const toggle = (itemId: string, on: boolean) => setSelected((s) => {
@@ -129,7 +132,7 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
     <div className="stack wide">
       <PageHead title={t(locale, 'pack.title')} />
       <div className="card stack">
-        <p data-testid="pack-notice"><strong>{t(locale, 'pack.notice')}</strong></p>
+        <p data-testid="pack-notice"><strong>{state.labels.notice?.[locale] ?? t(locale, 'pack.notice')}</strong></p>
         {!state.available && !state.current && <p className="muted" data-testid="pack-none">{t(locale, 'pack.noPack')}</p>}
         {state.preview && state.available && (
           <>
@@ -146,6 +149,13 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
         )}
         {!manager && state.current && <p className="muted">{t(locale, 'pack.managersOnly')}</p>}
       </div>
+
+      {state.scopeNotes.length > 0 && (
+        <section className="card stack" aria-labelledby="pack-scope-title" data-testid="pack-scope-notes">
+          <h2 id="pack-scope-title">{t(locale, 'pack.scopeNotes')}</h2>
+          <ul className="plain">{state.scopeNotes.map((n, i) => <li key={i}>{n[locale]}</li>)}</ul>
+        </section>
+      )}
 
       {state.update && (
         <section className="card stack" aria-labelledby="pack-update-title" data-testid="pack-update">
@@ -165,10 +175,10 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
 
       {rates.length > 0 && (
         <section className="stack" aria-labelledby="pack-rates-title">
-          <h2 id="pack-rates-title">{t(locale, 'pack.taxRates')}</h2>
-          <p className="muted">{t(locale, 'pack.taxRatesHelp')}</p>
-          {canAdopt && taxAccounts.length === 0 && <p className="muted">{t(locale, 'pack.noTaxAccount')}</p>}
-          <TableScroll label={t(locale, 'pack.taxRates')}>
+          <h2 id="pack-rates-title">{state.labels.taxRates?.[locale] ?? t(locale, 'pack.taxRates')}</h2>
+          <p className="muted">{L.taxRatesHelp?.[locale] ?? t(locale, 'pack.taxRatesHelp')}</p>
+          {canAdopt && taxAccounts.length === 0 && <p className="muted">{L.noTaxAccount?.[locale] ?? t(locale, 'pack.noTaxAccount')}</p>}
+          <TableScroll label={state.labels.taxRates?.[locale] ?? t(locale, 'pack.taxRates')}>
             <table data-testid="pack-rates">
               <thead><tr>
                 <th>{t(locale, 'pack.item')}</th><th className="za-num">{t(locale, 'pack.rate')}</th><th>{t(locale, 'pack.validFrom')}</th>
@@ -209,9 +219,9 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
 
       {accountItems.length > 0 && (
         <section className="stack" aria-labelledby="pack-accounts-title">
-          <h2 id="pack-accounts-title">{t(locale, 'pack.accounts')}</h2>
+          <h2 id="pack-accounts-title">{state.labels.accounts?.[locale] ?? t(locale, 'pack.accounts')}</h2>
           <p className="muted">{t(locale, 'pack.accountsHelp')}</p>
-          <p className="muted">{t(locale, 'pack.mapping')}</p>
+          <p className="muted">{L.mapping?.[locale] ?? t(locale, 'pack.mapping')}</p>
           {canAdopt && openAccounts.length > 0 && (
             <div className="actions">
               <button className="button" type="button" onClick={() => setSelected(new Set(openAccounts))}>{t(locale, 'pack.selectAll')}</button>
@@ -219,7 +229,7 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
                 onClick={() => void adopt([...selected].map((x) => ({ id: x })))}>{t(locale, 'pack.adoptSelected')}</button>
             </div>
           )}
-          <TableScroll label={t(locale, 'pack.accounts')}>
+          <TableScroll label={state.labels.accounts?.[locale] ?? t(locale, 'pack.accounts')}>
             <table data-testid="pack-accounts">
               <thead><tr>
                 <th>{t(locale, 'pack.code')}</th><th>{t(locale, 'pack.name')}</th><th>{t(locale, 'pack.type')}</th>
@@ -243,6 +253,21 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
               </tbody>
             </table>
           </TableScroll>
+        </section>
+      )}
+
+      {infoItems.length > 0 && (
+        <section className="stack" aria-labelledby="pack-info-title" data-testid="pack-info">
+          <h2 id="pack-info-title">{L.info?.[locale] ?? t(locale, 'pack.info')}</h2>
+          <ul className="plain">
+            {infoItems.map((s) => (
+              <li key={s.id} data-testid={`pack-info-${s.id}`}>
+                <strong>{s.name[locale]}</strong>: {s.text[locale]}
+                {s.note && <> · <span className="muted">{s.note[locale]}</span></>}
+                {' · '}<ItemLinks locale={locale} id={id} item={s} state={state} />
+              </li>
+            ))}
+          </ul>
         </section>
       )}
 

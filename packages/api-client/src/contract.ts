@@ -1093,6 +1093,8 @@ export const CountryPackItem = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('account'), code: z.string(), name: PackText, type: z.string(), subtype: z.string(), isContra: z.boolean().optional(), ...PackItemCommon }),
   z.object({ kind: z.literal('tax_rate'), name: PackText, taxKind: z.string(), rate: z.string(), scope: PackText, ...PackItemCommon }),
   z.object({ kind: z.literal('setting'), setting: z.string(), value: z.string(), name: PackText, current: z.string().nullable(), ...PackItemCommon }),
+  /** Yalnız bilgi, benimsenmez (K197; ör. genel satış vergisi olmayan eyalet). */
+  z.object({ kind: z.literal('info'), name: PackText, text: PackText, ...PackItemCommon }),
 ]);
 export type CountryPackItem = z.infer<typeof CountryPackItem>;
 export const CountryPackSource = z.object({
@@ -1111,6 +1113,13 @@ export const CountryPackState = z.object({
     version: z.string(), releasedAt: IsoDate, changes: z.array(PackText),
     diff: z.object({ added: z.array(z.string()), removed: z.array(z.string()), changed: z.array(z.string()) }),
   }).nullable(),
+  /** Pakete özgü başlık ve uyarılar (yoksa genel metin; K199). */
+  labels: z.object({
+    notice: PackText.optional(), taxRates: PackText.optional(), taxRatesHelp: PackText.optional(), accounts: PackText.optional(),
+    mapping: PackText.optional(), noTaxAccount: PackText.optional(), info: PackText.optional(),
+  }),
+  /** Kapsam notları (ör. ABD: yerel oranlar kapsam dışı); ekranın başında. */
+  scopeNotes: z.array(PackText),
   sources: z.array(CountryPackSource),
   items: z.array(CountryPackItem),
   notFound: z.array(z.object({ item: PackText, reason: PackText })),

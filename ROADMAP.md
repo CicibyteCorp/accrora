@@ -601,3 +601,13 @@ yok, mevcut kayıt değişmez. e-Fatura, e-Defter, beyanname ve GİB'e veri gön
 - [x] G4 bulgusu (dal `country-tr`, K194, A42): kalan ana tutarın tamamını taşıyan kısmi uygulama 409 `fx_settlement_leaves_remainder` ile reddedilir (JPY @0.001 senaryosu)
 - [ ] `main`'e birleştirme (kurucu onayı)
 
+## ABD ülke paketi (dal `country-us`, `country-tr` `aad6f4b` üzerine; dal `main`'e birleştirilmedi)
+
+Kararlar K195–K200, kurallar A43–A45, migrasyon yok (0035 altyapısı yeterli). Aynı altyapı (K187–K193): kaynaksız kural yok,
+sessiz sürüm geçişi yok, mevcut kayıt değişmez. Yerel oranlar, nexus, muafiyet, beyanname ve eyalet sistemlerine veri gönderimi kapsam dışı.
+
+- [x] US paketi `2026.12.1` (`packages/core/src/country-packs/us.ts`): oranı ve yürürlük tarihi resmî `.gov` kaynakta okunan 12 eyaletin genel satış vergisi oranı (AR, CA, ME, MD, NJ, NY, NC, OH, SC, SD, TX, WY), satış vergisi olmayan 3 eyalet bilgi öğesi (DE, MT, OR), Schedule C (Form 1040) 2026 satırlarından 28 kategori ("IRS form satırlarına göre kategori önerisi"), USD önerisi (31 U.S.C. 5101); kaynağı/tarihi bulunamayanlar ekranda listelenir (K195–K197)
+- [x] Altyapı eklemeleri: bilgi öğesi (`info`, benimsenmez), pakete özgü ekran metinleri (`labels`) ve kapsam notları (`scopeNotes`, ekranın başında; ABD: yerel oranlar kapsam dışı), doğrulayıcıda uyumluluk iddiası ve "kaynaktan önce geçerli öğe" reddi (K199, K200)
+- [ ] Kurucu kararı bekleyenler: ABD uyarı ve başlık taslakları (`us.ts` `labels`, `scopeNotes`), yürürlük tarihi bulunamayan 18 eyaletin durumu, Kaliforniya %7,25 / %6, TPT/GET/GRT, Schedule C dışındaki formlar
+- [ ] Vergi danışmanı (CPA) denetimi (paket içeriği)
+- [ ] `main`'e birleştirme (kurucu onayı)

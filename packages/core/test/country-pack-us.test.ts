@@ -20,7 +20,8 @@ import { trPack } from '../src/country-packs/tr.ts';
 
 const TODAY = '2026-12-07';
 type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
-const CLAIM = /uyumlu(dur|luk sağla)|yasal uyumluluk sağlanır|garanti|compliant|compliance is ensured|ensures compliance|guarantee/i;
+// Uyumluluk iddiası kalıpları (hesap adı "Deposits and guarantees given" iddia değildir).
+const CLAIM = /uyumlu(dur|luk sağla)|uyumluluğu (garanti|sağla)|yasal uyumluluk sağlanır|\bcompliant\b|ensures? compliance|compliance is ensured|guarantees? (compliance|accuracy|correctness)/i;
 
 /** Paketin kullanıcıya görünen bütün metinleri. */
 function texts(pack: CountryPack): PackText[] {
@@ -95,8 +96,11 @@ test('A43 sales tax items are statewide only: one per state, sales_tax kind, exa
   const rate = (st: string) => (rates.find((r) => r.id === `sales-tax-${st}`) as { rate: string } | undefined)?.rate;
   // Resmî sayfada okunan değerler (2026-12-07).
   assert.equal(rate('tx'), '6.25');
-  assert.equal(rate('pa'), '6');
-  assert.equal(rate('tn'), '7');
+  assert.equal(rate('ny'), '4');
+  assert.equal(rate('nc'), '4.75');
+  // Oranı okunup yürürlük tarihi resmî kaynakta bulunamayan eyalet öneri olamaz (ör. Pennsylvania: yalnız yıl).
+  assert.equal(rate('pa'), undefined);
+  assert.ok(v.notFound.some((n) => /Pennsylvania/.test(n.item.en)));
   // Federal satış vergisi/KDV yoktur: federal oran öğesi yok.
   assert.ok(!v.items.some((i) => /federal/i.test(i.id)));
 });
@@ -130,7 +134,8 @@ test('US currency suggestion: USD, 1 dollar = 100 cents, from the US Code', () =
   assert.equal(c.value, 'USD');
   assert.match(c.name.en, /100 cents/);
   const src = v.sources.find((s) => s.id === c.sourceId)!;
-  assert.equal(new URL(src.url).hostname, 'uscode.house.gov');
+  // uscode.house.gov bölüm sayfası 404 döndü; aynı metin GovInfo'da (resmî yayın).
+  assert.equal(new URL(src.url).hostname, 'www.govinfo.gov');
 });
 
 test('states without a general sales tax are information only (not adoptable rates)', () => {

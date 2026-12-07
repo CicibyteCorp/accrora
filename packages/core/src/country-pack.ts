@@ -7,6 +7,7 @@ import { accountSubtypes, isAccountType, type AccountType } from './chart.ts';
 import { isSupportRef } from './support.ts';
 import { parseTaxRate } from './tax.ts';
 import { trPack } from './country-packs/tr.ts';
+import { usPack } from './country-packs/us.ts';
 
 export interface PackText {
   readonly tr: string;
@@ -63,7 +64,29 @@ export interface PackSettingItem extends PackItemBase {
   readonly name: PackText;
 }
 
-export type PackItem = PackAccountItem | PackTaxRateItem | PackSettingItem;
+/** Yalnız bilgi (benimsenmez): ör. "bu eyalette genel satış vergisi yok" (K197). */
+export interface PackInfoItem extends PackItemBase {
+  readonly kind: 'info';
+  readonly name: PackText;
+  readonly text: PackText;
+}
+
+export type PackItem = PackAccountItem | PackTaxRateItem | PackSettingItem | PackInfoItem;
+
+/** Pakete özgü ekran başlıkları ve uyarı (yoksa genel i18n metni kullanılır; K199). */
+export interface PackLabels {
+  readonly notice?: PackText;
+  readonly taxRates?: PackText;
+  readonly taxRatesHelp?: PackText;
+  readonly accounts?: PackText;
+  readonly mapping?: PackText;
+  readonly noTaxAccount?: PackText;
+  readonly info?: PackText;
+}
+
+/** Uyumluluk iddiası kalıpları: paket metinleri öneridir, "uyumlu/compliant" iddiası taşıyamaz (A45). */
+export const COMPLIANCE_CLAIM =
+  /uyumlu(dur|luk sağla)|uyumluluğu (garanti|sağla)|yasal uyumluluk sağlanır|\bcompliant\b|ensures? compliance|compliance is ensured|guarantees? (compliance|accuracy|correctness)/i;
 
 export interface CountryPackVersion {
   readonly version: string;
@@ -74,6 +97,8 @@ export interface CountryPackVersion {
   readonly items: readonly PackItem[];
   /** Pakete alınmayanlar: resmî kaynağı bulunamadı veya kapsam dışı (ekranda açıkça gösterilir). */
   readonly notFound: readonly { readonly item: PackText; readonly reason: PackText }[];
+  /** Kapsam notları: ekranın başında gösterilir (ör. ABD: yerel oranlar kapsam dışı; K199). */
+  readonly scopeNotes?: readonly PackText[];
 }
 
 export interface CountryPack {
@@ -84,6 +109,7 @@ export interface CountryPack {
   readonly name: PackText;
   /** Kaynak adresinin alan adı bunlardan biriyle bitmeli (ör. ".gov.tr"); nokta ile başlar, böylece benzer ad geçmez. */
   readonly officialHostSuffixes: readonly string[];
+  readonly labels?: PackLabels;
   /** Yayın sırasıyla; sonuncusu en yenisidir. */
   readonly versions: readonly CountryPackVersion[];
 }
@@ -101,6 +127,7 @@ function isDate(value: unknown): value is string {
 }
 const hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
 const hasPackText = (v: PackText | undefined) => !!v && hasText(v.tr) && hasText(v.en);
+const claims = (v: PackText | undefined) => !!v && (COMPLIANCE_CLAIM.test(v.tr) || COMPLIANCE_CLAIM.test(v.en));
 
 /** "Bu kural yanlış mı?" destek referansı: paket, sürüm ve öğe kimliği (K116 deseni, `rule:`). */
 export function packItemRef(packId: string, version: string, itemId: string): string {
@@ -128,6 +155,11 @@ export function validateCountryPack(pack: CountryPack, today: string = new Date(
   if (!hasPackText(pack.name)) err('', 'missing name');
   if (!pack.officialHostSuffixes.length || pack.officialHostSuffixes.some((s) => !/^\.[a-z0-9.-]+$/.test(s))) err('', 'invalid official host suffixes');
   if (!pack.versions.length) err('', 'no versions');
+  for (const [k, l] of Object.entries(pack.labels ?? {})) {
+    if (!hasPackText(l)) err('', `empty label ${k}`);
+    if (claims(l)) err('', `label ${k} claims compliance`);
+  }
+  if (claims(pack.name)) err('', 'name claims compliance');
   const versions = new Set<string>();
   let lastRelease = '';
   for (const v of pack.versions) {
@@ -138,8 +170,9 @@ export function validateCountryPack(pack: CountryPack, today: string = new Date(
     if (!isDate(v.releasedAt) || v.releasedAt > today) err(at, 'invalid release date');
     if (v.releasedAt < lastRelease) err(at, 'versions out of release order');
     lastRelease = v.releasedAt;
-    for (const c of v.changes) if (!hasPackText(c)) err(at, 'empty change note');
-    for (const n of v.notFound) if (!hasPackText(n.item) || !hasPackText(n.reason)) err(at, 'empty not-found entry');
+    for (const c of v.changes) if (!hasPackText(c) || claims(c)) err(at, 'empty change note or compliance claim');
+    for (const n of v.notFound) if (!hasPackText(n.item) || !hasPackText(n.reason) || claims(n.item) || claims(n.reason)) err(at, 'empty not-found entry or compliance claim');
+    for (const n of v.scopeNotes ?? []) if (!hasPackText(n) || claims(n)) err(at, 'empty scope note or compliance claim');
     const sources = new Map<string, PackSource>();
     for (const s of v.sources) {
       const w = `${at}/source ${s.id}`;
@@ -159,6 +192,11 @@ export function validateCountryPack(pack: CountryPack, today: string = new Date(
       ids.add(item.id);
       if (!isSupportRef(packItemRef(pack.id, v.version, item.id))) err(w, 'item id does not fit the support reference');
       if (!hasText(item.sourceId) || !sources.has(item.sourceId)) err(w, 'no source');
+      // Öğe, kaynağındaki kuralın yürürlüğünden önce geçerli olamaz (A43).
+      else if (isDate(item.validFrom) && item.validFrom < sources.get(item.sourceId)!.effectiveFrom) err(w, 'valid before its source takes effect');
+      if (claims(item.name) || claims(item.note) || (item.kind === 'tax_rate' && claims(item.scope)) || (item.kind === 'info' && claims(item.text))) {
+        err(w, 'compliance claim');
+      }
       if (!isDate(item.validFrom)) err(w, 'missing validFrom');
       if (item.validTo !== null && (!isDate(item.validTo) || item.validTo < item.validFrom)) err(w, 'invalid validTo');
       if (item.note !== undefined && !hasPackText(item.note)) err(w, 'empty note');
@@ -177,6 +215,8 @@ export function validateCountryPack(pack: CountryPack, today: string = new Date(
         }
       } else if (item.kind === 'setting') {
         if (!['base_currency', 'timezone'].includes(item.setting) || !hasText(item.value) || !hasPackText(item.name)) err(w, 'invalid setting');
+      } else if (item.kind === 'info') {
+        if (!hasPackText(item.name) || !hasPackText(item.text)) err(w, 'missing name or text');
       } else {
         err(w, 'unknown item kind');
       }
@@ -225,7 +265,7 @@ export function diffPackVersions(from: CountryPackVersion, to: CountryPackVersio
 }
 
 /** Yayındaki paketler (anahtar = paket kimliği). Yeni paket veya sürüm yalnız kod değişikliğiyle gelir. */
-export const countryPacks: Readonly<Record<string, CountryPack>> = Object.freeze({ tr: trPack });
+export const countryPacks: Readonly<Record<string, CountryPack>> = Object.freeze({ tr: trPack, us: usPack });
 
 /** Ülkenin paketi (yoksa null). */
 export function packForCountry(country: string | null | undefined, registry: Readonly<Record<string, CountryPack>> = countryPacks): CountryPack | null {

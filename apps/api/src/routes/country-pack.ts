@@ -1,4 +1,4 @@
-// Ülke paketi (K187–K193, A38–A41). Paket içeriği kodda (@accrora/core country-packs); şirket önce paketin bir sürümünü
+// Ülke paketi (K187–K193, A38–A41; ABD paketi K195–K200, A43–A45). Paket içeriği kodda (@accrora/core country-packs); şirket önce paketin bir sürümünü
 // açıkça kabul eder (app.set_country_pack: yalnız en yeni sürüm, iyimser denetim), sonra istediği öğeyi benimser.
 // Benimseme şirketin kendi kaydını oluşturur (hesap, vergi oranı) ve mevcut hiçbir kaydı değiştirmez: aynı kodlu hesap
 // atlanır, vergi oranı her zaman yeni bir orandır. Paket yeni sürüme kendiliğinden geçmez; okuma kabul edilmiş sürümü
@@ -72,7 +72,10 @@ export function registerCountryPack(app: FastifyInstance, options: {
     // Kabul edilmiş sürüm tam olarak gösterilir (en yakın veya en yeni sürüme düşülmez); kabul yoksa en yeni sürüm önizlemedir.
     const shown: CountryPackVersion | null = pack ? (current ? packVersion(pack, current.version) : latestPackVersion(pack)) : null;
     if (!pack || !shown) {
-      return { country: org.country, available: summary, current, version: current?.version ?? '', releasedAt: null, preview: !current, update: null, sources: [], items: [], notFound: [] };
+      return {
+        country: org.country, available: summary, current, version: current?.version ?? '', releasedAt: null, preview: !current, update: null,
+        labels: {}, scopeNotes: [], sources: [], items: [], notFound: [],
+      };
     }
     const latest = latestPackVersion(pack);
     const update = current && latest.version !== shown.version
@@ -86,6 +89,7 @@ export function registerCountryPack(app: FastifyInstance, options: {
     const items = shown.items.map((item) => {
       const adopted = adoptions.get(item.id);
       const common = { ref: packItemRef(pack.id, shown.version, item.id), targetId: adopted?.targetId ?? null, adoptedVersion: adopted?.packVersion ?? null };
+      if (item.kind === 'info') return { ...item, ...common, status: 'info' as const };
       if (item.kind === 'setting') {
         const currentValue = item.setting === 'base_currency' ? org.base_currency : null;
         return { ...item, ...common, status: 'info' as const, current: currentValue };
@@ -98,6 +102,7 @@ export function registerCountryPack(app: FastifyInstance, options: {
     });
     return {
       country: org.country, available: summary, current, version: shown.version, releasedAt: shown.releasedAt, preview: !current, update,
+      labels: { ...pack.labels }, scopeNotes: [...shown.scopeNotes ?? []],
       sources: [...shown.sources], items, notFound: [...shown.notFound],
     };
   }
@@ -149,6 +154,8 @@ export function registerCountryPack(app: FastifyInstance, options: {
         const item = version.items.find((i) => i.id === x.id);
         if (!item) throw new HttpError(400, 'unknown_pack_item', `unknown pack item ${x.id}`);
         if (item.kind === 'setting') throw new HttpError(400, 'pack_item_not_adoptable', 'settings are suggestions; change them in the organization settings');
+        // Bilgi öğesi (ör. satış vergisi olmayan eyalet) kayıt oluşturmaz (K197).
+        if (item.kind === 'info') throw new HttpError(400, 'pack_item_not_adoptable', 'information items cannot be adopted');
         return { item, accountId: x.accountId };
       });
       for (const { item, accountId } of plan) {

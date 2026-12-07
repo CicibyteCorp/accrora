@@ -26,7 +26,7 @@ const base = (o = org) => `/v1/organizations/${o}`;
 
 /** İki sürümlü sahte paket: 2. sürümde genel oran değişir, bir hesap eklenir (sessiz geçiş denetimi için). */
 function twoVersions(): CountryPack {
-  const src = { id: 'rg', title: 'Resmî Gazete test kaynağı', publishedIn: 'RG test', url: 'https://www.resmigazete.gov.tr/test.pdf', effectiveFrom: '2023-07-10', checkedAt: '2026-12-01' };
+  const src = { id: 'rg', title: 'Resmî Gazete test kaynağı', publishedIn: 'RG test', url: 'https://www.resmigazete.gov.tr/test.pdf', effectiveFrom: '1994-01-01', checkedAt: '2026-12-01' };
   const v1 = {
     version: '1', releasedAt: '2026-12-01', changes: [], sources: [src], notFound: [],
     items: [

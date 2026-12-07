@@ -45,6 +45,9 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A40 | Paket öğesi tarihli öneridir (geçerlilik başlangıcı ve bitişi). Benimseme şirketin kendi kaydını oluşturur: hesap aynı kodlu hesap varsa atlanır ve mevcut hesap değişmez; vergi oranı her zaman yeni bir orandır (öğenin yürürlük tarihli sürümüyle), mevcut oranlara sürüm eklenmez. Geçerliliği bitmiş öğe benimsenmez | — | Ülke paketi (API) |
 | A41 | Benimseme kaydı (`country_pack_adoption`) yalnız eklenir, şirketin o an kabul ettiği sürümden olmalıdır (veritabanı denetler) ve kaynak adresini taşır; dışa aktarılır | — | Ülke paketi (0035) |
 | A42 | Yabancı para faturasına kısmi uygulama (tutar < açık bakiye) faturanın ana para birimindeki kalanının tamamını taşıyamaz: işlem para biriminde kapanamayacak bakiye bırakacağından reddedilir; kalan tek seferde uygulanır (K194) | G4 | G4 (API, `fx.ts strandsForeignBalance`) |
+| A43 | ABD paketinde satış vergisi önerisi yalnız eyalet düzeyindeki genel orandır ve yalnız oranı ve yürürlük tarihi resmî `.gov` kaynakta okunabilen eyalet için; yerel oranlar kapsam dışıdır ve ekranda yazılıdır. Öğe, kaynağının yürürlük tarihinden önce geçerli olamaz | — | ABD paketi (çekirdek doğrulayıcı) |
+| A44 | Resmî zorunlu hesap planı olmayan ülkede hesap öğesi yalnız resmî bir form satırına dayanan kategori önerisidir ve böyle etiketlenir (ABD: Schedule C satırları, irs.gov) | — | ABD paketi |
+| A45 | Paket metinleri uyumluluk iddiası taşımaz; bilgi öğesi (`info`) benimsenmez, kayıt oluşturmaz | — | ABD paketi (doğrulayıcı, API) |
 | A24 | Kesilmiş satış faturası ve dekontun satıcı ve alıcı bilgileri kesim anında belgeye sabitlenir; sonradan profil veya kişi değişse de belge (PDF) değişmez | — | M4 (0016) |
 | A25 | Belgeye (fatura, ödeme, iptal, M3 belgesi) bağlı kaydın başlığı ve satırları yalnız belgeden üretilir; genel yevmiyeden düzenlenemez ve silinemez | — | M4 (0016) |
 | A26 | Fatura iptali, faturaya uygulanmış kayıtların ve onların iptallerinin en son tarihinden önce olamaz | — | M4 (0016) |
@@ -108,3 +111,6 @@ G4 kuralları `apps/api/drizzle/0034_multi_currency.sql` ile zorlanır. Testler 
 | A40 | çekirdek "A40 …", API "K189 …" (aynı kodlu hesap atlanır ve değişmez, mevcut orana sürüm eklenmez, oran öğenin yürürlük tarihiyle) |
 | A41 | API "K189 …" (değişmez kayıt, kabul edilmemiş sürümle kayıt reddi, dışa aktarma, kiracı yalıtımı) |
 | A42 | `packages/core/test/fx.test.ts` "K194 …", `fx-remainder.test.ts` (JPY @0.001: kalanı taşıyan kısmi tahsilat ve dekont 409, tam tahsilat kapanır, olağan kısmi tahsilat sürer) |
+| A43 | `packages/core/test/country-pack-us.test.ts` "A43 …" (yalnız .gov kaynak, eyalet başına tek oran, yerel oran kapsam notu, öğe kaynaktan önce geçerli olamaz, tarihsiz eyalet öneri değil), API `country-pack-us.test.ts` "K195 …", "K196–K198 …" |
+| A44 | `country-pack-us.test.ts` (çekirdek) "A44 …" (her hesap öğesi IRS form satırı notu ve irs.gov kaynağı taşır; resmî hesap planı yokluğu listelenir), API "IRS form line category accounts …" |
+| A45 | çekirdek "A45 …" (iki paketin bütün metinlerinde iddia yok; doğrulayıcı iddialı etiket/kapsam notunu, boş metni, metinsiz bilgi öğesini reddeder), API "information items … are not adoptable" |

@@ -29,7 +29,7 @@ function tiny(): Mutable<CountryPack> {
     id: 'tr', country: 'TR', name: { tr: 'Türkiye', en: 'Türkiye' }, officialHostSuffixes: ['.gov.tr'],
     versions: [{
       version: '1', releasedAt: '2026-12-01', changes: [],
-      sources: [{ id: 'src', title: 'Resmî metin', publishedIn: 'RG 1', url: 'https://www.resmigazete.gov.tr/x.pdf', effectiveFrom: '2023-07-10', checkedAt: '2026-12-01' }],
+      sources: [{ id: 'src', title: 'Resmî metin', publishedIn: 'RG 1', url: 'https://www.resmigazete.gov.tr/x.pdf', effectiveFrom: '1994-01-01', checkedAt: '2026-12-01' }],
       items: [
         { kind: 'tax_rate', id: 'vat-a', name: { tr: 'KDV %20', en: 'VAT 20%' }, taxKind: 'vat', rate: '20', scope: { tr: 'genel', en: 'general' }, sourceId: 'src', validFrom: '2023-07-10', validTo: null },
         { kind: 'account', id: 'account-100', code: '100', name: { tr: 'Kasa', en: 'Cash' }, type: 'asset', subtype: 'cash_bank', sourceId: 'src', validFrom: '1994-01-01', validTo: null },
