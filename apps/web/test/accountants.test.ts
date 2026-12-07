@@ -55,3 +55,21 @@ test('a malformed percent-encoded path is detected; valid encodings are not', as
   assert.match(proxy, /malformedPath\(/);
   assert.match(proxy, /status: 400/);
 });
+
+test('directory moderation (K164–K167): admin page and support link, owner locked state in TR/EN, no reason shown to the owner', async () => {
+  for (const k of ['directory.locked', 'directory.lockedHelp', 'directory.contactSupport', 'platform.directory.title', 'platform.directory.lock',
+    'platform.directory.unlock', 'platform.directory.reason', 'platform.directory.locked', 'platform.directory.open'] as const) {
+    for (const l of ['tr', 'en'] as const) assert.ok((catalogs[l] as Record<string, string>)[k], `${l} ${k}`);
+  }
+  assert.equal(t('tr', 'directory.locked'), 'Kilitlendi: destek ekibi yayından kaldırdı');
+  assert.equal(t('en', 'directory.locked'), 'Locked by support');
+  const editor = await readFile(new URL('../components/account-profile.tsx', import.meta.url), 'utf8');
+  assert.match(editor, /data-directory-locked/);
+  assert.match(editor, /support\/new/);
+  assert.doesNotMatch(editor, /lockedReason|locked_reason/);
+  const ticket = await readFile(new URL('../app/[locale]/(app)/platform/support/[ticketId]/page.tsx', import.meta.url), 'utf8');
+  assert.match(ticket, /data-directory-admin-link/);
+  const page = await readFile(new URL('../app/[locale]/(app)/platform/directory/[profileId]/page.tsx', import.meta.url), 'utf8');
+  assert.match(page, /platformGate/);
+  assert.match(page, /NotEligible/);
+});
