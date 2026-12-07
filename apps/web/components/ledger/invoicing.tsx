@@ -104,9 +104,11 @@ function computedTax(l: LineState, rate: TaxRate | undefined, date: string, curr
 }
 const inputAmount = (locale: Locale, v: string) => (locale === 'tr' ? v.replace('.', ',') : v);
 
-function LinesEditor({ locale, lines, setLines, accounts, taxAccounts, rates, date, currency }: {
+// Dekont formu oran seçimi göstermez (rates boş): orada yalnız elle vergi satırı (K57).
+const NO_RATES: TaxRate[] = [];
+function LinesEditor({ locale, lines, setLines, accounts, taxAccounts, rates = NO_RATES, date = '', currency = '' }: {
   locale: Locale; lines: LineState[]; setLines: (l: LineState[]) => void; accounts: Account[]; taxAccounts: Account[];
-  rates: TaxRate[]; date: string; currency: string;
+  rates?: TaxRate[]; date?: string; currency?: string;
 }) {
   // Elle değiştirilmemiş vergi tutarı, oran/fiyat/miktar değişince yeniden hesaplanır ve görünür (sessiz uygulama yok, K176).
   const retax = (l: LineState): LineState => {
@@ -166,7 +168,7 @@ function LinesEditor({ locale, lines, setLines, accounts, taxAccounts, rates, da
       </div>
       <p className="muted">{t(locale, 'inv.taxNote')}</p>
       {rates.length > 0 && <TaxNote locale={locale} />}
-      <p data-testid="inv-form-total">{t(locale, 'tax.formTotal')}: <strong>{formTotal(lines, currency, locale)}</strong></p>
+      {currency && <p data-testid="inv-form-total">{t(locale, 'tax.formTotal')}: <strong>{formTotal(lines, currency, locale)}</strong></p>}
     </fieldset>
   );
 }
