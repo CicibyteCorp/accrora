@@ -21,8 +21,10 @@ import { trPack } from '../src/country-packs/tr.ts';
 
 const TODAY = '2026-12-07';
 const clone = <T>(v: T): T => structuredClone(v);
+/** Testte paket nesnesini bozmak için salt okunur olmayan kopya türü. */
+type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
 
-function tiny(): CountryPack {
+function tiny(): Mutable<CountryPack> {
   return {
     id: 'tr', country: 'TR', name: { tr: 'Türkiye', en: 'Türkiye' }, officialHostSuffixes: ['.gov.tr'],
     versions: [{
@@ -67,7 +69,7 @@ test('A38 every source is an https URL on an official host with title, publicati
 });
 
 test('A38 the validator refuses a source-less item, an unknown source, an unofficial or http URL and missing dates', () => {
-  const cases: [string, (v: CountryPackVersion) => void][] = [
+  const cases: [string, (v: Mutable<CountryPackVersion>) => void][] = [
     ['no source id', (v) => { (v.items[0] as { sourceId?: string }).sourceId = ''; }],
     ['unknown source', (v) => { v.items[0]!.sourceId = 'nope'; }],
     ['unofficial host', (v) => { v.sources[0]!.url = 'https://www.example.com/kdv'; }],
