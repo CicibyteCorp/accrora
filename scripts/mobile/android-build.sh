@@ -38,7 +38,8 @@ docker run --rm --name accrora-android-init "${limits[@]}" \
     chown -R $(id -u):$(id -g) /sdk /home/build
     chown $(id -u):$(id -g) /pnpm-store"
 
-args=("${limits[@]}" "${user[@]}" -e HOME=/home/build -e ANDROID_HOME=/sdk -e CI=true -e NODE_ENV=production
+# cpuset: ninja çekirdek sayısını kotadan değil görünen çekirdeklerden hesaplar; 16 çekirdekte 4 GB aşıldı (OOM).
+args=("${limits[@]}" --cpuset-cpus 0-3 "${user[@]}" -e HOME=/home/build -e ANDROID_HOME=/sdk -e CI=true -e NODE_ENV=production
   -e GRADLE_USER_HOME=/home/build/gradle -e CMAKE_BUILD_PARALLEL_LEVEL=2
   -v accrora-android-sdk:/sdk -v accrora-android-home:/home/build -v accrora-pnpm-store:/pnpm-store
   -v "$work":/work -w /work)
@@ -50,7 +51,7 @@ if [ "$mode" = prod-aab ]; then
     (umask 077
       password="$(openssl rand -hex 24)"
       printf '%s' "$password" > "$secrets/password"
-      printf 'ORG_GRADLE_PROJECT_android.injected.signing.store.file=/signing/upload.keystore\nORG_GRADLE_PROJECT_android.injected.signing.key.alias=upload\nORG_GRADLE_PROJECT_android.injected.signing.store.password=%s\nORG_GRADLE_PROJECT_android.injected.signing.key.password=%s\n' "$password" "$password" > "$secrets/signing.env")
+      printf 'ACCRORA_SIGNING_STORE_FILE=/signing/upload.keystore\nACCRORA_SIGNING_KEY_ALIAS=upload\nACCRORA_SIGNING_STORE_PASSWORD=%s\nACCRORA_SIGNING_KEY_PASSWORD=%s\n' "$password" "$password" > "$secrets/signing.env")
     docker run --rm --name accrora-android-keygen "${limits[@]}" "${user[@]}" -v "$secrets":/signing accrora-android:1 \
       keytool -genkeypair -keystore /signing/upload.keystore -storetype PKCS12 -alias upload -keyalg RSA -keysize 4096 \
         -validity 10950 -dname "CN=Accrora upload, O=CiciByte Technology" -storepass:file /signing/password -keypass:file /signing/password
@@ -76,9 +77,27 @@ NODE_ENV=development pnpm install --frozen-lockfile --filter '@accrora/mobile...
 cd apps/mobile
 pnpm exec expo prebuild --platform android --no-install
 mkdir -p "$GRADLE_USER_HOME"
-printf 'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m\norg.gradle.workers.max=2\norg.gradle.daemon=false\nkotlin.compiler.execution.strategy=in-process\n' > "$GRADLE_USER_HOME/gradle.properties"
+printf 'org.gradle.jvmargs=-Xmx2g -XX:MaxMetaspaceSize=768m\norg.gradle.workers.max=1\norg.gradle.daemon=false\nkotlin.compiler.execution.strategy=in-process\n' > "$GRADLE_USER_HOME/gradle.properties"
 cd android
-./gradlew --no-daemon -q "$1" -PreactNativeArchitectures="$2"
+# İmza, üretilen build.gradle'a eklenir: Expo şablonu release'i hata ayıklama anahtarıyla imzalar. Parola yalnız
+# ortam değişkeninden okunur, dosyaya yazılmaz. Değişken adlarında nokta olmaz (kabuk zinciri onları iletmez).
+if [ "$1" = bundleRelease ]; then
+cat >> app/build.gradle <<'GRADLE'
+
+android {
+    signingConfigs {
+        upload {
+            storeFile file(System.getenv("ACCRORA_SIGNING_STORE_FILE"))
+            storePassword System.getenv("ACCRORA_SIGNING_STORE_PASSWORD")
+            keyAlias System.getenv("ACCRORA_SIGNING_KEY_ALIAS")
+            keyPassword System.getenv("ACCRORA_SIGNING_KEY_PASSWORD")
+        }
+    }
+    buildTypes { release { signingConfig signingConfigs.upload } }
+}
+GRADLE
+fi
+bash ./gradlew --no-daemon -q "$1" -PreactNativeArchitectures="$2"
 EOF
 
 if [ "$mode" = prod-aab ]; then
