@@ -295,7 +295,7 @@ describe('directory (K158–K161)', () => {
     for (const leak of ['Kurban Profil', 'victim@v.test', 'İzmir', 'defter.test', '+90']) assert.ok(!text.includes(leak), leak);
     // Uygulama rolü denetim kaydını okuyamaz/değiştiremez.
     await assert.rejects(asApp(db.app, { userId: victimId }, (c) => c.query('select * from app.directory_audit_log')), /permission denied/);
-    await assert.rejects(db.owner.query(`update app.directory_audit_log set action = 'x'`), /append-only|not allowed|denied/i);
+    await assert.rejects(db.owner.query(`update app.directory_audit_log set action = 'x'`), /audit_log_is_append_only/);
     assert.equal((await victim.delete('/v1/directory/me')).statusCode, 409, 'nothing left to delete');
   });
 
@@ -306,7 +306,9 @@ describe('directory (K158–K161)', () => {
     assert.equal(seen.rows[0].n, 0);
     await assert.rejects(asApp(db.app, { userId: outId }, (c) => c.query(`update app.directory_profile set display_name = 'hacked' where id = $1 returning id`, [entryId])
       .then((r) => { if (r.rowCount === 0) throw new Error('no row'); })));
-    await assert.rejects(asApp(db.app, { userId: outId }, (c) => c.query('delete from app.directory_profile')));
+    // Silme yetkisi yalnız kendi satırına (K168): başkasının profili RLS ile görünmez, silinmez.
+    await asApp(db.app, { userId: outId }, (c) => c.query('delete from app.directory_profile'));
+    assert.equal((await db.owner.query('select count(*)::int as n from app.directory_profile where id = $1', [entryId])).rows[0].n, 1);
     assert.equal((await outsider.get('/v1/directory/me')).json().profile ?? null, null);
     assert.equal((await pro.post('/v1/directory/me/publish', {})).statusCode, 200);
   });

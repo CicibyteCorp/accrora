@@ -452,10 +452,12 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
     if (!p) throw notFound();
     const o = p.owner as Json;
     return {
-      ...lockView(p), kind: String(p.kind), displayName: String(p.display_name), country: String(p.country), city: String(p.city),
-      languages: p.languages as string[], title: (p.title as string | null) ?? null, email: (p.email as string | null) ?? null,
+      // Profil sahibince silinmişse (K168) yalnız kilit durumu ve hesap döner; profil verisi yoktur.
+      ...lockView(p), deleted: p.deleted === true, kind: (p.kind as string | null) ?? null, displayName: (p.display_name as string | null) ?? null,
+      country: (p.country as string | null) ?? null, city: (p.city as string | null) ?? null,
+      languages: (p.languages as string[] | null) ?? [], title: (p.title as string | null) ?? null, email: (p.email as string | null) ?? null,
       phone: (p.phone as string | null) ?? null, website: (p.website as string | null) ?? null,
-      publishedAt: p.published_at ? iso(p.published_at) : null, updatedAt: iso(p.updated_at),
+      publishedAt: p.published_at ? iso(p.published_at) : null, updatedAt: p.updated_at ? iso(p.updated_at) : null,
       owner: { id: String(o.id), name: String(o.name), email: String(o.email) },
     };
   });

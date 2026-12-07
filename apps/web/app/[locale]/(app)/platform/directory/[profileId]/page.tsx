@@ -24,19 +24,20 @@ export default async function PlatformDirectoryProfilePage({ params }: { params:
   const p = r.body;
   const status = p.locked ? 'locked' : p.published ? 'published' : 'hidden';
   const rows: [string, string | null][] = [
-    [t(locale, 'directory.kind'), t(locale, p.kind === 'advisor' ? 'accountType.advisor' : 'accountType.accountant')],
+    [t(locale, 'directory.kind'), p.kind ? t(locale, p.kind === 'advisor' ? 'accountType.advisor' : 'accountType.accountant') : null],
     [t(locale, 'directory.country'), p.country], [t(locale, 'directory.city'), p.city], [t(locale, 'directory.languages'), p.languages.join(', ')],
     [t(locale, 'directory.titleField'), p.title], [t(locale, 'directory.email'), p.email], [t(locale, 'directory.phone'), p.phone],
     [t(locale, 'directory.website'), p.website], [t(locale, 'platform.directory.owner'), `${p.owner.name} <${p.owner.email}>`],
   ];
   return (
     <div className="stack wide">
-      <PageHead title={p.displayName} meta={<p className="za-meta">{t(locale, 'platform.directory.title')}</p>} />
+      <PageHead title={p.displayName ?? t(locale, 'platform.directory.deletedTitle')} meta={<p className="za-meta">{t(locale, 'platform.directory.title')}</p>} />
       <section className="card stack" aria-labelledby="dir-status">
         <h2 id="dir-status">{t(locale, 'platform.directory.status')}</h2>
         <p data-directory-admin-status={status}>
           {t(locale, status === 'locked' ? 'platform.directory.locked' : status === 'published' ? 'directory.statusPublished' : 'directory.statusHidden')}
         </p>
+        {p.deleted ? <p data-directory-admin-deleted>{t(locale, 'platform.directory.deleted')}</p> : null}
         {p.locked ? (
           <p className="za-cell-wrap">
             {t(locale, 'platform.directory.lockedDetail', { date: formatDateTime(locale, p.locked.at), name: p.locked.byName ?? '—' })}{' '}

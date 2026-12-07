@@ -145,7 +145,8 @@ describe('lock and unlock (K164–K166)', () => {
     }
     await assert.rejects(asApp(db.app, { userId: ownerId }, (c) => c.query(`select app.platform_directory_set_lock('x', null, null, $1::uuid, true, 'r')`, [profileId])),
       /platform_forbidden|does not exist|permission denied/i);
-    const row = (await db.owner.query(`select published, locked_at is not null as locked from app.directory_profile where id = $1`, [profileId])).rows[0];
+    const row = (await db.owner.query(`select p.published, exists (select 1 from app.directory_lock l where l.user_id = p.user_id and l.unlocked_at is null) as locked
+      from app.directory_profile p where p.id = $1`, [profileId])).rows[0];
     assert.deepEqual([row.published, row.locked], [false, true]);
   });
 

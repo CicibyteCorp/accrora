@@ -519,4 +519,7 @@ gizlilik metni taslağı (yayımlanmadı, kurucu onayı bekliyor).
 Rehber denetimi (K164–K167, migrasyon `0030_directory_lock`): platform yöneticisi talepteki `directory:` referansından profili
 açar, gerekçeyle "Yayından kaldır + kilitle" / "Kilidi aç" (denetim kaydı); kilitliyken sahip yeniden yayımlayamaz (API 409 +
 veritabanı CHECK; kilit sütunları uygulama rolüne kapalı); sahip "Kilitlendi" durumunu görür, gerekçeyi görmez. Silme yok.
+Kurucu onayı (2026-12-07, K170): sahip kendi profilini siler (K168, migrasyon `0031_directory_delete`, içeriksiz denetim kaydı);
+kilit kullanıcıya bağlı ayrı kayıtta, silip yeniden açmak kilidi aşmaz (K169); gizlilik politikasına rehber bölümü eklendi
+(onaylı iki değişiklikle); iletişim bilgileri arama motorlarına açılmaz. Sahiplik devri önerisi (K162) uygulanmadı.
 

@@ -1,7 +1,8 @@
 'use client';
 // Hesap türü ve rehber profili (DECISIONS K156, K158–K161). Tür değişir ama yetki vermez. Rehber profili kaydedilir;
-// yalnız "Yayınla" ile herkese açık olur, "Yayından kaldır" hemen gizler (veri silinmez; silme rotası yok).
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
+// yalnız "Yayınla" ile herkese açık olur, "Yayından kaldır" hemen gizler (veri kalır). Sahip profili onay penceresiyle
+// siler (K168); destek kilidi kullanıcıya bağlıdır ve silmekle kalkmaz (K169).
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ApiError, type UserType, type MyDirectoryProfile } from '@accrora/api-client';
@@ -9,6 +10,7 @@ import { countryCodes } from '@accrora/core';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
 import { AccountTypeChoice } from './account-type-choice.tsx';
+import { Dialog } from './app/dialog.tsx';
 
 export function AccountProfile({ locale }: { locale: Locale }) {
   const router = useRouter();
@@ -18,6 +20,10 @@ export function AccountProfile({ locale }: { locale: Locale }) {
   const [loaded, setLoaded] = useState(false);
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [locked, setLocked] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [deleted, setDeleted] = useState(false);
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const countries = useMemo(() => {
     const names = typeof Intl.DisplayNames === 'function' ? new Intl.DisplayNames([locale], { type: 'region' }) : null;
     return countryCodes.map((c) => ({ code: c, name: names?.of(c) ?? c })).sort((a, b) => a.name.localeCompare(b.name, locale));
@@ -27,6 +33,7 @@ export function AccountProfile({ locale }: { locale: Locale }) {
     Promise.all([api.me(), api.myDirectoryProfile()]).then(([me, mine]) => {
       setType(me.user.accountType);
       setProfile(mine.profile);
+      setLocked(mine.locked || mine.profile?.locked === true);
       setLoaded(true);
     }, (e: unknown) => {
       if (e instanceof ApiError && e.status === 401) router.replace(`/${locale}/sign-in?next=/${locale}/account/profile`);
@@ -77,6 +84,21 @@ export function AccountProfile({ locale }: { locale: Locale }) {
     }
   }
 
+  async function onDelete() {
+    setError(null);
+    try {
+      await api.deleteDirectoryProfile();
+      setConfirming(false);
+      setProfile(null);
+      setSaved(false);
+      setDeleted(true);
+    } catch {
+      setError(t(locale, 'error.generic'));
+    }
+  }
+
+  const isLocked = locked || profile?.locked === true;
+
   if (!loaded && !error) return <p>{t(locale, 'common.loading')}</p>;
   const defaultKind = profile?.kind ?? (type === 'advisor' ? 'advisor' : 'accountant');
   return (
@@ -117,24 +139,43 @@ export function AccountProfile({ locale }: { locale: Locale }) {
         {saved && <p role="status" data-directory-saved>{t(locale, 'directory.saved')}</p>}
       </form>
 
+      {deleted && !profile && <p role="status" data-directory-deleted>{t(locale, 'directory.deleted')}</p>}
+      {/* Destek ekibinin kilidi (K164–K166, K169): kullanıcıya bağlı; profil silinse de görünür. Gerekçe gösterilmez. */}
+      {isLocked && (
+        <div className="za-locked" role="status" data-directory-locked>
+          <p><strong>{t(locale, 'directory.locked')}</strong></p>
+          <p>{t(locale, 'directory.lockedHelp')}</p>
+          <p><Link href={`/${locale}/support/new?type=question`}>{t(locale, 'directory.contactSupport')}</Link></p>
+        </div>
+      )}
       {profile && (
         <section className="stack card" aria-labelledby="directory-status">
           <h2 id="directory-status">{t(locale, 'directory.title')}</h2>
           <p data-directory-status={profile.published ? 'published' : 'hidden'}>
             {t(locale, profile.published ? 'directory.statusPublished' : 'directory.statusHidden')}
           </p>
-          {/* Destek ekibinin kilidi (K164–K166): yeniden yayın yok; gerekçe sahibe gösterilmez, destekten sorulur. */}
-          {profile.locked ? (
-            <div className="za-locked" role="status" data-directory-locked>
-              <p><strong>{t(locale, 'directory.locked')}</strong></p>
-              <p>{t(locale, 'directory.lockedHelp')}</p>
-              <p><Link href={`/${locale}/support/new?type=question`}>{t(locale, 'directory.contactSupport')}</Link></p>
-            </div>
-          ) : profile.published
-            ? <button className="button" type="button" onClick={() => toggle(false)} data-directory-unpublish>{t(locale, 'directory.unpublish')}</button>
-            : <button className="button primary" type="button" onClick={() => toggle(true)} data-directory-publish>{t(locale, 'directory.publish')}</button>}
+          <div className="actions">
+            {isLocked ? null : profile.published
+              ? <button className="button" type="button" onClick={() => toggle(false)} data-directory-unpublish>{t(locale, 'directory.unpublish')}</button>
+              : <button className="button primary" type="button" onClick={() => toggle(true)} data-directory-publish>{t(locale, 'directory.publish')}</button>}
+            <button ref={deleteButton} className="button" type="button" aria-haspopup="dialog" onClick={() => setConfirming(true)} data-directory-delete>
+              {t(locale, 'directory.delete')}
+            </button>
+          </div>
           <Link href={`/${locale}/directory`}>{t(locale, 'directory.view')}</Link>
         </section>
+      )}
+      {confirming && (
+        <Dialog titleId="directory-delete-title" title={t(locale, 'directory.deleteConfirmTitle')} closeLabel={t(locale, 'org.new.close')}
+          onClose={() => setConfirming(false)} returnFocus={deleteButton} describedBy="directory-delete-lead">
+          <div className="stack">
+            <p id="directory-delete-lead">{t(locale, 'directory.deleteConfirm')}</p>
+            <div className="actions za-dialog-actions">
+              <button className="button" type="button" onClick={() => setConfirming(false)} data-autofocus>{t(locale, 'org.new.close')}</button>
+              <button className="button primary" type="button" onClick={() => void onDelete()} data-directory-delete-confirm>{t(locale, 'directory.delete')}</button>
+            </div>
+          </div>
+        </Dialog>
       )}
     </div>
   );

@@ -13,6 +13,7 @@ test('the privacy policy lists the company logo among organization data, in both
     const source = await readFile(new URL(`../lib/site/content-${locale}.ts`, import.meta.url), 'utf8');
     assert.ok(source.includes(APPROVED[locale]), `${locale}: approved logo wording missing`);
     const privacy = source.slice(source.indexOf('privacy: {'));
-    assert.match(privacy.slice(0, 600), /updated: '2026-12-06'/, `${locale}: privacy last-updated date`);
+    // Rehber bölümü eklendiğinde tarih 2026-12-07 oldu (K170, kurucu onayı).
+    assert.match(privacy.slice(0, 600), /updated: '2026-12-07'/, `${locale}: privacy last-updated date`);
   }
 });

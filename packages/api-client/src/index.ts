@@ -138,7 +138,9 @@ export function createClient(options: ClientOptions) {
     listClients: () => call(ClientList, 'GET', '/v1/me/clients'),
     /** K158–K161: rehber. */
     listDirectory: (query: Record<string, string>) => call(DirectoryList, 'GET', `/v1/directory${Object.keys(query).length ? `?${new URLSearchParams(query)}` : ''}`),
-    myDirectoryProfile: () => call(z.object({ profile: MyDirectoryProfile.nullable() }), 'GET', '/v1/directory/me'),
+    myDirectoryProfile: () => call(z.object({ profile: MyDirectoryProfile.nullable(), locked: z.boolean().default(false) }), 'GET', '/v1/directory/me'),
+    /** K168: sahip kendi profilini siler (kilit ve denetim kaydı kalır). */
+    deleteDirectoryProfile: () => call(z.object({ ok: z.literal(true) }), 'DELETE', '/v1/directory/me'),
     saveDirectoryProfile: (body: SaveDirectoryProfileBody) => call(MyDirectoryProfile, 'PUT', '/v1/directory/me', body),
     publishDirectoryProfile: () => call(MyDirectoryProfile, 'POST', '/v1/directory/me/publish', {}),
     unpublishDirectoryProfile: () => call(MyDirectoryProfile, 'POST', '/v1/directory/me/unpublish', {}),

@@ -4,9 +4,9 @@
 // tür, ülke, şehir (büyük/küçük harf duyarsız tam eşleşme), dil; sayfa başına 50. Hesap kimliği hiç dönmez; her girişte
 // `verified: false` ("Bilgiler doğrulanmamıştır"). Ücret, fiyat, komisyon alanı yok.
 // Sahibi (/v1/directory/me*, oturum + K45 köken): profili kaydet (yayın durumunu değiştirmez), yayınla, yayından kaldır.
-// Silme rotası yok: yayından kaldırma veriyi tutar ve profili hemen gizler; silme bir veri silme kararıdır (kurucuya soruldu).
+// Silme (K168): sahip kendi profilini siler; yayından kaldırma veriyi tutar ve profili hemen gizler. Kilit kullanıcıya bağlıdır (K169).
 import type { FastifyInstance } from 'fastify';
-import { sql } from 'drizzle-orm';
+import { sql, type SQL } from 'drizzle-orm';
 import { DirectoryQuery, SaveDirectoryProfileBody } from '@accrora/api-client/contract';
 import { withContext, type Db } from './db/client.ts';
 import { HttpError, parse } from './http.ts';
@@ -37,8 +37,10 @@ type Row = {
 };
 
 // Kilit (K164–K166): sahibe yalnız kilitli olup olmadığı döner; gerekçe ve kilitleyen yönetici dönmez (K166).
+// Kilit kullanıcıya bağlı ayrı kayıtta (K169, 0031): profil silinse de kalır. RLS sahibine yalnız kendi kaydını gösterir.
+const LOCKED = (userId: SQL | string) => sql`exists (select 1 from app.directory_lock l where l.user_id = ${userId} and l.unlocked_at is null)`;
 const COLUMNS = sql`id, kind, display_name, country, city, languages, title, contact_email, contact_phone, website, published, published_at,
-  locked_at is not null as locked`;
+  ${LOCKED(sql`directory_profile.user_id`)} as locked`;
 
 function entry(r: Row) {
   return {
@@ -86,7 +88,9 @@ export function registerDirectory(app: FastifyInstance, options: { db: Db; limit
     const me = user(request);
     const rows = await withContext(db, { userId: me.id }, (tx) => tx.execute<Row>(sql`
       select ${COLUMNS} from app.directory_profile where user_id = ${me.id}`));
-    return { profile: rows.rows[0] ? mine(rows.rows[0]) : null };
+    // Profil silinmiş olsa da kilit sahibine gösterilir (K169); gerekçe gösterilmez (K166).
+    const lock = await withContext(db, { userId: me.id }, (tx) => tx.execute<{ locked: boolean }>(sql`select ${LOCKED(me.id)} as locked`));
+    return { profile: rows.rows[0] ? mine(rows.rows[0]) : null, locked: lock.rows[0]?.locked === true };
   });
 
   app.put('/v1/directory/me', async (request) => {
@@ -104,14 +108,24 @@ export function registerDirectory(app: FastifyInstance, options: { db: Db; limit
     return mine(rows.rows[0]!);
   });
 
+  // Sahibin kendi profilini silmesi (K168): yalnız kendi satırı (RLS DELETE politikası da aynı). Kilit kaydı ve içeriksiz
+  // denetim kaydı (app.directory_audit_log, tetikleyici) kalır.
+  app.delete('/v1/directory/me', async (request) => {
+    const me = user(request);
+    await writeLimit(me.id);
+    const rows = await withContext(db, { userId: me.id }, (tx) => tx.execute<{ id: string }>(sql`
+      delete from app.directory_profile where user_id = ${me.id} returning id`));
+    if (!rows.rows[0]) throw new HttpError(409, 'directory_profile_missing', 'no profile');
+    return { ok: true as const };
+  });
+
   for (const [path, published] of [['publish', true], ['unpublish', false]] as const) {
     app.post(`/v1/directory/me/${path}`, async (request) => {
       const me = user(request);
       await writeLimit(me.id);
       // Destek ekibinin kilidi (K165): yayın 409 ile reddedilir; veritabanı CHECK'i (0030) aynı kuralı ayrıca uygular.
       if (published) {
-        const cur = await withContext(db, { userId: me.id }, (tx) => tx.execute<{ locked: boolean }>(sql`
-          select locked_at is not null as locked from app.directory_profile where user_id = ${me.id}`));
+        const cur = await withContext(db, { userId: me.id }, (tx) => tx.execute<{ locked: boolean }>(sql`select ${LOCKED(me.id)} as locked`));
         if (cur.rows[0]?.locked) throw new HttpError(409, 'directory_profile_locked', 'locked by support');
       }
       const rows = await withContext(db, { userId: me.id }, (tx) => tx.execute<Row>(sql`

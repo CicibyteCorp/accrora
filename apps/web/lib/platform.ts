@@ -84,8 +84,10 @@ export interface PlatformSupportTicket {
 
 /** Rehber profili ve kilit durumu (K164–K166). */
 export interface PlatformDirectoryProfile {
-  id: string; kind: string; displayName: string; country: string; city: string; languages: string[]; title: string | null;
-  email: string | null; phone: string | null; website: string | null; published: boolean; publishedAt: string | null; updatedAt: string;
+  /** deleted: sahibi profili sildi (K168); profil alanları null, kilit ve hesap kalır. */
+  id: string; deleted: boolean; kind: string | null; displayName: string | null; country: string | null; city: string | null; languages: string[];
+  title: string | null; email: string | null; phone: string | null; website: string | null; published: boolean; publishedAt: string | null;
+  updatedAt: string | null;
   locked: { at: string; reason: string; byName: string | null } | null;
   owner: { id: string; name: string; email: string };
 }
