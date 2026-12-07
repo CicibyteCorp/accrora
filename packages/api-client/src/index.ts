@@ -50,6 +50,7 @@ import {
   ExportTicket,
   ExportGrant,
   type CreateAccountBody,
+  type TransferOwnershipBody,
   type CreateJournalEntryBody,
   type UpdateAccountBody,
   type UpdateJournalEntryBody,
@@ -157,6 +158,7 @@ export function createClient(options: ClientOptions) {
     listMembers: (id: string) => call(z.array(Member), 'GET', `${org(id)}/members`),
     changeMemberRole: (id: string, userId: string, role: Role) =>
       call(ok, 'PATCH', `${org(id)}/members/${encodeURIComponent(userId)}`, { role }),
+    transferOwnership: (id: string, body: TransferOwnershipBody) => call(ok, 'POST', `${org(id)}/ownership-transfer`, body),
     removeMember: (id: string, userId: string) =>
       call(ok, 'DELETE', `${org(id)}/members/${encodeURIComponent(userId)}`),
     listInvitations: (id: string) => call(z.array(Invitation), 'GET', `${org(id)}/invitations`),

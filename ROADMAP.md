@@ -360,6 +360,13 @@ Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — heps
 
 Yayın öncesi koşu (2026-12-07, `0a75120`, `origin/main` `9c9c763` birleşik): core 63, i18n 6, api-client 9, web 124, api 707 — hepsi geçti; tip denetimi, `next build`, duman testi ve site duman testi (4056) geçti; Playwright 139 geçti, 5 atlandı; günlüklerde belirteç yok; mobil 24/24.
 
+## Sahiplik devri (dal `ownership-transfer`, K171)
+
+- [x] Tek sahip kuralı veritabanında (migrasyon `0032`), `app.transfer_ownership`, `POST /v1/organizations/:id/ownership-transfer` (parola + 2FA yeniden doğrulama, denetim kaydı, iki tarafa bilgi e-postası), bearer yolu
+- [x] Web: ekip sayfasında onaylı devir penceresi (TR/EN, axe, 375 px)
+- [ ] Kurucu sorusu: yalnız Google ile giren sahip için yeniden doğrulama yolu (şimdilik engelli, önce parola belirlenir)
+- [ ] Üretime almadan önce: iki sahipli organizasyon var mı denetimi (0032 öyleyse durur)
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma
@@ -535,6 +542,11 @@ kilit kullanıcıya bağlı ayrı kayıtta, silip yeniden açmak kilidi aşmaz (
 - [ ] Gerçek hesapla canlıda rehber ve yönetici kilidi denenmedi
 - [ ] Sahiplik devri (K162) kurucuya sorulacak
 
+## Sahiplik devri — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `ebcd7a1`: sahip daveti ve rol değişikliğiyle sahip atama yok; başka kiracı/üye/oturumsuz reddedilir; 2FA kod tahmini sınırlanır; devir ile üye silme yarışında tek sahip kalır; tam koşu (API 757, web 132, Playwright 151/5 atlandı). Migrasyon 0032; kurulum öncesi canlıda iki sahipli organizasyon yoktu
+- [ ] Gerçek hesapla canlıda devir denenmedi
+- [ ] Yalnız Google ile giren sahip önce parola belirlemek zorunda (kurucuya soruldu)
 ## G3 — Vergi oranları (dal `g3-tax`, main `24a344f` üzerine; birleştirilmedi)
 
 Kurucu onaylı kapsam (güvencelerle). Kararlar K172–K178, kurallar A27–A32, migrasyon `0033_tax_rates`

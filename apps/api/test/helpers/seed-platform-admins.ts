@@ -34,7 +34,20 @@ try {
     await client.query(`insert into auth_account (id, account_id, provider_id, user_id, password) values ($1, $2, 'credential', $2, $3)`,
       [`${id}-acc`, id, await hashPassword('accountants spec password 2026')]);
   }
+  // Sahiplik devri (ownership-transfer.spec.ts, K171): proje × dil başına sahip + üye, yönetici değil. Aynı nedenle
+  // önceden açılır: sekiz kayıt daha genel doğrulama havuzunu (60/sa) aşıp sonraki testlerin e-postasını durduruyordu.
+  for (const project of ['desktop', 'mobile']) {
+    for (const locale of ['tr', 'en']) {
+      for (const who of ['owner', 'member']) {
+        const id = `E2eOwnership${who === 'owner' ? 'Owner' : 'Membr'}${project === 'desktop' ? 'Dsk' : 'Mob'}${locale.toUpperCase()}0000000`;
+        await client.query(`insert into auth_user (id, name, email, email_verified) values ($1, $2, $3, true)`,
+          [id, who === 'owner' ? 'Ayşe Owner' : 'Mehmet Member', `own-${who}-${project}-${locale}@example.test`]);
+        await client.query(`insert into auth_account (id, account_id, provider_id, user_id, password) values ($1, $2, 'credential', $2, $3)`,
+          [`${id}-acc`, id, await hashPassword('ownership transfer password 2026')]);
+      }
+    }
+  }
 } finally {
   await client.end();
 }
-console.log(`seeded ${accounts.length} platform admin accounts and 4 G2 accountant accounts`);
+console.log(`seeded ${accounts.length} platform admin accounts and 4 G2 accountant accounts and 8 ownership accounts`);

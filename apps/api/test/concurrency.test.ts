@@ -1,15 +1,13 @@
 // Eşzamanlılık: iki gerçek bağlantı, iki ayrı READ COMMITTED işlem.
-// 1) İki sahip aynı anda birbirinin sahipliğini kaldıramaz (rol düşürme ve üyelik silme yolları).
+// 1) İki sahipli organizasyon artık kurulamaz (tek sahip, K171): eski "iki sahip birbirini düşürür" senaryosunun
+//    yerini ownership-transfer.test.ts'teki eşzamanlı devir ve devir/silme yarışı testleri alır.
 // 2) Aynı kullanıcının eşzamanlı ilk iki organizasyon kurulumu tek faturalama hesabı üretir.
 import { after, before, describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash, randomBytes } from 'node:crypto';
 import type pg from 'pg';
-import { asApp, createOrg, createTestDatabase, insertUser, type TestDatabase } from './helpers/db.ts';
+import { createTestDatabase, insertUser, type TestDatabase } from './helpers/db.ts';
 
 let db: TestDatabase;
-
-const hash = (token: string) => createHash('sha256').update(token).digest('hex');
 
 before(async () => {
   db = await createTestDatabase();
@@ -27,26 +25,6 @@ async function begin(userId: string, tenantId = '', isolation: Isolation = 'read
   await c.query(`begin isolation level ${isolation}`);
   await c.query(`select set_config('app.user_id', $1, true), set_config('app.tenant_id', $2, true)`, [userId, tenantId]);
   return c;
-}
-
-/** İki sahipli bir organizasyon kurar. */
-async function twoOwners(label: string) {
-  const a = await insertUser(db, `a-${label}@c.test`);
-  const b = await insertUser(db, `b-${label}@c.test`);
-  const org = await createOrg(db, a, `Org ${label}`);
-  const token = randomBytes(32).toString('base64url');
-  await asApp(db.app, { userId: a, tenantId: org }, (c) => c.query(
-    `insert into invitation (tenant_id, email, role, token_hash, invited_by, expires_at)
-     values ($1, $2, 'admin', $3, $4, now() + interval '1 day')`, [org, `b-${label}@c.test`, hash(token), a]));
-  await asApp(db.app, { userId: b }, (c) => c.query('select * from app.accept_invitation($1)', [hash(token)]));
-  await asApp(db.app, { userId: a, tenantId: org }, (c) =>
-    c.query(`update membership set role = 'owner' where tenant_id = $1 and user_id = $2`, [org, b]));
-  return { a, b, org };
-}
-
-async function owners(org: string): Promise<number> {
-  const r = await db.owner.query(`select count(*)::int as n from membership where tenant_id = $1 and role = 'owner'`, [org]);
-  return r.rows[0].n;
 }
 
 /** İki işlemi çakıştırır: ilki değişikliği yapar (kesinleşmeden), ikincisi aynı anda başlar. */
@@ -78,44 +56,6 @@ async function race(
   }
   return results;
 }
-
-/** Daha sıkı yalıtımda ikinci işlem ya iş kuralıyla ya da serileştirme hatasıyla (40001) reddedilir. */
-const refused = (result: unknown) => result === 'last_owner' || /could not serialize/.test(String(result));
-
-describe('the last owner under concurrency', () => {
-  for (const level of levels) {
-    test(`two owners demoting each other at the same time leave one owner (${level})`, async () => {
-      const { a, b, org } = await twoOwners(`demote-${level.replace(' ', '-')}`);
-      const c1 = await begin(a, org, level);
-      const c2 = await begin(b, org, level);
-      // Anlık görüntü iki işlemde de değişiklikten önce alınsın.
-      await c1.query('select count(*) from membership');
-      await c2.query('select count(*) from membership');
-      const r = await race(
-        (c) => c.query(`update membership set role = 'member' where tenant_id = $1 and user_id = $2`, [org, b]),
-        (c) => c.query(`update membership set role = 'member' where tenant_id = $1 and user_id = $2`, [org, a]),
-        c1, c2,
-      );
-      assert.ok(refused(r.second), String(r.second));
-      assert.equal(await owners(org), 1);
-    });
-
-    test(`two owners removing each other at the same time leave one owner (${level})`, async () => {
-      const { a, b, org } = await twoOwners(`remove-${level.replace(' ', '-')}`);
-      const c1 = await begin(a, org, level);
-      const c2 = await begin(b, org, level);
-      await c1.query('select count(*) from membership');
-      await c2.query('select count(*) from membership');
-      const r = await race(
-        (c) => c.query(`delete from membership where tenant_id = $1 and user_id = $2`, [org, b]),
-        (c) => c.query(`delete from membership where tenant_id = $1 and user_id = $2`, [org, a]),
-        c1, c2,
-      );
-      assert.ok(refused(r.second), String(r.second));
-      assert.equal(await owners(org), 1);
-    });
-  }
-});
 
 describe('billing account under concurrency', () => {
   for (const level of levels) {

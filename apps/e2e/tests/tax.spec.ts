@@ -4,13 +4,12 @@
 // (TR masaüstü ve EN mobil).
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { mkdir, readdir, readFile } from 'node:fs/promises';
+import { mkdir } from 'node:fs/promises';
 import { join } from 'node:path';
 
 const shots = process.env.E2E_SHOTS_DIR ?? 'test-results/shots';
-const outbox = process.env.ACCRORA_MAIL_OUTBOX_DIR ?? '/tmp/accrora-e2e-outbox';
+const FAKE = process.env.E2E_FAKE_OIDC ?? 'http://127.0.0.1:3399';
 const BASE = process.env.E2E_BASE_URL ?? 'http://127.0.0.1:8060';
-const PASSWORD = 'tax rates password 2026';
 
 test.use({
   extraHTTPHeaders: async ({}, use, info) => {
@@ -18,26 +17,15 @@ test.use({
   },
 });
 
-async function verificationLink(email: string): Promise<string> {
-  for (let i = 0; i < 50; i++) {
-    for (const f of (await readdir(outbox).catch(() => [])).sort().reverse()) {
-      const mail = JSON.parse(await readFile(join(outbox, f), 'utf8')) as { to: string; text: string };
-      const link = mail.to === email ? mail.text.match(/https?:\/\/\S+verify-email\S+/)?.[0] : undefined;
-      if (link) return link;
-    }
-    await new Promise((r) => setTimeout(r, 200));
-  }
-  throw new Error(`no verification mail for ${email}`);
-}
-
 async function setup(page: Page, project: string, locale: string) {
-  const email = `tax-${project}-${locale}-${Date.now()}@example.test`;
+  // Kayıt sahte Google sağlayıcısıyla (doğrulama e-postası yok: uçtan uca koşunun genel e-posta sınırını tüketmez).
+  const email = `tax-${project}-${locale}-${Date.now()}@gmail.test`;
   const api = page.request;
   const h = { headers: { origin: BASE } };
-  expect((await api.post('/api/auth/sign-up/email', { ...h, data: { email, password: PASSWORD, name: 'Tax Owner' } })).ok()).toBe(true);
-  const link = new URL(await verificationLink(email));
-  expect((await api.post('/api/auth/verify-email', { ...h, data: { token: new URLSearchParams(link.hash.slice(1)).get('token'), password: PASSWORD } })).ok()).toBe(true);
-  expect((await api.post('/api/auth/sign-in/email', { ...h, data: { email, password: PASSWORD } })).ok()).toBe(true);
+  expect((await api.post(`${FAKE}/__next`, { data: { sub: `tax-${project}-${locale}-${Date.now()}`, email_verified: true, email, name: 'Tax Owner' } })).ok()).toBe(true);
+  await page.goto(`/${locale}/sign-up`);
+  await page.getByRole('button', { name: locale === 'tr' ? 'Google ile devam et' : 'Continue with Google' }).click();
+  await expect(page).toHaveURL(new RegExp(`/${locale}/organizations`));
   const r = await api.post('/api/v1/organizations', { ...h, data: { displayName: `Tax ${project}`, baseCurrency: 'TRY', locale, timezone: 'Europe/Istanbul', country: 'TR' } });
   const id = ((await r.json()) as { id: string }).id;
   const accounts = (await (await api.post(`/api/v1/organizations/${id}/accounts/apply-template`, { ...h, data: { templateKey: 'service', confirm: true } })).json()) as { id: string; code: string }[];

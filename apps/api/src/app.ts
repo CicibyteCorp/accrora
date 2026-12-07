@@ -190,6 +190,10 @@ export function registeredRoutes(app: FastifyInstance): RouteInfo[] {
 
 const domainErrors: Record<string, [number, string]> = {
   last_owner: [409, 'the organization must keep at least one owner'],
+  // Sahiplik devri (drizzle/0032_ownership_transfer.sql, K171)
+  not_owner: [403, 'only the owner can transfer ownership'],
+  invalid_target: [400, 'the target must be another member of this organization'],
+  target_not_verified: [409, 'the member must verify their email first'],
   invitation_invalid: [400, 'this invitation is not valid for your account'],
   already_member: [409, 'you are already a member'],
   email_not_verified: [403, 'verify your email first'],
@@ -477,6 +481,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     }
     if (dbError?.code === '22003') return sendError(reply, 400, 'invalid_amount', 'the amount is out of range');
     if (dbError?.code === '22008' || dbError?.code === '22007') return sendError(reply, 400, 'invalid_request', 'the date is out of range');
+    // Tek sahip kısıtı (0032): eşzamanlı bir değişiklik ikinci sahip üretecekti.
+    if (dbError?.code === '23P01' && dbError.constraint === 'membership_single_owner') return sendError(reply, 409, 'concurrent_change', 'a concurrent change happened; retry');
     if (dbError?.code === '40001' || dbError?.code === '40P01') return sendError(reply, 409, 'concurrent_change', 'a concurrent change happened; retry');
     // Metinde NUL veya kodlamaya uymayan bayt: istemci hatası.
     if (dbError?.code === '22021' || dbError?.code === '22P05' || dbError?.code === '54000') return sendError(reply, 400, 'invalid_request', 'invalid request');

@@ -214,6 +214,14 @@ export type InvitationPreview = z.infer<typeof InvitationPreview>;
 export const AcceptInvitationResponse = z.object({ organizationId: z.uuid(), role: Role });
 
 export const ChangeRoleBody = z.object({ role: Role });
+/** Sahiplik devri (K171): açık onay (`confirm: true`) + parola; 2FA açıksa 6 haneli kod. Başka alan yok. */
+export const TransferOwnershipBody = z.strictObject({
+  targetUserId: z.string().min(1).max(128),
+  password: z.string().min(1).max(256),
+  code: z.string().regex(/^\d{6}$/).optional(),
+  confirm: z.literal(true),
+});
+export type TransferOwnershipBody = z.infer<typeof TransferOwnershipBody>;
 
 export const AuditEntry = z.object({
   id: z.string(),
