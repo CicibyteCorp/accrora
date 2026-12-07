@@ -52,6 +52,6 @@ test('pack texts exist in both languages and never claim compliance', () => {
       assert.doesNotMatch(v, /uyumlu(dur|luk sağla)|yasal uyumluluk sağlanır|garanti|compliant|ensures compliance|guarantee/i, `${locale} ${k}`);
     }
   }
-  assert.match(catalogs.tr['pack.notice' as keyof typeof catalogs.tr] as string, /mali müşavir/);
+  assert.match(catalogs.tr['pack.notice' as keyof typeof catalogs.tr] as string, /mali müşavir/i);
   assert.match(catalogs.en['pack.notice' as keyof typeof catalogs.en] as string, /accountant/);
 });
