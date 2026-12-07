@@ -1,4 +1,4 @@
-# Google Play — hazırlık dosyası (TASLAK, yayımlanmadı)
+# Google Play — mağaza dosyası (henüz incelemeye gönderilmedi)
 
 Mağaza metni, gizlilik/hesap silme metinleri ve beyanlar **kurucu onayı ister** (PROJECT.md §19). Hesap: CiciByte Technology, Inc. (kurumsal). Uygulama Play Console'da oluşturuldu (2026-12-07); mağaza girişi taslak olarak girildi, **incelemeye hiçbir şey gönderilmedi**.
 
@@ -70,7 +70,7 @@ Giriş zorunlu. İnceleyici için üretimde örnek verili, iki adımlı doğrula
 
 ## Yayından önce açık işler (kurucu)
 
-1. **Hesap silme sayfası:** Play, hesap açılabilen uygulamada herkese açık bir silme isteği adresi ister. Şu an yalnız gizlilik politikasında e-posta yolu var; uygulama içinde destek talebi açılabiliyor. Önerilen sayfa metni: "Accrora hesabınızı silmek için uygulamada Diğer → Güvenlik → Hesap silme isteği'ni kullanın veya hesabınızın e-posta adresinden info@cicibyte.com'a yazın. 30 gün içinde yanıtlarız. Kesinleşmiş muhasebe kayıtları saklanır." Silme/saklama kuralının kendisi de karara bağlanmalı.
+1. Hesap silme sayfası yayında (2026-12-07): https://accrora.cicibyte.com/tr/account-deletion. Google, silinen/saklanan veri türleri ve saklama sürelerinin de yazılmasını ister; sayfa yalnız kesinleşmiş kayıtların saklandığını söylüyor. Reddedilirse metin kurucuyla genişletilmeli.
 2. **Gizlilik politikasına mobil cümleleri:** "Mobil uygulama oturum anahtarını cihazın güvenli deposunda tutar; kamera yalnız siz fiş fotoğrafı çektiğinizde kullanılır; uygulamada reklam, analiz veya izleme aracı yoktur."
 3. Mağaza metinlerinin onayı.
-4. K153'ü içeren API'nin üretime alınması (olmadan uygulama giriş yapamaz).
+4. İçerik derecelendirmede "kullanıcı etkileşimi: evet, yalnız davetlilerle" beyan edildi (ekip üyeleri birbirinin kayıt ve eklerini görür).
