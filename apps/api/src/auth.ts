@@ -8,6 +8,7 @@ import { generateRandomString } from 'better-auth/crypto';
 import { sql } from 'drizzle-orm';
 import { EMAIL_VERIFICATION_TTL_SECONDS } from '@accrora/core';
 import { drizzleAdapter } from 'better-auth/adapters/drizzle';
+import { bearer } from 'better-auth/plugins/bearer';
 import { twoFactor } from 'better-auth/plugins/two-factor';
 import type { FastifyBaseLogger } from 'fastify';
 import { isLocale, negotiateLocale, type Locale } from '@accrora/i18n';
@@ -344,7 +345,9 @@ export function createAuth(options: AuthOptions) {
     },
     // Sıra önemli: Google eklentisinin geri dönüş kancası 2FA eklentisinden bağımsızdır (2FA eklentisi yalnız
     // /sign-in/email gibi yolları eşler).
-    plugins: [twoFactor({ issuer: 'Accrora' }), ...(google ? [googlePlugin({ db, publicWebUrl, google })] : [])],
+    // bearer EN SONDA: 2FA oturum çerezini geri aldıktan sonra bakar, ikinci adımdan önce belirteç vermez (K153).
+    // requireSignature: yalnız imzalı belirteç; veritabanındaki veya yanıt gövdesindeki ham değer işe yaramaz.
+    plugins: [twoFactor({ issuer: 'Accrora' }), ...(google ? [googlePlugin({ db, publicWebUrl, google })] : []), bearer({ requireSignature: true })],
     databaseHooks: {
       account: {
         create: {

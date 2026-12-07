@@ -335,6 +335,26 @@ Dal: `support` (2026-11-29, `platform-admin` `b5ee456` üzerine). Kurucu onayı:
 - [ ] Ülke paketlerinde "Bu kural yanlış mı?" bağlantısının kullanılması (paketler gelince)
 - [ ] Saklama süresi (kurucu kararı); kullanıcının kendi talebini kapatması (gerekirse)
 
+## Android uygulaması (dal `mobile-app`)
+
+Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/mobile/store/play-listing.md`.
+
+- [x] Yerel istemci girişi (K153): bağımsız kod incelemesi 2026-12-07, kritik/yüksek/orta bulgu yok
+- [x] Expo uygulaması (TR/EN, açık/koyu): giriş, genel bakış, belgeler ve faturalar, defter, raporlar, ekip, şirket, güvenlik, destek
+- [x] Sunucuda emülatör denemesi (örnek veri, Türkçe): giriş, yevmiye kesinleştirme, bilanço, CSV ve PDF paylaşma, fiş fotoğrafı, çevrimdışı uyarısı, oturum iptali, büyük yazı, küçük ekran
+- [x] Mağaza görselleri ve metin taslağı (yayımlanmadı)
+- [ ] Bileşen testleri ve resmi erişilebilirlik denetimi (TalkBack) yapılmadı; İngilizce arayüz emülatörde gezilmedi
+- [ ] Figma tasarım dosyası oluşturulmadı
+- [x] K153 doğrulandı ve yayına alınıyor (2026-12-07, kurucu onayı)
+- [ ] Gerçek telefonda deneme
+- [x] İmzalı AAB (`accrora-1.aab`, targetSdk 36, yükleme anahtarı `~/accrora/secrets/android/`)
+- [x] Play Console (2026-12-07, kurucu onayıyla): gizlilik adresi, reklam, resmi kurum, finans, sağlık, reklam kimliği, kategori İş, iletişim; TR/EN mağaza girişi **taslak**; veri güvenliği **taslak**
+- [ ] Hesap silme sayfası (veri güvenliği formu bunsuz bitmiyor), gizlilik mobil cümleleri, inceleyici hesabı, içerik derecelendirme, hedef kitle, tüccar durumu, AAB yükleme, incelemeye gönderme
+
+Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. 
+
+Yayın öncesi koşu (2026-12-07, `0a75120`, `origin/main` `9c9c763` birleşik): core 63, i18n 6, api-client 9, web 124, api 707 — hepsi geçti; tip denetimi, `next build`, duman testi ve site duman testi (4056) geçti; Playwright 139 geçti, 5 atlandı; günlüklerde belirteç yok; mobil 24/24.
+
 ## M5 — Banka aktarımı ve mutabakat
 
 - [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma

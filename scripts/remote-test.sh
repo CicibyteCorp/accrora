@@ -13,8 +13,11 @@
 #   ACCRORA_ENV_FILE  (yerel kip) test konteynerine --env-file ile verilir (veritabanı bağlantıları);
 #                varsayılan ~/accrora/secrets/test.env varsa o. Yalnız ~/accrora/secrets altı kabul edilir.
 #                Değerler komut satırına yazılmaz, böylece `ps` çıktısında görünmez.
+#   ACCRORA_CONTAINER  test konteynerinin adı (varsayılan accrora-test); aynı anda iki oturum koşarken ayrı ad
 #   ACCRORA_E2E=1  Playwright imajında (aynı tek sınırlı konteyner) derleme + uçtan uca test (scripts/e2e/run.sh)
 #   ACCRORA_SMOKE=1  derlemeden sonra uçtan uca duman testini (scripts/smoke/run.sh) da çalıştır
+#   ACCRORA_MOBILE=1  (yerel kip) yalnız mobil uygulama: bütün çalışma alanını kurar, apps/mobile tip denetimi,
+#                birim testleri ve Android JS paketi. Diğer koşular mobil bağımlılıklarını kurmaz ve denetlemez.
 #   ACCRORA_LOCK_UPDATE=1  kilit dosyasını güncelleyerek kur (bağımlılık değişince); yoksa --frozen-lockfile
 #   ACCRORA_TEST_FILES="test/a.test.ts test/b.test.ts"  (yerel kip) yalnız bu API test dosyalarını çalıştır:
 #                tip denetimi ve derleme yapılmaz (önce-başarısız-test sayımı için); tam doğrulama yerine geçmez
@@ -29,6 +32,7 @@ set -euo pipefail
 
 host="${REMOTE_HOST:-doku}"
 dir="${REMOTE_DIR:-accrora/ci/test}"
+case "${ACCRORA_CONTAINER:-accrora-test}" in accrora*) ;; *) echo "ACCRORA_CONTAINER 'accrora' ile başlamalı" >&2; exit 1 ;; esac
 net="${ACCRORA_NET:-}"
 
 # --- Hedef dizin koruması (iki kipte de geçerli) ---
@@ -59,12 +63,23 @@ else
   npm install --silent --prefix /tmp/pnpm pnpm@10.34.9 && export PATH=/tmp/pnpm/node_modules/.bin:$PATH
 fi
 if [ -d /pnpm-store ] && [ -w /pnpm-store ]; then export npm_config_store_dir=/pnpm-store; fi
-if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile; fi
+# Web/API koşusu ve üretim imajı mobil (Expo) bağımlılıklarını içermez.
+only="--filter=!@accrora/mobile"
+if [ "${ACCRORA_MOBILE:-}" = 1 ]; then only=""; fi
+if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ] || [ ! -f pnpm-lock.yaml ]; then pnpm install --no-frozen-lockfile; else pnpm install --frozen-lockfile $only; fi
+# Ayrı satırlar: `set -e` bir `&&` zincirindeki hatada durmaz.
+if [ "${ACCRORA_MOBILE:-}" = 1 ]; then
+  cd apps/mobile
+  pnpm typecheck
+  pnpm test
+  # Paket çözümlemesi: Android JS paketi derlenebiliyor mu (yerel derleme değil).
+  exec pnpm exec expo export --platform android --output-dir /tmp/export
+fi
 if [ -n "${ACCRORA_TEST_FILES:-}" ]; then cd apps/api && exec node --test --test-concurrency=1 --test-timeout=120000 --test-force-exit $ACCRORA_TEST_FILES; fi
 if [ -n "${ACCRORA_WEB_TEST_FILES:-}" ]; then cd apps/web && exec node --test --test-concurrency=1 $ACCRORA_WEB_TEST_FILES; fi
 # E2E_ONLY: kopyadaki web birim testleri derlemeye girmez (next build tip denetimi önce-başarısız testlerde durmasın).
-if [ "${ACCRORA_E2E_ONLY:-}" != 1 ]; then pnpm typecheck; pnpm test; else rm -rf apps/web/test; fi
-pnpm build
+if [ "${ACCRORA_E2E_ONLY:-}" != 1 ]; then pnpm -r $only typecheck; pnpm -r $only test; else rm -rf apps/web/test; fi
+pnpm -r $only --if-present build
 if [ "${ACCRORA_SMOKE:-}" = 1 ]; then bash scripts/smoke/run.sh; fi
 if [ "${ACCRORA_E2E:-}" = 1 ]; then bash scripts/e2e/run.sh; fi'
 
@@ -95,15 +110,16 @@ if [ "$host" = "local" ] || [ "$(hostname)" = "$host" ]; then
     tar --null -cf - -T - | tar -xf - -C "$target_real"
 
   # Bağımlılık önbelleği (adı accrora ile başlayan birim); ilk kullanımda sahipliği ver.
-  docker run --rm --name accrora-store-init -v accrora-pnpm-store:/pnpm-store \
+  docker run --rm --name "${ACCRORA_CONTAINER:-accrora-test}-store-init" -v accrora-pnpm-store:/pnpm-store \
     node:24-bookworm-slim chown "$(id -u):$(id -g)" /pnpm-store
 
-  args=(--rm -i --name accrora-test --cpus 4 --memory 4g
+  args=(--rm -i --name "${ACCRORA_CONTAINER:-accrora-test}" --cpus 4 --memory 4g
     --user "$(id -u):$(id -g)" -e HOME=/tmp -e CI=true
     -v accrora-pnpm-store:/pnpm-store -v "$target_real":/work -w /work)
   if [ -n "$net" ]; then args+=(--network "$net"); fi
   if [ "${ACCRORA_LOCK_UPDATE:-}" = 1 ]; then args+=(-e ACCRORA_LOCK_UPDATE=1); fi
   if [ "${ACCRORA_SMOKE:-}" = 1 ]; then args+=(-e ACCRORA_SMOKE=1); fi
+  if [ "${ACCRORA_MOBILE:-}" = 1 ]; then args+=(-e ACCRORA_MOBILE=1); fi
   if [ -n "${ACCRORA_TEST_FILES:-}" ]; then
     case "$ACCRORA_TEST_FILES" in *[!a-zA-Z0-9_./\ -]*) echo "ACCRORA_TEST_FILES yalnız dosya yolları içerebilir" >&2; exit 1 ;; esac
     args+=(-e "ACCRORA_TEST_FILES=$ACCRORA_TEST_FILES")
