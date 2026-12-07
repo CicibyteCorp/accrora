@@ -8,7 +8,7 @@ export const PRODUCTION_ORIGIN = 'https://accrora.cicibyte.com';
 export const DEFAULT_ORIGIN = 'http://127.0.0.1:8060';
 
 /** Tanıtım sayfaları ('' = ana sayfa). Sıra: menü, site haritası. */
-export const marketingSlugs = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies'] as const;
+export const marketingSlugs = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies', 'account-deletion'] as const;
 export type MarketingSlug = (typeof marketingSlugs)[number];
 /** Alt bilgideki yasal bağlantılar. */
 export const legalLinks = ['privacy', 'terms', 'cookies'] as const;

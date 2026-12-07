@@ -136,6 +136,7 @@ export interface SiteContent {
     notes: readonly string[];
   };
   privacy: DocPage;
+  accountDeletion: DocPage;
   terms: DocPage;
   cookies: DocPage & { cookieTable: readonly CookieRow[]; tableHead: readonly [string, string, string] };
 }

@@ -7,7 +7,7 @@ const dev = 'http://127.0.0.1:8060';
 const prodLocal = 'http://127.0.0.1:8064';
 const PROD = 'https://accrora.cicibyte.com';
 const locales = ['tr', 'en'];
-const slugs = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies'];
+const slugs = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies', 'account-deletion'];
 // Rehberler (K141–K146): dizin ve 13 rehber; aynı denetimler (200, lang, hreflang, nonce, yasaklı ifade, dizinleme).
 const GUIDES = [
   'getting-started', 'chart-of-accounts', 'journal-approval', 'period-lock', 'contacts', 'income-expenses',

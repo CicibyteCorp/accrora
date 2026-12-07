@@ -349,7 +349,8 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [ ] Gerçek telefonda deneme
 - [x] İmzalı AAB (`accrora-1.aab`, targetSdk 36, yükleme anahtarı `~/accrora/secrets/android/`)
 - [x] Play Console (2026-12-07, kurucu onayıyla): gizlilik adresi, reklam, resmi kurum, finans, sağlık, reklam kimliği, kategori İş, iletişim; TR/EN mağaza girişi **taslak**; veri güvenliği **taslak**
-- [ ] Hesap silme sayfası (veri güvenliği formu bunsuz bitmiyor), gizlilik mobil cümleleri, inceleyici hesabı, içerik derecelendirme, hedef kitle, tüccar durumu, AAB yükleme, incelemeye gönderme
+- [x] Hesap silme sayfası `/tr/account-deletion`, `/en/account-deletion` (kurucu onaylı metin; 2026-12-07: web 125, api 707, site duman 4224, Playwright 139 geçti / 5 atlandı)
+- [ ] Gizlilik mobil cümleleri, inceleyici hesabı, içerik derecelendirme, hedef kitle, tüccar durumu, AAB yükleme, incelemeye gönderme
 
 Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. 
 

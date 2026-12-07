@@ -11,7 +11,7 @@ import { join } from 'node:path';
 
 const outbox = process.env.ACCRORA_MAIL_OUTBOX_DIR ?? '/tmp/accrora-e2e-outbox';
 const PASSWORD = 'site spec password 2026';
-const PAGES = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies'] as const;
+const PAGES = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies', 'account-deletion'] as const;
 
 // Kayıt ve giriş sınırları (K71) diğer spec dosyalarıyla paylaşılmasın: bu dosyanın ayrı istemci adresi.
 test.use({

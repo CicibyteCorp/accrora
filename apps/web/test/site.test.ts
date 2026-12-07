@@ -20,7 +20,7 @@ const EXPECTED_FEATURES = [
   'sales-invoices', 'credit-notes', 'supplier-bills', 'payments', 'pdf-invoices', 'aging', 'reports',
   'csv-export', 'teams', 'two-factor', 'languages',
 ];
-const MARKETING = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies'];
+const MARKETING = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies', 'account-deletion'];
 
 // Fiyat, sertifika/uyumluluk, e-belge, vergi beyanı ve banka bağlantısı iddiası yok (görev tanımı, K57, K65).
 const APPROVED_NO_FEE = { tr: 'Accrora aracı değildir, ücret veya komisyon almaz.', en: 'Accrora is not an intermediary and takes no fee or commission.' } as const;
@@ -172,6 +172,18 @@ test('privacy policy covers the required topics in both languages', async () => 
     for (const id of ['service', 'as-is', 'responsibility', 'no-advice', 'acceptable-use', 'termination', 'law', 'contact']) {
       assert.ok(terms.includes(id), `${locale}: terms section ${id}`);
     }
+  }
+});
+
+test('account deletion page (Google Play) says how to ask, the reply time and what is kept (TR and EN)', async () => {
+  const { siteContent } = await content();
+  const expected = {
+    tr: [/Accrora/, /uygulamadan istek açın/, /info@cicibyte\.com/, /30 gün içinde yanıtlarız/, /Kesinleşmiş muhasebe kayıtları saklanır/],
+    en: [/Accrora/, /request in the app/, /info@cicibyte\.com/, /reply within 30 days/, /Posted accounting records are kept/],
+  };
+  for (const locale of locales) {
+    const text = JSON.stringify(siteContent[locale].accountDeletion);
+    for (const phrase of expected[locale]) assert.match(text, phrase, `${locale}: ${phrase}`);
   }
 });
 
