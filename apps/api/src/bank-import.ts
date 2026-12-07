@@ -38,7 +38,8 @@ export interface BankContext {
   accountId: string;
   currency: string;
   reconciledThrough: string | null;
-  externalIds: Set<string>;
+  /** Etkin satırların referansları ve yazıldıkları an. */
+  externalIds: Map<string, string>;
   byFingerprint: Map<string, { lineId: string; date: string; amount: string; description: string }[]>;
 }
 
@@ -84,12 +85,12 @@ export async function bankContext(tx: Tx, tenantId: string, accountId: string): 
     from account a join organization o on o.id = a.tenant_id where a.tenant_id = ${tenantId}::uuid and a.id = ${accountId}::uuid`);
   const row = a.rows[0];
   if (!row) throw new HttpError(400, 'invalid_bank_account', 'choose a cash, bank or credit card account');
-  const lines = await tx.execute<{ id: string; txn_date: string; amount_minor: string; description: string; external_id: string | null; fingerprint: string }>(sql`
-    select id, txn_date::text, amount_minor::text, description, external_id, fingerprint from bank_statement_line
+  const lines = await tx.execute<{ id: string; txn_date: string; amount_minor: string; description: string; external_id: string | null; fingerprint: string; created_at: string }>(sql`
+    select id, txn_date::text, amount_minor::text, description, external_id, fingerprint, (extract(epoch from created_at) * 1000)::bigint::text as created_at from bank_statement_line
      where tenant_id = ${tenantId}::uuid and account_id = ${accountId}::uuid and status = 'active'`);
-  const ctx: BankContext = { accountId, currency: row.currency, reconciledThrough: row.through, externalIds: new Set(), byFingerprint: new Map() };
+  const ctx: BankContext = { accountId, currency: row.currency, reconciledThrough: row.through, externalIds: new Map(), byFingerprint: new Map() };
   for (const l of lines.rows) {
-    if (l.external_id) ctx.externalIds.add(l.external_id);
+    if (l.external_id) ctx.externalIds.set(l.external_id, l.created_at);
     const list = ctx.byFingerprint.get(l.fingerprint) ?? [];
     list.push({ lineId: l.id, date: l.txn_date, amount: toDecimalString(money(BigInt(l.amount_minor), row.currency)), description: l.description });
     ctx.byFingerprint.set(l.fingerprint, list);
@@ -204,6 +205,21 @@ export function validateBank(headers: readonly string[], rows: readonly [number,
  * (409 duplicate_decision_required); işaretli olmayan satıra karar verilemez (400). Atlanan satırlar düşülür, kalanlar
  * kararlarıyla döner. Hiçbir satır sessizce atılmaz.
  */
+/**
+ * Önizlemeden sonra (parti hazırlandıktan sonra) başka bir aktarımın yazdığı referans, kullanıcının görmediği bir atlama
+ * olurdu: sessizce atlamak yerine 409 (önizlemeyi yenileyin). Önizlemede zaten görünen atlamalar sürer (K203).
+ */
+export function assertNoNewSkips(v: BankValidation, bank: BankContext, stagedAt: string | Date) {
+  const since = new Date(stagedAt).getTime();
+  for (const i of v.items) {
+    if (i.action !== 'skip' || !i.values.reference) continue;
+    const at = bank.externalIds.get(i.values.reference);
+    if (at && Number(at) > since) {
+      throw new HttpError(409, 'duplicate_external_id', 'another import wrote a line with the same reference meanwhile; check the preview again');
+    }
+  }
+}
+
 export function decideDuplicates(v: BankValidation, decisions: Record<string, 'import' | 'skip'>): { creates: BankCreate[]; imported: number; skipped: number } {
   if (v.bank.dateFormat.required || v.bank.numberFormat.required) {
     throw new HttpError(400, 'format_required', 'choose the date and number format of this file');

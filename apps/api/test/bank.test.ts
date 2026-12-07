@@ -20,7 +20,7 @@ let orgA: string;
 let orgB: string;
 let aliceId: string;
 let bobId: string;
-const acc: Record<string, string> = {};
+const acc = {} as { bank: string; bank2: string; recon: string; card: string; usd: string; fees: string; sales: string; equity: string };
 let bAccount: string;
 
 const LIMITS = { maxBytes: 64 * 1024, maxRows: 200, uploadsPerUserHour: 1000, uploadsPerOrgDay: 1000, ttlSeconds: 600 };
@@ -358,7 +358,7 @@ describe('matching', () => {
 
   before(async () => {
     receipt = await posted(alice, orgA, '2026-11-18', acc.bank2, acc.sales, '500.00', 'Tahsilat Ahmet');
-    far = await posted(alice, orgA, '2026-10-01', acc.bank2, acc.sales, '700.00', 'Uzak tarih');
+    far = await posted(alice, orgA, '2026-10-25', acc.bank2, acc.sales, '700.00', 'Uzak tarih');
     rent1 = await posted(alice, orgA, '2026-11-19', acc.bank2, acc.fees, '-100.00', 'Parça 1');
     rent2 = await posted(alice, orgA, '2026-11-19', acc.bank2, acc.fees, '-150.00', 'Parça 2');
     await importFile(alice, orgA, acc.bank2, file([
@@ -376,7 +376,7 @@ describe('matching', () => {
     assert.deepEqual(ahmet.candidates.map((c) => [c.journalLineId, c.dayDiff]), [[receipt.lineId, 2]]);
     assert.ok(!sug.some((x) => x.statementLineId === s('Uzak').id && x.candidates.length), 'outside the window: no suggestion');
     assert.ok(!sug.some((x) => x.statementLineId === s('Fark').id && x.candidates.length), 'amount differs by 0.01: no suggestion');
-    const wide = (await alice.get(`${bank(orgA)}/accounts/${acc.bank2}/suggestions?days=60`)).json() as typeof sug;
+    const wide = (await alice.get(`${bank(orgA)}/accounts/${acc.bank2}/suggestions?days=30`)).json() as typeof sug;
     assert.equal(wide.find((x) => x.statementLineId === s('Uzak').id)!.candidates[0]!.journalLineId, far.lineId);
     assert.equal((await alice.get(`${bank(orgA)}/accounts/${acc.bank2}/suggestions?days=400`)).statusCode, 400);
     // Öneri kendiliğinden eşleşme yaratmaz.

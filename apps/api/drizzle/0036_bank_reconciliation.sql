@@ -94,7 +94,9 @@ CREATE TABLE public.bank_match_item (
   match_id uuid NOT NULL,
   account_id uuid NOT NULL,
   statement_line_id uuid,
-  journal_line_id uuid REFERENCES public.journal_line (id) ON DELETE RESTRICT,
+  -- Yabancı anahtar yok (journal_line'a başvuru, defterin TRUNCATE korumasını FK hatasıyla gölgelerdi); varlık, kiracı,
+  -- hesap ve kesinleşmişlik ekleme tetikleyicisinde denetlenir; kesinleşmiş satır silinemez (A8).
+  journal_line_id uuid,
   active boolean NOT NULL DEFAULT true,
   CONSTRAINT bank_match_item_match_fk FOREIGN KEY (tenant_id, match_id, account_id) REFERENCES public.bank_match (tenant_id, id, account_id) ON DELETE RESTRICT,
   CONSTRAINT bank_match_item_line_fk FOREIGN KEY (tenant_id, statement_line_id) REFERENCES public.bank_statement_line (tenant_id, id) ON DELETE RESTRICT,

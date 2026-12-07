@@ -889,7 +889,7 @@ export const bankMatchItem = pgTable('bank_match_item', {
   matchId: uuid('match_id').notNull(),
   accountId: uuid('account_id').notNull(),
   statementLineId: uuid('statement_line_id'),
-  journalLineId: uuid('journal_line_id').references(() => journalLine.id, { onDelete: 'restrict' }),
+  journalLineId: uuid('journal_line_id'),
   active: boolean('active').notNull().default(true),
 });
 

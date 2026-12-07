@@ -20,7 +20,7 @@ import type { RateLimiter } from './rate-limit.ts';
 import type { QuarantineStore } from './storage.ts';
 import type { InTenant } from './routes/ledger.ts';
 import { scanUpload } from './routes/uploads.ts';
-import { BANK_SYNONYMS, BankOptions, bankContext, bankFields, checkBankMapping, decideDuplicates, DuplicateDecisions, insertBankLines, validateBank } from './bank-import.ts';
+import { assertNoNewSkips, BANK_SYNONYMS, BankOptions, bankContext, bankFields, checkBankMapping, decideDuplicates, DuplicateDecisions, insertBankLines, validateBank } from './bank-import.ts';
 
 export interface ImportLimits {
   /** Dosya boyutu (bayt). */
@@ -479,6 +479,7 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
         const bank = await bankContext(tx, ctx.tenantId, b.account_id!);
         const v = validateBank(b.headers, rows, body.mapping, body.options ?? {}, bank);
         if (v.errors.length) throw new HttpError(422, 'import_has_errors', `${v.errors.length} rows have errors; fix the file and upload it again`);
+        assertNoNewSkips(v, bank, b.created_at);
         const decided = decideDuplicates(v, body.duplicates ?? {});
         await insertBankLines(tx, ctx, batchId, bank, decided.creates);
         const summary = {

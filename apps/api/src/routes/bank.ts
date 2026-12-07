@@ -35,7 +35,7 @@ function idParam(request: FastifyRequest, name: string): string {
 const query = (request: FastifyRequest) => request.query as Record<string, string | undefined>;
 const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
 
-interface BankAccountRow { id: string; code: string; name: string; subtype: string; status: string; currency: string; is_foreign: boolean; through: string | null }
+type BankAccountRow = { id: string; code: string; name: string; subtype: string; status: string; currency: string; is_foreign: boolean; through: string | null };
 
 /** Hesap para birimindeki defter tutarı (G4: para birimli hesapta satırın işlem tutarı, K184). */
 const LEDGER_AMOUNT = sql.raw(`(case when a.currency is null then l.amount_minor else l.tx_amount_minor end)`);
@@ -371,8 +371,8 @@ export function registerBank(app: FastifyInstance, options: BankRouteOptions) {
   const recView = (r: Record<string, string | null>, currency: string) => ({
     id: r.id!, accountId: r.account_id!, statementDate: r.statement_date!, statementBalance: fmt(r.statement_balance_minor!, currency),
     openingBalance: fmt(r.opening_balance_minor!, currency), ledgerBalance: fmt(r.ledger_balance_minor!, currency), outstanding: fmt(r.outstanding_minor!, currency),
-    currency: r.currency!, status: r.status as 'locked' | 'unlocked', lockedBy: r.locked_by!, lockedAt: iso(r.locked_at)!,
-    unlockedBy: r.unlocked_by, unlockedAt: iso(r.unlocked_at), unlockReason: r.unlock_reason,
+    currency: r.currency!, status: r.status as 'locked' | 'unlocked', lockedBy: r.locked_by!, lockedAt: iso(r.locked_at ?? null)!,
+    unlockedBy: r.unlocked_by ?? null, unlockedAt: iso(r.unlocked_at ?? null), unlockReason: r.unlock_reason ?? null,
   });
   const REC_COLUMNS = sql.raw(`id, account_id, statement_date::text as statement_date, statement_balance_minor::text as statement_balance_minor,
     opening_balance_minor::text as opening_balance_minor, ledger_balance_minor::text as ledger_balance_minor, outstanding_minor::text as outstanding_minor,
