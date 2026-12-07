@@ -558,5 +558,6 @@ Kurucu onaylı kapsam (güvencelerle). Kararlar K172–K178, kurallar A27–A32,
 - [x] Vergi özeti (raporlarda "Vergi özeti" sekmesi): oran ve dönem başına tahsil edilen/ödenen, yalnız defterden, defterle fark her zaman; CSV (K43) (K178)
 - [x] Ülke kuralı ve hazır oran yok; not "Oranları siz tanımlarsınız; doğruluğunu mali müşavirinizle denetleyin"
 - [x] RLS, roller (yalnız sahip/yönetici yazar), denetim kaydı, köken; dışa aktarmada `tax_rate`, `tax_rate_version`
+- [x] Doğrulama: önce-başarısız commit `8d9e2e7` (API+core 14/14 başarısız: 12 eşzamanlılık + 2 dosya yüklenemedi; Playwright 4/4 başarısız). Tam koşu (SMOKE+E2E, main `2bcc22f` birleştirildikten sonra): core 71, i18n 6, api-client 8+1=9, web 132, api 786 — hepsi geçti; duman ve site duman (4396) geçti; Playwright 155 geçti, 5 atlandı; axe 0, 375 px yatay kaydırma yok. Mutasyon 4/4 yakalandı (yarım çifte, tarihsiz sürüm seçimi, arşiv koruması yok, ters kaydın asıl kaynağı yok)
 - [ ] Kurucu kararı bekleyenler: muhasebeci rolünün oran yönetmesi; site/rehber/kullanım metinlerindeki "vergi otomatik hesaplanmaz" cümlelerinin güncellenmesi (taslak raporda)
 - [ ] `main`'e birleştirme (kurucu onayı)
