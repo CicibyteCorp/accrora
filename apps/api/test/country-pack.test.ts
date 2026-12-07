@@ -19,7 +19,7 @@ let accountant: Session;
 let outsider: Session;
 let fakeOwner: Session;
 let org: string;
-let usOrg: string;
+let deOrg: string;
 let fakeOrg: string;
 let ownerId: string;
 const base = (o = org) => `/v1/organizations/${o}`;
@@ -65,7 +65,8 @@ before(async () => {
   outsider = await signUp(t, 'outsider@pack.test');
   fakeOwner = await signUp(fake, 'fake@pack.test');
   org = (await owner.post('/v1/organizations', { displayName: 'Paket AŞ', baseCurrency: 'TRY', locale: 'tr', timezone: 'Europe/Istanbul', country: 'TR' })).json().id;
-  usOrg = (await owner.post('/v1/organizations', { displayName: 'US Inc', baseCurrency: 'USD', locale: 'en', timezone: 'UTC', country: 'US' })).json().id;
+  // Paketi olmayan ülke (ABD artık paketli: K195): Almanya.
+  deOrg = (await owner.post('/v1/organizations', { displayName: 'DE GmbH', baseCurrency: 'EUR', locale: 'en', timezone: 'Europe/Berlin', country: 'DE' })).json().id;
   fakeOrg = (await fakeOwner.post('/v1/organizations', { displayName: 'Sahte AŞ', baseCurrency: 'TRY', locale: 'tr', timezone: 'Europe/Istanbul', country: 'TR' })).json().id;
   ownerId = (await owner.get(`${base()}/members`)).json()[0].userId;
   await addMember(db, ownerId, org, (await viewer.get('/v1/me')).json().user.id, 'viewer@pack.test', 'viewer');
@@ -101,11 +102,11 @@ describe('K187 preview: nothing is applied until the company accepts', () => {
   });
 
   test('a company in a country without a pack sees no pack and cannot accept the Türkiye pack', async () => {
-    const s = await state(owner, usOrg);
+    const s = await state(owner, deOrg);
     assert.equal(s.available, null);
     assert.equal(s.current, null);
     assert.equal(s.items.length, 0);
-    const r = await accept(latestPackVersion(trPack).version, null, owner, usOrg);
+    const r = await accept(latestPackVersion(trPack).version, null, owner, deOrg);
     assert.equal(r.statusCode, 409, r.body);
     assert.equal(r.json().error.code, 'country_pack_country_mismatch');
   });
@@ -161,7 +162,7 @@ describe('K188 accepting a version (secure function, audit, optimistic check)', 
       c.query(`update organization set country_pack_id = 'tr', country_pack_version = '9' where id = $1`, [org])), /permission denied/);
     await assert.rejects(asApp(db.app, { userId: viewerId, tenantId: org }, (c) =>
       c.query(`select app.set_country_pack($1, 'tr', '9', $2)`, [org, latestPackVersion(trPack).version])), /forbidden/);
-    await assert.rejects(asApp(db.app, { userId: ownerId, tenantId: usOrg }, (c) =>
+    await assert.rejects(asApp(db.app, { userId: ownerId, tenantId: deOrg }, (c) =>
       c.query(`select app.set_country_pack($1, 'tr', '9', $2)`, [org, latestPackVersion(trPack).version])), /forbidden/);
     const o = (await db.owner.query(`select country_pack_version from organization where id = $1`, [org])).rows[0];
     assert.equal(o.country_pack_version, latestPackVersion(trPack).version);

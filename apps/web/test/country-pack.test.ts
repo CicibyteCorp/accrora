@@ -55,3 +55,21 @@ test('pack texts exist in both languages and never claim compliance', () => {
   assert.match(catalogs.tr['pack.notice' as keyof typeof catalogs.tr] as string, /mali müşavir/i);
   assert.match(catalogs.en['pack.notice' as keyof typeof catalogs.en] as string, /accountant/);
 });
+
+test('K199 the screen shows pack scope notes (US: local rates out of scope), pack labels and information-only items', async () => {
+  const src = await read('components/ledger/country-pack.tsx');
+  assert.match(src, /state\.scopeNotes/);
+  assert.match(src, /data-testid="pack-scope-notes"/);
+  assert.match(src, /state\.labels\.taxRates/);
+  assert.match(src, /state\.labels\.accounts/);
+  assert.match(src, /state\.labels\.notice/);
+  assert.match(src, /kind === 'info'/);
+  assert.match(src, /data-testid="pack-info"/);
+  // Giriş kartı ülkeye özgü vergi adı taşımaz (TR: KDV, US: satış vergisi).
+  for (const locale of ['tr', 'en'] as const) {
+    const cat = catalogs[locale] as Record<string, string>;
+    assert.doesNotMatch(cat['pack.entry.text']!, /KDV|VAT/, locale);
+    assert.ok(cat['pack.info'], `${locale} pack.info`);
+    assert.ok(cat['pack.scopeNotes'], `${locale} pack.scopeNotes`);
+  }
+});

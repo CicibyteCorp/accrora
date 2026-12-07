@@ -131,7 +131,7 @@ test('A40 an item is valid from its start date until its end date (inclusive)', 
 test('Türkiye pack: VAT rates with effective dates and Official Gazette sources; THP accounts with valid types', () => {
   assert.equal(trPack.country, 'TR');
   assert.equal(packForCountry('TR'), trPack);
-  assert.equal(packForCountry('US'), null);
+  assert.equal(packForCountry('DE'), null);
   assert.equal(packForCountry(null), null);
   const v = latestPackVersion(trPack);
   const vat = v.items.filter((i) => i.kind === 'tax_rate');
