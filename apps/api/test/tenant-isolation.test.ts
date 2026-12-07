@@ -139,7 +139,8 @@ describe('cross-tenant access', () => {
         .replace(':invoiceId', ledgerIds.invoice)
         .replace(':paymentId', ledgerIds.payment)
         // İçe aktarma partisi (K134): üye olmayana var olup olmadığı fark etmeksizin 404.
-        .replace(':batchId', '00000000-0000-4000-8000-000000000001');
+        .replace(':batchId', '00000000-0000-4000-8000-000000000001')
+        .replace(':rateId', '00000000-0000-4000-8000-000000000002');
       assert.ok(!url.includes('/:'), `unreplaced parameter in ${url}`);
       const payload = route.method === 'GET' || route.method === 'DELETE'
         ? undefined
