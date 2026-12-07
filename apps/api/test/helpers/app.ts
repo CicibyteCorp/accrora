@@ -77,6 +77,8 @@ export interface TestAppOptions {
   importLimits?: AppOptions['importLimits'];
   /** Muhasebeci/mali müşavir rehberi hız sınırları (src/directory.ts). */
   directoryLimits?: AppOptions['directoryLimits'];
+  /** Ülke paketi kaydı (varsayılan: çekirdekteki paketler; testler sürüm geçişini sahte paketle sınar). */
+  countryPacks?: AppOptions['countryPacks'];
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -105,6 +107,7 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
     ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
     ...(options.importLimits ? { importLimits: options.importLimits } : {}),
     ...(options.directoryLimits ? { directoryLimits: options.directoryLimits } : {}),
+    ...(options.countryPacks ? { countryPacks: options.countryPacks } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {

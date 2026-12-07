@@ -1,0 +1,57 @@
+// Ülke paketi ekranı (K187–K193): öneriler, kaynak bağlantısı, "Bu kural yanlış mı?" (düzeltme talebi, paket ve öğe
+// kimliği), açık kabul, sürüm değişikliklerinin görünmesi; uyarı metni uyumluluk iddiası taşımaz (TASLAK, kurucu onayı).
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { catalogs } from '@accrora/i18n';
+
+const web = new URL('../', import.meta.url);
+const read = (p: string) => readFile(new URL(p, web), 'utf8');
+
+const KEYS = [
+  'pack.title', 'pack.notice', 'pack.noPack', 'pack.preview', 'pack.accept', 'pack.acceptHelp', 'pack.current', 'pack.update.title',
+  'pack.update.accept', 'pack.update.added', 'pack.update.removed', 'pack.update.changed', 'pack.taxRates', 'pack.accounts',
+  'pack.settings', 'pack.source', 'pack.validFrom', 'pack.wrong', 'pack.adopt', 'pack.adoptSelected', 'pack.status.available',
+  'pack.status.adopted', 'pack.status.exists', 'pack.status.expired', 'pack.notFound', 'pack.sources', 'pack.checkedAt',
+  'pack.managersOnly', 'pack.adopted', 'pack.skipped.account_code_exists', 'pack.skipped.already_adopted', 'pack.skipped.expired',
+  'pack.entry.title', 'pack.entry.text', 'pack.entry.link', 'pack.mapping', 'org.countryPack.active',
+  'error.country_pack_conflict', 'error.country_pack_version_mismatch', 'error.country_pack_not_active', 'error.country_pack_country_mismatch',
+  'error.country_pack_not_latest', 'error.pack_item_not_adoptable', 'error.unknown_pack_item',
+  'audit.action.country_pack.accepted', 'audit.action.country_pack.item_adopted',
+] as const;
+
+test('the country pack page exists, links to sources and offers a correction ticket per item', async () => {
+  const page = await read('app/[locale]/(app)/organizations/[id]/country-pack/page.tsx');
+  assert.match(page, /CountryPackScreen/);
+  const src = await read('components/ledger/country-pack.tsx');
+  assert.match(src, /supportNewTicketHref/);
+  assert.match(src, /type: 'correction'/);
+  assert.match(src, /item\.ref/);
+  assert.match(src, /rel="noopener noreferrer"/);
+  assert.match(src, /pack\.notice/);
+  assert.match(src, /acceptCountryPack/);
+  assert.match(src, /adoptCountryPackItems/);
+  // Kabul her zaman açık: beklenen sürüm gönderilir (sessiz geçiş yok).
+  assert.match(src, /expectedVersion/);
+  assert.doesNotMatch(src, /style=\{|dangerouslySetInnerHTML|<script/);
+});
+
+test('the ledger settings and organization settings lead to the pack', async () => {
+  assert.match(await read('components/ledger/ledger-settings.tsx'), /CountryPackEntryCard/);
+  const settings = await read('components/organization-settings.tsx');
+  assert.match(settings, /org\.countryPack\.none/);
+  assert.match(settings, /org\.countryPack\.active/);
+});
+
+test('pack texts exist in both languages and never claim compliance', () => {
+  for (const locale of ['tr', 'en'] as const) {
+    const cat = catalogs[locale] as Record<string, string>;
+    for (const k of KEYS) assert.ok(cat[k], `${locale} ${k}`);
+    for (const [k, v] of Object.entries(cat)) {
+      if (!k.startsWith('pack.') && !k.startsWith('org.countryPack')) continue;
+      assert.doesNotMatch(v, /uyumlu(dur|luk sağla)|yasal uyumluluk sağlanır|garanti|compliant|ensures compliance|guarantee/i, `${locale} ${k}`);
+    }
+  }
+  assert.match(catalogs.tr['pack.notice' as keyof typeof catalogs.tr] as string, /mali müşavir/);
+  assert.match(catalogs.en['pack.notice' as keyof typeof catalogs.en] as string, /accountant/);
+});
