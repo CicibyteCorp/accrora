@@ -44,6 +44,7 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A39 | Paket sürümlüdür; şirket yalnız açıkça kabul ettiği sürümü görür ve onunla benimser. Yeni sürüm kendiliğinden uygulanmaz: değişiklik listesiyle önerilir, kabul yalnız sahip/yönetici ile ve iyimser denetimle (`app.set_country_pack`); uygulama rolü paket sütunlarını yazamaz | — | Ülke paketi (0035) |
 | A40 | Paket öğesi tarihli öneridir (geçerlilik başlangıcı ve bitişi). Benimseme şirketin kendi kaydını oluşturur: hesap aynı kodlu hesap varsa atlanır ve mevcut hesap değişmez; vergi oranı her zaman yeni bir orandır (öğenin yürürlük tarihli sürümüyle), mevcut oranlara sürüm eklenmez. Geçerliliği bitmiş öğe benimsenmez | — | Ülke paketi (API) |
 | A41 | Benimseme kaydı (`country_pack_adoption`) yalnız eklenir, şirketin o an kabul ettiği sürümden olmalıdır (veritabanı denetler) ve kaynak adresini taşır; dışa aktarılır | — | Ülke paketi (0035) |
+| A42 | Yabancı para faturasına kısmi uygulama (tutar < açık bakiye) faturanın ana para birimindeki kalanının tamamını taşıyamaz: işlem para biriminde kapanamayacak bakiye bırakacağından reddedilir; kalan tek seferde uygulanır (K194) | G4 | G4 (API, `fx.ts strandsForeignBalance`) |
 | A24 | Kesilmiş satış faturası ve dekontun satıcı ve alıcı bilgileri kesim anında belgeye sabitlenir; sonradan profil veya kişi değişse de belge (PDF) değişmez | — | M4 (0016) |
 | A25 | Belgeye (fatura, ödeme, iptal, M3 belgesi) bağlı kaydın başlığı ve satırları yalnız belgeden üretilir; genel yevmiyeden düzenlenemez ve silinemez | — | M4 (0016) |
 | A26 | Fatura iptali, faturaya uygulanmış kayıtların ve onların iptallerinin en son tarihinden önce olamaz | — | M4 (0016) |
@@ -106,3 +107,4 @@ G4 kuralları `apps/api/drizzle/0034_multi_currency.sql` ile zorlanır. Testler 
 | A39 | `country-pack.test.ts` (çekirdek) "A39 …", API "K188 …" ve "K190 …" (sürüm 1'deki şirket sürüm 1'i görür, sürüm 2 ile benimseme 409, açık kabul, çakışma, uygulama rolü ve yetkisiz çağrı reddi) |
 | A40 | çekirdek "A40 …", API "K189 …" (aynı kodlu hesap atlanır ve değişmez, mevcut orana sürüm eklenmez, oran öğenin yürürlük tarihiyle) |
 | A41 | API "K189 …" (değişmez kayıt, kabul edilmemiş sürümle kayıt reddi, dışa aktarma, kiracı yalıtımı) |
+| A42 | `packages/core/test/fx.test.ts` "K194 …", `fx-remainder.test.ts` (JPY @0.001: kalanı taşıyan kısmi tahsilat ve dekont 409, tam tahsilat kapanır, olağan kısmi tahsilat sürer) |

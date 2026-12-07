@@ -7,7 +7,7 @@ import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, asc, desc, eq, inArray, ne, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { fromNodeHeaders } from 'better-auth/node';
-import { convertToBase, isSupportedCurrency, money, parseMoney, realizedFx, settlementBase, taxExclusive, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
+import { convertToBase, isSupportedCurrency, money, parseMoney, realizedFx, settlementBase, strandsForeignBalance, taxExclusive, toDecimalString, MoneyError, type AuditAction } from '@accrora/core';
 import { MAX_INVOICE_LINES } from '@accrora/api-client/contract';
 import {
   CreateCreditNoteBody,
@@ -444,6 +444,11 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       amountMinor, openBeforeMinor: openBefore, totalMinor: inv.totalMinor, baseTotalMinor: inv.baseTotalMinor!, settledBaseBeforeMinor: s.settledBase,
     });
     if (settled <= 0n) throw new HttpError(409, 'fx_amount_too_small', 'this amount carries nothing of the invoice in the base currency');
+    // K194: kısmi uygulama kalan ana tutarın tamamını taşıyıp işlem para biriminde bakiye bırakamaz (kalan kapanamazdı).
+    if (strandsForeignBalance({ amountMinor, openBeforeMinor: openBefore, settledMinor: settled, remainingBaseMinor: inv.baseTotalMinor! - s.settledBase })) {
+      throw new HttpError(409, 'fx_settlement_leaves_remainder',
+        'this partial amount would carry the whole remaining base currency amount of the invoice and leave a balance that could never be settled; apply the full open balance at once');
+    }
     let fxAccountId: string | null = null;
     if (ownBaseMinor !== settled) {
       fxAccountId = await fxAccountOf(tx, tenantId);

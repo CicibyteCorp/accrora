@@ -589,5 +589,6 @@ yok, mevcut kayıt değişmez. e-Fatura, e-Defter, beyanname ve GİB'e veri gön
 - [x] Arayüz TR/EN: `/<dil>/organizations/<id>/country-pack`, defter ayarlarında giriş kartı, organizasyon ayarlarında paket notu; her öğede kaynak ve "Bu kural yanlış mı?" (K193)
 - [ ] Kurucu kararı bekleyenler: uyarı metni taslakları (`pack.notice`, `org.countryPack.active`), hesap alt kümesi ve tür eşlemesi, 7/A–7/B, eski ve yeni oranın tek oranın sürümleri olarak benimsenmesi, rehber ve site metinleri
 - [ ] Mali müşavir denetimi (paket içeriği) ve 2023 sonrası KDV kararlarının taranması
+- [x] G4 bulgusu (dal `country-tr`, K194, A42): kalan ana tutarın tamamını taşıyan kısmi uygulama 409 `fx_settlement_leaves_remainder` ile reddedilir (JPY @0.001 senaryosu)
 - [ ] `main`'e birleştirme (kurucu onayı; önce G3 ve G4)
 

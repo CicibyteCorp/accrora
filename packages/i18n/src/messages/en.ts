@@ -1193,4 +1193,5 @@ export const en = {
   "ledger.error.country_pack_forbidden": "Only owners and admins can change the pack.",
   "audit.action.country_pack.accepted": "Country pack version accepted",
   "audit.action.country_pack.item_adopted": "Country pack item adopted",
+  "ledger.error.fx_settlement_leaves_remainder": "This partial amount would carry the whole remaining base currency amount of the invoice and leave a balance that could never be settled. Apply the full open balance at once.",
 } as const satisfies Messages;

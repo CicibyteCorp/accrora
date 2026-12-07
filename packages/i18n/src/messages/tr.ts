@@ -1193,4 +1193,5 @@ export const tr = {
   "ledger.error.country_pack_forbidden": "Paketi yalnız sahip ve yönetici değiştirebilir.",
   "audit.action.country_pack.accepted": "Ülke paketi sürümü kabul edildi",
   "audit.action.country_pack.item_adopted": "Ülke paketi öğesi benimsendi",
+  "ledger.error.fx_settlement_leaves_remainder": "Bu kısmi tutar faturanın ana para birimindeki kalanının tamamını taşır ve kapanamayacak bir bakiye bırakır. Açık bakiyenin tamamını tek seferde uygulayın.",
 } as const;

@@ -59,6 +59,15 @@ export function settlementBase(o: {
 }
 
 /**
+ * K194: kısmi uygulama (açık bakiyeyi kapatmayan) faturanın ana para birimindeki kalanının tamamını (veya fazlasını) taşırsa
+ * işlem para biriminde bakiye kalır ama taşınacak ana tutar kalmaz: kalan hiçbir uygulamayla kapanamaz. Böyle uygulama
+ * reddedilir; kullanıcı kalanı tek seferde uygular. Kapatan uygulama (tutar = açık bakiye) her zaman kabul edilir.
+ */
+export function strandsForeignBalance(o: { amountMinor: bigint; openBeforeMinor: bigint; settledMinor: bigint; remainingBaseMinor: bigint }): boolean {
+  return o.amountMinor < o.openBeforeMinor && o.settledMinor >= o.remainingBaseMinor;
+}
+
+/**
  * Gerçekleşen kur farkı, şirket açısından (kazanç pozitif): tahsilatta kasaya giren ana tutar − taşınan ana tutar;
  * tedarikçi ödemesinde taşınan − kasadan çıkan.
  */

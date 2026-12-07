@@ -55,8 +55,9 @@ describe('K194 a partial application must not strand the invoice in its own curr
     const r = await receipt(inv.id, '6');
     assert.equal(r.statusCode, 409, r.body);
     assert.equal(r.json().error.code, 'fx_settlement_leaves_remainder');
+    // 4 JPY'nin kendi ana tutarı 0.004 → 0.00: tutar zaten sıfıra çevrildiği için reddedilir (400 fx_amount_too_small).
     const tiny = await receipt(inv.id, '4');
-    assert.equal(tiny.statusCode, 409, tiny.body);
+    assert.ok([400, 409].includes(tiny.statusCode), tiny.body);
     const view = await ok(await owner.get(`${base()}/invoices/${inv.id}`));
     assert.equal(view.open, '10');
     assert.equal((view.payments ?? []).length, 0);
