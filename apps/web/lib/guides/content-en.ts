@@ -149,7 +149,7 @@ export const guidesEn: GuideContent = {
           'Save a draft with {{inv.save}}, then press {{inv.issue}} on the invoice page. The number is assigned when the invoice is issued.',
           'Download the PDF of the invoice with {{inv.pdf}}.',
         ],
-        note: 'Tax is not calculated automatically; you enter its amount and account.',
+        note: 'You define the tax rates; pick one and the tax is calculated and shown, and you can change it. Check the rates with your accountant.',
       },
       {
         heading: 'Receipts, payments and credit notes',
