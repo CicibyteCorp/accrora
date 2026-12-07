@@ -19,7 +19,7 @@ test('side menu: a separate Platform section only when the API says the viewer m
   assert.deepEqual(items?.map((i) => i.href), ['/en/platform/organizations', '/en/platform/users', '/en/platform/health', '/en/platform/support']);
   assert.deepEqual(items?.filter((i) => i.current).map((i) => [i.key, i.current]), [['users', 'page']]);
   // Genel bölüm değişmez.
-  assert.deepEqual(appNav('en', '/en/platform/users').general.map((i) => i.href), ['/en/organizations', '/en/account/security']);
+  assert.deepEqual(appNav('en', '/en/platform/users').general.map((i) => i.href), ['/en/organizations', '/en/clients', '/en/account/profile', '/en/account/security']);
   for (const locale of locales) {
     assert.ok('app.nav.platform' in catalogs[locale]);
     for (const item of platformNav(locale, `/${locale}/platform/health`, true) ?? []) {

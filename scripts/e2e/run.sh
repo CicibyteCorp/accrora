@@ -21,7 +21,7 @@ DATABASE_URL="$app_url" node test/helpers/seed-platform-admins.ts
 # TRUST_PROXY=127.0.0.1: web'in /api yeniden yazımı vekildir; Playwright projeleri ayrı X-Forwarded-For gönderir
 # (gerçek kurulumdaki kenar vekili gibi), böylece her proje kendi hız sınırı kovasındadır (K70).
 GOOGLE_CLIENT_ID=$E2E_GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET=$E2E_GOOGLE_CLIENT_SECRET ACCRORA_GOOGLE_TEST_ISSUER=http://127.0.0.1:3399 \
-ACCRORA_PLATFORM_ADMIN_IDS=E2ePlatformAdminDesktop000000001,E2ePlatformAdminMobile0000000002,E2eSupportAdminDesktop0000000003,E2eSupportAdminMobile00000000004 \
+ACCRORA_PLATFORM_ADMIN_IDS=E2ePlatformAdminDesktop000000001,E2ePlatformAdminMobile0000000002,E2eSupportAdminDesktop0000000003,E2eSupportAdminMobile00000000004,E2eDirectoryAdminDesktop00000007,E2eDirectoryAdminMobile000000008 \
 NODE_ENV=test ACCRORA_TEST_MAILBOX=1 TRUST_PROXY=127.0.0.1 CLAMD_HOST=127.0.0.1 CLAMD_PORT=3311 DATABASE_URL="$app_url" PUBLIC_WEB_URL=http://127.0.0.1:8060 node src/server.ts > /tmp/e2e-api.log 2>&1 &
 (cd /work/apps/web && node_modules/.bin/next start -p 8060 -H 127.0.0.1 > /tmp/e2e-web.log 2>&1) &
 for _ in $(seq 1 60); do

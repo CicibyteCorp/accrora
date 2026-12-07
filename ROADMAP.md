@@ -514,3 +514,23 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 
 - [x] Bağımsız doğrulama `22dca47` + yalnız metin farkı `09364bf`: önizleme e-posta/şirket kimliği sızdırmaz; yanlış hesap kabul edemez; köken ve sorgu dizesi reddi; değiştirilmiş çerez reddi; iptal edilmiş davet yalnız durum; 60 denemeden sonra 429; tam koşu (API 684, web 123, Playwright 139). Çerez bildirimi metni (accrora_invite) kurucu onaylı; migrasyon 0028 (yalnız işlev)
 - [ ] Gerçek hesapla canlıda davet akışı denenmedi
+## G2 — Muhasebeci ve mali müşavir (dal `g2-accountants-v2`, main `9c9c763` üzerine; birleştirilmedi)
+
+K156–K163, migrasyon `0029_accountants`. Kullanıcı türü (kayıtta / ilk açılışta / ayarlarda; yetki vermez), müşteri paneli
+(`/clients`: üyelikler, rol, onayınızı bekleyen, son etkinlik), muhasebeci/mali müşavir rehberi (`/directory`, açık rızayla yayın,
+yayından kaldırma, süzgeçler, "Bilgiler doğrulanmamıştır", "Bildir" → `directory:` referansı), bozuk yüzde kodlu adres 400.
+Açık sorular: profil silme (K161), sahiplik devri önerisi (K162), rehber girişlerinin arama motorunda görünmesi (K159),
+gizlilik metni taslağı (yayımlanmadı, kurucu onayı bekliyor).
+Rehber denetimi (K164–K167, migrasyon `0030_directory_lock`): platform yöneticisi talepteki `directory:` referansından profili
+açar, gerekçeyle "Yayından kaldır + kilitle" / "Kilidi aç" (denetim kaydı); kilitliyken sahip yeniden yayımlayamaz (API 409 +
+veritabanı CHECK; kilit sütunları uygulama rolüne kapalı); sahip "Kilitlendi" durumunu görür, gerekçeyi görmez. Silme yok.
+Kurucu onayı (2026-12-07, K170): sahip kendi profilini siler (K168, migrasyon `0031_directory_delete`, içeriksiz denetim kaydı);
+kilit kullanıcıya bağlı ayrı kayıtta, silip yeniden açmak kilidi aşmaz (K169); gizlilik politikasına rehber bölümü eklendi
+(onaylı iki değişiklikle); iletişim bilgileri arama motorlarına açılmaz. Sahiplik devri önerisi (K162) uygulanmadı.
+
+
+## G2 muhasebeci ve mali müşavir — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `9a291cc`: yayımlanmamış profil görünmez; başkasının profili değiştirilemez/silinemez; herkese açık liste hesap kimliği sızdırmaz; bozuk girdi 400; üyelik bitince müşteri paneli kaydı düşer; yönetici kilidi silip yeniden açmayla aşılamaz; tam koşu (API 742, web 132, Playwright 147/5 atlandı). Gizlilik bölümü, profil silme ve dizinlememe kurucu onaylı (K170); migrasyon 0029–0031
+- [ ] Gerçek hesapla canlıda rehber ve yönetici kilidi denenmedi
+- [ ] Sahiplik devri (K162) kurucuya sorulacak

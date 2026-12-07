@@ -11,6 +11,7 @@ import { SupportAdminActions } from '../../../../../../components/support/admin-
 import { formatDateTime, TypeBadge } from '../../../../../../components/support/common.tsx';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const DIRECTORY_REF = /^directory:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const CONTEXT_KEYS = ['path', 'appVersion', 'locale', 'userAgent'] as const;
 
 export default async function PlatformSupportTicketPage({ params }: { params: Promise<{ locale: string; ticketId: string }> }) {
@@ -42,6 +43,10 @@ export default async function PlatformSupportTicketPage({ params }: { params: Pr
         <p className="za-cell-wrap">{t(locale, 'platform.support.user', { name: ticket.user.name, email: ticket.user.email })}</p>
         {ticket.organization ? <p className="za-cell-wrap">{t(locale, 'platform.support.organization', { name: ticket.organization.name })}</p> : null}
         {ticket.ref ? <p className="za-support-ref">{t(locale, 'support.new.ref', { ref: ticket.ref })}</p> : null}
+        {/* Rehber girişi bildirimi (K164): profil ve "Yayından kaldır + kilitle" platform panelinde. */}
+        {ticket.ref && DIRECTORY_REF.test(ticket.ref) ? (
+          <p><Link href={`/${locale}/platform/directory/${ticket.ref.slice('directory:'.length)}`} data-directory-admin-link>{t(locale, 'platform.directory.open')}</Link></p>
+        ) : null}
         <dl className="za-health">
           {CONTEXT_KEYS.filter((k) => ticket.context[k]).map((k) => (
             <div className="za-health-row" key={k}>

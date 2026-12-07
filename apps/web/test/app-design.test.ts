@@ -298,7 +298,7 @@ test('side menu items and the active item (aria-current) follow the path', T, as
     base, `${base}/team`, `${base}/documents`, `${base}/invoices`, `${base}/bills`, `${base}/contacts`, `${base}/accounts`,
     `${base}/journal`, `${base}/reports`, `${base}/aging`, `${base}/ledger-settings`,
   ]);
-  assert.deepEqual(overview.general.map((i) => i.href), ['/en/organizations', '/en/account/security']);
+  assert.deepEqual(overview.general.map((i) => i.href), ['/en/organizations', '/en/clients', '/en/account/profile', '/en/account/security']);
   const current = (nav: ReturnType<typeof appNav>) => [...(nav.org ?? []), ...nav.general].filter((i) => i.current).map((i) => [i.key, i.current]);
   assert.deepEqual(current(overview), [['overview', 'page']]);
   assert.deepEqual(current(appNav('en', `${base}/journal`)), [['journal', 'page']]);

@@ -8,6 +8,7 @@ import { optionalNext } from '../lib/redirect.ts';
 import { GoogleButton } from './google-button.tsx';
 import { ResendVerification } from './resend-verification.tsx';
 import { SpamNote } from './spam-note.tsx';
+import { AccountTypeChoice } from './account-type-choice.tsx';
 
 export function SignUpForm({ locale, google = false }: { locale: Locale; google?: boolean }) {
   const params = useSearchParams();
@@ -27,6 +28,7 @@ export function SignUpForm({ locale, google = false }: { locale: Locale; google?
       name: String(form.get('name')),
       email,
       password: String(form.get('password')),
+      ...(form.get('accountType') ? { accountType: String(form.get('accountType')) } : {}),
       callbackURL: `/${locale}/sign-in?verified=1`,
     });
     setBusy(false);
@@ -63,6 +65,7 @@ export function SignUpForm({ locale, google = false }: { locale: Locale; google?
         {t(locale, 'auth.password')}
         <input name="password" type="password" autoComplete="new-password" required minLength={12} />
       </label>
+      <AccountTypeChoice locale={locale} required={false} />
       {error && <p className="error" role="alert">{error}</p>}
       <button className="button primary" type="submit" disabled={busy}>
         {t(locale, 'auth.submitSignUp')}

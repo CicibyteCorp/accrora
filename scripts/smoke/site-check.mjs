@@ -14,6 +14,8 @@ const GUIDES = [
   'invoices-payments', 'reports-csv', 'data-export', 'import', 'team-roles', 'security-2fa', 'support-tickets',
 ];
 slugs.push('guides', ...GUIDES.map((g) => `guides/${g}`));
+// Muhasebeci ve mali müşavir rehberi (K158–K161): herkese açık site sayfası, aynı denetimler.
+slugs.push('directory');
 const FEATURES = [
   'ledger', 'chart-of-accounts', 'journal-approval', 'period-lock', 'contacts', 'income-expense-receipts',
   'sales-invoices', 'credit-notes', 'supplier-bills', 'payments', 'pdf-invoices', 'aging', 'reports',
@@ -65,7 +67,9 @@ async function pageChecks(base, origin, prod) {
       const external = urls.filter((u) => /^(https?:)?\/\//i.test(u) && !u.startsWith(origin + '/') && u !== origin);
       check(`${p} no external origins`, external.length === 0, external.join(' '));
       const visible = text(html);
-      for (const w of FORBIDDEN) check(`${p} forbidden ${w}`, !w.test(visible));
+      // Tek istisna (K170): gizlilik politikasının rehber bölümündeki kurucu onaylı olumsuz cümle; yalnız bu tam cümle çıkarılır.
+      const checked = visible.replace('Accrora aracı değildir, ücret veya komisyon almaz.', '');
+      for (const w of FORBIDDEN) check(`${p} forbidden ${w}`, !w.test(checked));
       if (s.startsWith('guides/')) {
         for (const w of GUIDE_FORBIDDEN) check(`${p} guide forbidden ${w}`, !w.test(visible));
         check(`${p} guide report link`, html.includes(`href="/${l}/support/new?type=correction&amp;ref=guide%3A${s.slice(7)}"`));
@@ -201,6 +205,11 @@ for (const p of ['/tr/sign-in', '/en/sign-up', '/tr/organizations', '/en/account
   check(`${p} cache-control no-transform`, /\bno-transform\b/.test(r.headers.get('cache-control') ?? ''), `${r.status} ${r.headers.get('cache-control')}`);
 }
 check('unknown locale 404', (await fetch(dev + '/de/features')).status === 404);
+// Bozuk yüzde kodlu adres (K163): hiçbir sayfada 500 değil, 400.
+for (const p of ['/tr/privacy/%E0%A4%A', '/en/%E0%A4%A', '/tr/guides/%ZZ', '/%C0']) {
+  const r = await fetch(dev + p, { redirect: 'manual' });
+  check(`${p} malformed url 400`, r.status === 400, String(r.status));
+}
 
 const devRobots = await (await fetch(dev + '/robots.txt')).text();
 check('non-prod robots disallow all', /User-Agent: \*\s+Disallow: \/\s*$/i.test(devRobots.trim()), devRobots);

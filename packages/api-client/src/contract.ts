@@ -120,8 +120,14 @@ export const OrganizationSettings = z.object({
 });
 export type OrganizationSettings = z.infer<typeof OrganizationSettings>;
 
+/** Kullanıcı türü (K156): yalnız görünüm ve gezinti; HİÇBİR yetki vermez (yetki yalnız üyelik rolünden). */
+export const userTypes = ['business', 'accountant', 'advisor'] as const;
+export const UserType = z.enum(userTypes);
+export type UserType = z.infer<typeof UserType>;
+export const SetAccountTypeBody = z.strictObject({ accountType: UserType });
+
 export const Me = z.object({
-  user: z.object({ id: z.string(), email: z.email(), name: z.string(), emailVerified: z.boolean(), twoFactorEnabled: z.boolean() }),
+  user: z.object({ id: z.string(), email: z.email(), name: z.string(), emailVerified: z.boolean(), twoFactorEnabled: z.boolean(), accountType: UserType.nullable() }),
   organizations: z.array(Organization),
 });
 export type Me = z.infer<typeof Me>;
@@ -816,3 +822,70 @@ export type ImportPreview = z.infer<typeof ImportPreview>;
 export const ImportApplied = z.object({ id: z.string(), status: z.literal('applied'), created: z.number(), skipped: z.number() });
 export const ImportUndone = z.object({ id: z.string(), status: z.literal('undone'), removed: z.number(), archived: z.number() });
 export type ImportMapping = Record<string, number | null>;
+
+/** Müşteri paneli (K157): yalnız üye olunan organizasyonlar; onay sayısı yalnız onaylayabilen role (aksi null). */
+export const ClientOrganization = z.object({
+  id: z.uuid(),
+  displayName: z.string(),
+  country: z.string().nullable(),
+  baseCurrency: z.string(),
+  role: Role,
+  /** Görünür logo (K150); yoksa null, web baş harfleri gösterir. */
+  logoId: z.uuid().nullable(),
+  pendingApprovals: z.number().int().nonnegative().nullable(),
+  lastActivityAt: z.iso.datetime().nullable(),
+});
+export type ClientOrganization = z.infer<typeof ClientOrganization>;
+export const ClientList = z.object({ items: z.array(ClientOrganization) });
+
+/** Muhasebeci / mali müşavir rehberi (K158–K161). Bilgiler doğrulanmamıştır (`verified` her zaman false). */
+export const directoryKinds = ['accountant', 'advisor'] as const;
+export const DirectoryKind = z.enum(directoryKinds);
+export type DirectoryKind = z.infer<typeof DirectoryKind>;
+const noControl = (max: number) => z.string().trim().min(1).max(max).refine((v) => !/[\u0000-\u001f\u007f]/.test(v), { message: 'control characters' });
+export const DirectoryLanguage = z.string().regex(/^[a-z]{2,3}$/);
+export const SaveDirectoryProfileBody = z.strictObject({
+  kind: DirectoryKind,
+  displayName: noControl(120),
+  country: CountryCode,
+  city: noControl(120),
+  languages: z.array(DirectoryLanguage).min(1).max(10),
+  title: noControl(120).nullable().optional(),
+  email: z.email().max(254).nullable().optional(),
+  phone: z.string().regex(/^\+?[0-9 ()-]{5,30}$/).nullable().optional(),
+  website: z.string().max(300).regex(/^https?:\/\/[^\s<>"]+$/).refine((v) => URL.canParse(v), { message: 'invalid url' }).nullable().optional(),
+}).refine((b) => Boolean(b.email || b.phone || b.website), { message: 'contact_required' });
+export type SaveDirectoryProfileBody = z.infer<typeof SaveDirectoryProfileBody>;
+export const DirectoryEntry = z.object({
+  id: z.uuid(),
+  kind: DirectoryKind,
+  displayName: z.string(),
+  country: z.string(),
+  city: z.string(),
+  languages: z.array(z.string()),
+  title: z.string().nullable(),
+  email: z.string().nullable(),
+  phone: z.string().nullable(),
+  website: z.string().nullable(),
+  verified: z.literal(false),
+});
+export type DirectoryEntry = z.infer<typeof DirectoryEntry>;
+export const DirectoryList = z.object({ items: z.array(DirectoryEntry), page: z.number().int(), hasMore: z.boolean() });
+export type DirectoryList = z.infer<typeof DirectoryList>;
+/** `locked`: destek ekibi yayından kaldırıp kilitledi (K164–K166); gerekçe sahibe dönmez. Eski API yanıtında false. */
+export const MyDirectoryProfile = DirectoryEntry.omit({ verified: true }).extend({
+  published: z.boolean(), publishedAt: z.iso.datetime().nullable(), locked: z.boolean().default(false),
+});
+/** Platform paneli: rehber profili ve kilit durumu (K164). */
+export const PlatformDirectoryLock = z.object({
+  id: z.uuid(), published: z.boolean(),
+  locked: z.object({ at: z.iso.datetime(), reason: z.string(), byName: z.string().nullable() }).nullable(),
+});
+export type MyDirectoryProfile = z.infer<typeof MyDirectoryProfile>;
+export const DirectoryQuery = z.strictObject({
+  kind: DirectoryKind.optional(),
+  country: CountryCode.optional(),
+  city: noControl(120).optional(),
+  language: DirectoryLanguage.optional(),
+  page: z.coerce.number().int().min(1).max(1000).optional(),
+});

@@ -18,6 +18,8 @@ import { ipBucketKey } from './client-ip.ts';
 import { registerV1 } from './routes/v1.ts';
 import type { ExportLimits } from './export.ts';
 import type { ImportLimits } from './import.ts';
+import type { DirectoryLimits } from './directory.ts';
+import { userTypes } from '@accrora/api-client/contract';
 import { pgError, referenceError } from './db-errors.ts';
 import { registerPlatform, type PlatformLimits } from './platform.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
@@ -60,6 +62,8 @@ export interface AppOptions {
   exportLimits?: Partial<ExportLimits>;
   /** İçe aktarma sınırları (varsayılan: import.ts defaultImportLimits). */
   importLimits?: Partial<ImportLimits>;
+  /** Muhasebeci/mali müşavir rehberi hız sınırları (K161; varsayılan directory.ts defaultDirectoryLimits). */
+  directoryLimits?: Partial<DirectoryLimits>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
   release?: string | null;
 }
@@ -600,6 +604,12 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       const body = request.body !== null && typeof request.body === 'object' && !Array.isArray(request.body)
         ? request.body as Record<string, unknown> : undefined;
       let locale: string | undefined;
+      // Kullanıcı türü (K156) kayıtta veya sonradan yalnız üç değerden biri; başka değer Better Auth'a hiç ulaşmaz.
+      // Tür yetki vermez; yine de geçersiz değer veritabanı CHECK'ine (500) düşmesin diye burada 400.
+      if (request.method === 'POST' && body && 'accountType' in body && ['/sign-up/email', '/update-user'].includes(authEndpoint)
+        && !(userTypes as readonly unknown[]).includes(body.accountType)) {
+        return sendError(reply, 400, 'invalid_account_type', 'unknown account type');
+      }
       // Better Auth'un kendi doğrulama bağlantısı (callbackURL verilmemiş eski kayıtlar) `callbackURL=/` taşır: bu tek
       // değer dilin ana sayfasına çevrilir. Başka her geçersiz değer 400 (K52).
       if (request.method === 'GET' && authEndpointPath(url) === '/verify-email' && url.searchParams.getAll('callbackURL').length === 1
@@ -779,6 +789,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     exportDb: exportDb.db,
     ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
     ...(options.importLimits ? { importLimits: options.importLimits } : {}),
+    ...(options.directoryLimits ? { directoryLimits: options.directoryLimits } : {}),
   });
   return app;
 }

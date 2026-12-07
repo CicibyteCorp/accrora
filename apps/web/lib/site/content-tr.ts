@@ -321,7 +321,7 @@ export const tr: SiteContent = {
   privacy: {
     title: 'Gizlilik politikası',
     description: 'Accrora gizlilik politikası: hangi kişisel verileri hangi amaçla ve hukuki sebeple işlediğimiz, ne kadar sakladığımız, kimlerle paylaştığımız ve haklarınız (KVKK ve GDPR).',
-    updated: '2026-12-06',
+    updated: '2026-12-07',
     intro: [
       'Bu politika, Accrora web sitesini ve uygulamasını kullandığınızda kişisel verilerinizin nasıl işlendiğini açıklar. 6698 sayılı Kişisel Verilerin Korunması Kanunu (KVKK) ve Avrupa Birliği Genel Veri Koruma Tüzüğü (GDPR, 2016/679) kapsamındaki temel bilgileri içerir.',
       'Bu ilk sürümdür. Henüz tanımlanmamış konuları (ör. bazı saklama süreleri) açıkça belirttik; tanımlandıklarında bu sayfayı güncelleyeceğiz.',
@@ -439,6 +439,22 @@ export const tr: SiteContent = {
               'Kim görür: siz ve Accrora destek ekibi, yani platform yöneticileri (iki adımlı doğrulamayla giriş yapmış yönetici hesapları). Destek ekibinin kendi aralarında yazdığı iç notlar size gösterilmez. Talebin bağlı olduğu organizasyonun öteki üyeleri talebinizi görmez. Destek ekibinin her görüntülemesi ve işlemi denetim kaydına yazılır.',
               'Bildirim: yanıt veya durum değişikliğinde size, yeni talep ve yanıtlarda destek ekibine e-posta gider. E-postada talebin içeriği yoktur, yalnız uygulamadaki talebin bağlantısı vardır.',
               'Saklama süresi: henüz belirlenmedi. Talepler, iletiler ve ekler şu anda silinmez ve süresiz tutulur; uygulamada talep silme yolu yoktur. Silme isteğinizi e-postayla iletebilirsiniz. Süre belirlendiğinde bu bölümü güncelleyeceğiz.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'directory',
+        heading: 'Muhasebeci ve mali müşavir rehberi',
+        body: [
+          'Muhasebeci veya mali müşavirseniz rehberde kendi profilinizi yayımlayabilirsiniz. Profil yalnız sizin seçiminizle görünür: kaydetmek yayımlamaz, "Yayınla" düğmesine basana dek kimse göremez.',
+          {
+            list: [
+              'Ne saklanır: tür (muhasebeci veya mali müşavir), görünen ad, ülke, şehir/il, diller, isteğe bağlı unvan ve yazdığınız iletişim bilgileri (e-posta, telefon, web sitesi), yayın durumu ve zamanları. Hesap kimliğiniz listede gösterilmez.',
+              'Kim görür: yayımladığınız profil ve içindeki iletişim bilgileri herkese açıktır; oturum açmamış ziyaretçiler de görür ve bu bilgileri kopyalayabilir. Yayımlanmamış profili yalnız siz görürsünüz.',
+              'Neden: muhasebe hizmeti arayanların sizi bulabilmesi (hukuki sebep: açık rızanız; KVKK m. 5/1, GDPR m. 6/1-a). Bilgileri doğrulamıyoruz; her girişte "Bilgiler doğrulanmamıştır" yazar. Accrora aracı değildir, ücret veya komisyon almaz.',
+              'Rızanın geri alınması: "Yayından kaldır" profili hemen listeden kaldırır. Bilgiler hesabınızda kalır ve yeniden yayımlayabilirsiniz. Profilinizi uygulamadan silebilirsiniz. Yanlış veya yanıltıcı profilleri yayından kaldırıp yeniden yayımlanmasını engelleyebiliriz.',
+              'Bildir: ziyaretçiler yanlış bilgiyi "Bildir" bağlantısıyla destek talebi olarak iletebilir; bu talepler "Destek talepleri ve geri bildirim" bölümündeki kurallara tabidir.',
             ],
           },
         ],

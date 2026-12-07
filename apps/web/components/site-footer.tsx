@@ -16,6 +16,7 @@ export function SiteFooter({ locale }: { locale: Locale }) {
             <li><Link href={`/${locale}/features`}>{t(locale, 'nav.features')}</Link></li>
             <li><Link href={`/${locale}/about`}>{t(locale, 'nav.about')}</Link></li>
             <li><Link href={`/${locale}/contact`}>{t(locale, 'nav.contact')}</Link></li>
+            <li><Link href={`/${locale}/directory`}>{t(locale, 'nav.directory')}</Link></li>
             <li><Link href={`/${locale}/sign-up`}>{t(locale, 'nav.signUp')}</Link></li>
           </ul>
         </nav>

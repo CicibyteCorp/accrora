@@ -23,6 +23,7 @@ const EXPECTED_FEATURES = [
 const MARKETING = ['', 'features', 'about', 'contact', 'privacy', 'terms', 'cookies', 'account-deletion'];
 
 // Fiyat, sertifika/uyumluluk, e-belge, vergi beyanı ve banka bağlantısı iddiası yok (görev tanımı, K57, K65).
+const APPROVED_NO_FEE = { tr: 'Accrora aracı değildir, ücret veya komisyon almaz.', en: 'Accrora is not an intermediary and takes no fee or commission.' } as const;
 const FORBIDDEN = [
   /\bprice/i, /\bpricing/i, /fiyat/i, /ücret/i, /\bfree\b/i, /ücretsiz/i, /\bcertif/i, /sertifika/i,
   /e-?fatura/i, /e-?invoice/i, /e-?arşiv/i, /e-?defter/i, /\bcomplian/i, /uyumlu/i, /uyumluluk/i,
@@ -81,8 +82,8 @@ test('robots.txt: production allows the marketing pages and lists the sitemap; e
 test('sitemap lists every marketing page in both languages with hreflang alternates', async () => {
   const { sitemapEntries } = await seo();
   const entries = sitemapEntries(PROD);
-  // Tanıtım sayfaları + rehber dizini ve 13 rehber (K143).
-  assert.equal(entries.length, (MARKETING.length + 1 + 13) * locales.length);
+  // Tanıtım sayfaları + rehber dizini ve 13 rehber (K143) + muhasebeci/mali müşavir rehberi (K159).
+  assert.equal(entries.length, (MARKETING.length + 1 + 13 + 1) * locales.length);
   for (const locale of locales) {
     for (const slug of MARKETING) {
       const url = `${PROD}/${locale}${slug ? `/${slug}` : ''}`;
@@ -131,7 +132,9 @@ test('no pricing, certification, e-invoice, tax filing, bank connection or fake 
   const siteKeys = (l: (typeof locales)[number]) =>
     Object.entries(catalogs[l]).filter(([k]) => k.startsWith('site.') || k.startsWith('nav.') || k.startsWith('footer.')).map(([, v]) => v);
   for (const locale of locales) {
-    const text = JSON.stringify(siteContent[locale]) + '\n' + siteKeys(locale).join('\n');
+    // Tek istisna: gizlilik politikasının rehber bölümündeki kurucu onaylı olumsuz cümle (K170; "ücret veya komisyon
+    // almaz"). Yalnız bu tam cümle çıkarılır; başka her yerde yasak sözcükler aranmaya devam eder.
+    const text = (JSON.stringify(siteContent[locale]) + '\n' + siteKeys(locale).join('\n')).replace(APPROVED_NO_FEE[locale], '');
     for (const word of FORBIDDEN) assert.doesNotMatch(text, word, `${locale}: ${word}`);
   }
 });

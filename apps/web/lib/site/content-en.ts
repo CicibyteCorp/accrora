@@ -321,7 +321,7 @@ export const en: SiteContent = {
   privacy: {
     title: 'Privacy policy',
     description: 'Accrora privacy policy: which personal data we process, for what purposes and on which legal bases, how long we keep it, who we share it with and your rights (GDPR and KVKK).',
-    updated: '2026-12-06',
+    updated: '2026-12-07',
     intro: [
       'This policy explains how your personal data is processed when you use the Accrora website and application. It covers the basic information required by the EU General Data Protection Regulation (GDPR, 2016/679) and the Turkish Personal Data Protection Law No. 6698 (KVKK).',
       'This is the first version. Where something is not defined yet (for example some retention periods) we say so plainly; we will update this page when it is.',
@@ -439,6 +439,22 @@ export const en: SiteContent = {
               'Who sees it: you and the Accrora support team, that is the platform administrators (administrator accounts signed in with two-step verification). Internal notes the support team writes among themselves are not shown to you. Other members of the organization a request is linked to do not see your request. Every view and action of the support team is written to an audit log.',
               'Notifications: you get an email when there is a reply or a status change; the support team gets an email for new requests and replies. The email does not contain the content of the request, only a link to the request in the app.',
               'Retention: a retention period has not been defined yet. Requests, messages and attachments are currently not deleted and are kept indefinitely; there is no way to delete a request in the app. You can send a deletion request by email. We will update this section when a period is set.',
+            ],
+          },
+        ],
+      },
+      {
+        id: 'directory',
+        heading: 'Accountant and advisor directory',
+        body: [
+          'If you are an accountant or financial advisor, you can publish your own profile in the directory. The profile appears only by your choice: saving does not publish it, and no one can see it until you select "Publish".',
+          {
+            list: [
+              'What is stored: the type (accountant or financial advisor), display name, country, city/province, languages, an optional title and the contact details you enter (email, phone, website), the publication status and its times. Your account identifier is never shown in the listing.',
+              'Who sees it: a published profile, including its contact details, is public; visitors who are not signed in can see it and may copy these details. Only you can see an unpublished profile.',
+              'Why: so that people looking for bookkeeping services can find you (legal basis: your consent; GDPR Art. 6(1)(a), KVKK Art. 5/1). We do not verify this information; every entry says "Information not verified". Accrora is not an intermediary and takes no fee or commission.',
+              'Withdrawing consent: "Unpublish" removes the profile from the listing immediately. The details stay in your account and you can publish again. You can delete your profile in the app. We may unpublish wrong or misleading profiles and prevent them from being published again.',
+              'Report: visitors can report wrong information through the "Report" link as a support request; such requests follow the rules in "Support requests and feedback".',
             ],
           },
         ],
