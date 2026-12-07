@@ -85,8 +85,8 @@ test('cookie notice lists the OAuth state cookie as strictly necessary, only whe
   const { cookieRows, docFor } = await providers();
   for (const locale of locales) {
     const rows = siteContent[locale].cookies.cookieTable;
-    assert.deepEqual(cookieRows(rows, { google: false }).map((r) => r.name), ['session_token', 'two_factor'], locale);
-    assert.deepEqual(cookieRows(rows, { google: true }).map((r) => r.name), ['session_token', 'two_factor', 'state'], locale);
+    assert.deepEqual(cookieRows(rows, { google: false }).map((r) => r.name), ['session_token', 'two_factor', 'accrora_invite'], locale);
+    assert.deepEqual(cookieRows(rows, { google: true }).map((r) => r.name), ['session_token', 'two_factor', 'state', 'accrora_invite'], locale);
     const state = rows.find((r) => r.name === 'state')!;
     assert.match(state.duration, /5/, locale);
     assert.match(state.purpose, /Google/, locale);

@@ -176,8 +176,8 @@ test('cookie notice lists exactly the strictly necessary auth cookies; nothing e
   const { siteContent } = await content();
   const { cookieRows } = await import('../lib/site/providers.ts');
   for (const locale of locales) {
-    // Google ile giriş kapalıyken yalnız oturum ve 2FA çerezi; açıkken durum çerezi de (test/google.test.ts).
-    assert.deepEqual(cookieRows(siteContent[locale].cookies.cookieTable, { google: false }).map((c) => c.name), ['session_token', 'two_factor'], locale);
+    // Google ile giriş kapalıyken oturum, 2FA ve bekleyen davet çerezi (K151); açıkken durum çerezi de (test/google.test.ts).
+    assert.deepEqual(cookieRows(siteContent[locale].cookies.cookieTable, { google: false }).map((c) => c.name), ['session_token', 'two_factor', 'accrora_invite'], locale);
   }
   const auth = await readFile(new URL('apps/api/src/auth.ts', repo), 'utf8');
   assert.match(auth, /cookieCache: \{ enabled: false \}/, 'no session_data cookie');

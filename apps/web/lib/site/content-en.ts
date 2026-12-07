@@ -572,7 +572,7 @@ export const en: SiteContent = {
   cookies: {
     title: 'Cookie notice',
     description: 'Accrora uses only cookies that are strictly necessary for signing in; there are no analytics, advertising or third-party cookies.',
-    updated: '2026-11-29',
+    updated: '2026-12-07',
     intro: [
       'Accrora uses only the cookies that are strictly necessary for you to sign in. The marketing pages set no cookies. We use no analytics, advertising or third-party cookies.',
     ],
@@ -588,7 +588,7 @@ export const en: SiteContent = {
         id: 'consent',
         heading: 'Why we do not ask for consent',
         body: [
-          'These cookies are strictly necessary to provide the service you asked for (signing in and staying signed in). Strictly necessary cookies do not require consent, so we do not show a cookie banner. You can block cookies in your browser, but then you cannot sign in.',
+          'These cookies are strictly necessary to provide the service you asked for (signing in, staying signed in and accepting an invitation). Strictly necessary cookies do not require consent, so we do not show a cookie banner. You can block cookies in your browser, but then you cannot sign in.',
           'If we ever add a cookie that is not strictly necessary, we will ask for your consent first and update this notice.',
         ],
       },
@@ -598,6 +598,7 @@ export const en: SiteContent = {
       { name: 'session_token', purpose: 'Remembers that you are signed in (session).', duration: '7 days; renewed while you use it, removed when you sign out' },
       { name: 'two_factor', purpose: 'If two-factor authentication is on, remembers the first step of sign-in until the second step is completed.', duration: '10 minutes' },
       { name: 'state', requires: 'google', purpose: 'Only during sign-in with Google: links Google’s answer to this browser, so that a sign-in started elsewhere cannot be completed here (CSRF protection).', duration: '5 minutes; deleted when you come back from Google' },
+      { name: 'accrora_invite', purpose: 'Only while you accept an invitation: remembers your invitation, encrypted, while you sign up, verify your email or sign in with Google, so you do not have to open the invitation link again. Scripts in the browser cannot read it, and it is sent to the server only for invitation requests.', duration: 'At most 1 hour; deleted when the invitation is accepted, when it is no longer valid, or when you sign in with a different account' },
     ],
   },
 };

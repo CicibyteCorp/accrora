@@ -60,3 +60,26 @@ test('the token is handed to the server once (hold cookie) and survives a full r
   assert.match(list, /previewInvitation\(\)/);
   assert.match(list, /invitations\/accept/);
 });
+
+test('the cookie notice lists the pending invitation cookie (founder-approved text, 2026-12-07)', async () => {
+  const { siteContent } = await import('../lib/site/content.ts');
+  const tr = siteContent.tr.cookies;
+  const en = siteContent.en.cookies;
+  for (const c of [tr, en]) {
+    const names = c.cookieTable.map((r: { name: string }) => r.name);
+    assert.equal(names[names.indexOf('state') + 1], 'accrora_invite', 'right after the state row');
+    assert.equal(c.updated, '2026-12-07');
+  }
+  const trRow = tr.cookieTable.find((r: { name: string }) => r.name === 'accrora_invite')!;
+  assert.match(trRow.purpose, /^Yalnız bir daveti kabul ederken: davetinizi/);
+  assert.match(trRow.purpose, /şifreli olarak hatırlar/);
+  assert.match(trRow.purpose, /Tarayıcıdaki kodlar okuyamaz/);
+  assert.match(trRow.duration, /^En çok 1 saat;/);
+  const enRow = en.cookieTable.find((r: { name: string }) => r.name === 'accrora_invite')!;
+  assert.match(enRow.purpose, /^Only while you accept an invitation: remembers your invitation, encrypted/);
+  assert.match(enRow.purpose, /Scripts in the browser cannot read it/);
+  assert.match(enRow.duration, /^At most 1 hour;/);
+  const consent = (c: typeof tr) => JSON.stringify(c);
+  assert.match(consent(tr), /\(giriş yapmak, oturumunuzu sürdürmek ve bir daveti kabul etmek\)/);
+  assert.match(consent(en), /\(signing in, staying signed in and accepting an invitation\)/);
+});
