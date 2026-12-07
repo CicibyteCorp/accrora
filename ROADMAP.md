@@ -573,5 +573,6 @@ Kararlar K179–K186, kurallar A33–A37, migrasyon `0034_multi_currency`. Defte
 - [x] Hesap para birimi (kasa/banka, kredi kartı), hesap defterinde yabancı bakiye (K184)
 - [x] Gerçekleşmemiş kur farkı: raporlarda "Kur farkı" sekmesi, girilen kurla, kayda alınmaz (K186)
 - [x] Arayüz TR/EN: fatura/belge formunda para birimi ve kur, ana para birimi karşılığı; ödeme günü kuru ve kur farkı; defter ayarlarında kur farkı hesabı; hesap formunda para birimi
+- [x] Doğrulama: önce-başarısız commit `c45ab0e` (API 15/15 ve çekirdek fx dosyası 1/1 başarısız — dosya yüklenemedi; Playwright 4/4 başarısız). Tam koşu (SMOKE+E2E, `a1e01b6`): core 78, i18n 6, api-client 9, web 132, api 801 — hepsi geçti; duman ve site duman (4396) geçti; Playwright 159 geçti, 5 atlandı; axe 0, 375 px yatay kaydırma yok. Mutasyon 5/5 yakalandı (yarım çifte yuvarlama, ödemede faturayı yeniden çevirme, kapanışta kalan yok, kur farkı satırının işareti, eskimiş taşıma denetimi yok)
 - [ ] Kurucu kararı bekleyenler: yabancı para hesabının açılış bakiyesi (elle yevmiyede yabancı para satırı); dönem sonu yeniden değerleme kaydı; site SSS/"bugün olmayanlar" metni ve rehber (taslak raporda)
 - [ ] `main`'e birleştirme (kurucu onayı; önce G3)
