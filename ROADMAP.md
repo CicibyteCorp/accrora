@@ -352,7 +352,8 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [x] Hesap silme sayfası `/tr/account-deletion`, `/en/account-deletion` (kurucu onaylı metin; 2026-12-07: web 125, api 707, site duman 4224, Playwright 139 geçti / 5 atlandı)
 - [x] Play Console (2026-12-07, kurucu onayıyla): mağaza girişi kaydedildi, içerik derecelendirme (IARC), tacir beyanı + koşullar adresi, üretimde 178 ülke/bölge, sürüm notu; veri güvenliği yanıtları girildi (**taslak**, hedef kitle bekliyor)
 - [x] AAB yüklendi (kurucu), sürüm notları TR/EN, üretim sürümü kaydedildi (2026-12-07); yayın özetinde 11 değişiklik bekliyor
-- [ ] Kurucu: inceleyici hesabı ve oturum açma bilgileri. Sonra: hedef kitle (18+), veri güvenliğini kaydetme, incelemeye gönderme (şu an engelleyen iki sorun bunlar)
+- [x] İnceleyici demo hesabı (`scripts/mobile/demo-account.ps1`; parola depoda ve günlükte yok), oturum açma bilgileri, hedef kitle 18+, veri güvenliği kaydedildi
+- [x] 2026-12-07: 13 değişiklik Google incelemesine gönderildi (üretim, 1.0.0, 178 ülke/bölge; yönetilen yayınlama kapalı: onaylanınca kendiliğinden yayına çıkar). Onay ve yayın **henüz yok**
 - [ ] Gizlilik politikasına mobil cümleleri (kurucu onayı)
 
 Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. 
