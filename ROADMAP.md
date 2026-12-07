@@ -524,3 +524,9 @@ Kurucu onayı (2026-12-07, K170): sahip kendi profilini siler (K168, migrasyon `
 kilit kullanıcıya bağlı ayrı kayıtta, silip yeniden açmak kilidi aşmaz (K169); gizlilik politikasına rehber bölümü eklendi
 (onaylı iki değişiklikle); iletişim bilgileri arama motorlarına açılmaz. Sahiplik devri önerisi (K162) uygulanmadı.
 
+
+## G2 muhasebeci ve mali müşavir — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `9a291cc`: yayımlanmamış profil görünmez; başkasının profili değiştirilemez/silinemez; herkese açık liste hesap kimliği sızdırmaz; bozuk girdi 400; üyelik bitince müşteri paneli kaydı düşer; yönetici kilidi silip yeniden açmayla aşılamaz; tam koşu (API 742, web 132, Playwright 147/5 atlandı). Gizlilik bölümü, profil silme ve dizinlememe kurucu onaylı (K170); migrasyon 0029–0031
+- [ ] Gerçek hesapla canlıda rehber ve yönetici kilidi denenmedi
+- [ ] Sahiplik devri (K162) kurucuya sorulacak
