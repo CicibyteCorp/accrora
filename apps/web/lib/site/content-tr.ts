@@ -303,6 +303,21 @@ export const tr: SiteContent = {
       'Accrora vergi veya hukuk danışmanlığı vermez; bu tür sorular için mali müşavirinize veya avukatınıza danışın.',
     ],
   },
+  accountDeletion: {
+    title: 'Accrora hesabını silme',
+    description: 'Accrora hesabınızın silinmesini nasıl isteyeceğiniz.',
+    updated: '2026-12-07',
+    intro: [
+      `Hesabınızı silmek için uygulamadan istek açın veya ${c.email} adresine yazın. 30 gün içinde yanıtlarız. Kesinleşmiş muhasebe kayıtları saklanır.`,
+    ],
+    sections: [
+      {
+        id: 'in-app',
+        heading: 'Uygulamadan istek açma',
+        body: ['Mobil uygulamada: Diğer → Güvenlik → Silme talebi gönder.'],
+      },
+    ],
+  },
   privacy: {
     title: 'Gizlilik politikası',
     description: 'Accrora gizlilik politikası: hangi kişisel verileri hangi amaçla ve hukuki sebeple işlediğimiz, ne kadar sakladığımız, kimlerle paylaştığımız ve haklarınız (KVKK ve GDPR).',

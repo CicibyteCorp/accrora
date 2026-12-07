@@ -303,6 +303,21 @@ export const en: SiteContent = {
       'Accrora does not give tax or legal advice; for such questions please consult your accountant or lawyer.',
     ],
   },
+  accountDeletion: {
+    title: 'Delete your Accrora account',
+    description: 'How to ask for your Accrora account to be deleted.',
+    updated: '2026-12-07',
+    intro: [
+      `To delete your account, open a request in the app or write to ${c.email}. We reply within 30 days. Posted accounting records are kept.`,
+    ],
+    sections: [
+      {
+        id: 'in-app',
+        heading: 'Opening a request in the app',
+        body: ['In the mobile app: More → Security → Send deletion request.'],
+      },
+    ],
+  },
   privacy: {
     title: 'Privacy policy',
     description: 'Accrora privacy policy: which personal data we process, for what purposes and on which legal bases, how long we keep it, who we share it with and your rights (GDPR and KVKK).',
