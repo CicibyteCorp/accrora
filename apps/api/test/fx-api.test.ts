@@ -55,19 +55,15 @@ async function entryLines(entryId: string) {
        from journal_line l join account a on a.id = l.account_id where l.entry_id = $1 order by l.line_no`, [entryId]);
   return r.rows.map((x) => [x.code, x.amount, x.txc, x.txa]);
 }
-async function balance(accountId: string) {
-  const r = await db.owner.query<{ s: string }>(
-    `select coalesce(sum(l.amount_minor), 0)::text as s from journal_line l join journal_entry j on j.id = l.entry_id
-      where l.account_id = $1 and j.status = 'posted'`, [accountId]);
-  return r.rows[0]!.s;
-}
 async function controlBalanceOf(invoiceId: string) {
-  // Faturanın kontrol hesabındaki kendisine ait kesinleşmiş satırlar (fatura, tahsilat, dekont): TRY ve belge para birimi.
+  // Faturanın kontrol hesabındaki kendisine ait kesinleşmiş satırlar (fatura, tahsilat, dekont, tahsilat iptali): TRY ve belge para birimi.
   const r = await db.owner.query<{ base: string; tx: string }>(`
     with src as (
       select i.id as invoice_id, i.journal_entry_id as entry_id, i.control_account_id as control from invoice i where i.id = $1
       union all select p.invoice_id, p.journal_entry_id, i.control_account_id from payment p join invoice i on i.id = p.invoice_id where p.invoice_id = $1
-      union all select c.original_invoice_id, c.journal_entry_id, c.control_account_id from invoice c where c.original_invoice_id = $1)
+      union all select c.original_invoice_id, c.journal_entry_id, c.control_account_id from invoice c where c.original_invoice_id = $1
+      union all select p.invoice_id, v.reversal_entry_id, i.control_account_id from document_void v
+                  join payment p on p.id = v.payment_id join invoice i on i.id = p.invoice_id where p.invoice_id = $1)
     select coalesce(sum(l.amount_minor), 0)::text as base, coalesce(sum(l.tx_amount_minor), 0)::text as tx
       from src s join journal_entry j on j.id = s.entry_id and j.status = 'posted'
       join journal_line l on l.entry_id = j.id and l.account_id = s.control`, [invoiceId]);

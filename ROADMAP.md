@@ -561,3 +561,17 @@ Kurucu onaylı kapsam (güvencelerle). Kararlar K172–K178, kurallar A27–A32,
 - [x] Doğrulama: önce-başarısız commit `8d9e2e7` (API+core 14/14 başarısız: 12 eşzamanlılık + 2 dosya yüklenemedi; Playwright 4/4 başarısız). Tam koşu (SMOKE+E2E, main `2bcc22f` birleştirildikten sonra): core 71, i18n 6, api-client 8+1=9, web 132, api 786 — hepsi geçti; duman ve site duman (4396) geçti; Playwright 155 geçti, 5 atlandı; axe 0, 375 px yatay kaydırma yok. Mutasyon 4/4 yakalandı (yarım çifte, tarihsiz sürüm seçimi, arşiv koruması yok, ters kaydın asıl kaynağı yok)
 - [ ] Kurucu kararı bekleyenler: muhasebeci rolünün oran yönetmesi; site/rehber/kullanım metinlerindeki "vergi otomatik hesaplanmaz" cümlelerinin güncellenmesi (taslak raporda)
 - [ ] `main`'e birleştirme (kurucu onayı)
+
+## G4 — Çoklu para birimi (dal `g4-multicurrency`, `g3-tax` `a5276d0` üzerine; birleştirilmedi)
+
+Kararlar K179–K186, kurallar A33–A37, migrasyon `0034_multi_currency`. Defter ana para biriminde kalır (K6); tek kayıt yolu
+(K38, A25) değişmez. Dış kur servisi ve otomatik kur yok.
+
+- [x] Belge para birimi: satış faturası, dekont, tedarikçi faturası, tahsilat/ödeme, gelir/gider belgesi; elle girilen kur (kesin ondalık metin), belgeye sabitlenir (K180, K185)
+- [x] Çevrim tek yerde (`packages/core/src/fx.ts`): satır başına, yarım yukarı (sıfırdan uzağa, G3 ile aynı); veritabanı yalnız sınırı denetler (K181)
+- [x] Gerçekleşen kur farkı: tahsilat/ödemede ve dekontta; kısmi uygulama payını, kapanış kalanını taşır, kontrol hesabı ana para biriminde sıfıra iner; fark kur farkı hesabına (K182, K183)
+- [x] Hesap para birimi (kasa/banka, kredi kartı), hesap defterinde yabancı bakiye (K184)
+- [x] Gerçekleşmemiş kur farkı: raporlarda "Kur farkı" sekmesi, girilen kurla, kayda alınmaz (K186)
+- [x] Arayüz TR/EN: fatura/belge formunda para birimi ve kur, ana para birimi karşılığı; ödeme günü kuru ve kur farkı; defter ayarlarında kur farkı hesabı; hesap formunda para birimi
+- [ ] Kurucu kararı bekleyenler: yabancı para hesabının açılış bakiyesi (elle yevmiyede yabancı para satırı); dönem sonu yeniden değerleme kaydı; site SSS/"bugün olmayanlar" metni ve rehber (taslak raporda)
+- [ ] `main`'e birleştirme (kurucu onayı; önce G3)

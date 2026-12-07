@@ -35,6 +35,11 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A30 | Kullanıcı vergi tutarını değiştirebilir; hesaplanan tutar saklanır ve fark "elle değiştirildi" olarak görünür; elle vergi satırı (A23) yanında çalışır | — | G3 (0033) |
 | A31 | Vergili belgenin muhasebe etkisi tek yoldan (K38, A18): net gelir/gidere, vergi oranın vergi hesabına, brüt alacak/borç veya kasa/bankaya; satırları veritabanı belgeden üretir | — | G3 (0033) |
 | A32 | Vergi özeti yalnız defterden üretilir (A15): oran ve dönem başına tahsil edilen / ödenen; vergi hesaplarının defter hareketi ve defterle fark her zaman gösterilir | — | G3 (rapor) |
+| A33 | Belge kendi para biriminde olabilir, defter ana para biriminde kalır. Kur elle girilen kesin ondalıktır (1 belge birimi = kur × ana birim); ana para birimindeki belgede kur yoktur. Ana tutar tek kuralla çekirdekte hesaplanır (`packages/core/src/fx.ts`): satır başına, yarım yukarı (sıfırdan uzağa); veritabanı saklanan ana tutarın çevrimden en çok yarım birim uzak olduğunu denetler | G4 | G4 (0034) |
+| A34 | Yabancı para faturasına uygulanan tahsilat/ödeme/dekont, faturadan ana tutar taşır: kısmi uygulama payı kadar, açık bakiyeyi kapatan kalanın tamamını; kapanmış faturanın kontrol hesabı ana para biriminde tam sıfırdır. Taşınan ile uygulamanın kendi ana tutarı arasındaki fark ayrı kur farkı satırıdır (A7) | G4 | G4 (0034) |
+| A35 | Gerçekleşen kur farkı yalnız defter ayarlarında seçilen kur farkı hesabına (diğer gelir veya diğer gider) yazılır; hesap yoksa farklı kurlu uygulama reddedilir | — | G4 (0034) |
+| A36 | Kur belgeye sabitlenir: taslakta değişebilir ve görünür biçimde yeniden çevrilir; kesinleşmiş belgenin kuru ve ana tutarları değişmez (tablo sahibi dahil); sonraki uygulamalar ve raporlar belgeyi yeniden çevirmez | — | G4 (0034) |
+| A37 | Para birimli hesaba (yalnız kasa/banka ve kredi kartı) yalnız o para biriminde satır yazılır; ters kayıt işlem para birimi ve tutarıyla da aynadır. Gerçekleşmemiş kur farkı yalnız rapordur, kayda alınmaz | — | G4 (0034, rapor) |
 | A24 | Kesilmiş satış faturası ve dekontun satıcı ve alıcı bilgileri kesim anında belgeye sabitlenir; sonradan profil veya kişi değişse de belge (PDF) değişmez | — | M4 (0016) |
 | A25 | Belgeye (fatura, ödeme, iptal, M3 belgesi) bağlı kaydın başlığı ve satırları yalnız belgeden üretilir; genel yevmiyeden düzenlenemez ve silinemez | — | M4 (0016) |
 | A26 | Fatura iptali, faturaya uygulanmış kayıtların ve onların iptallerinin en son tarihinden önce olamaz | — | M4 (0016) |
@@ -78,3 +83,13 @@ G3 kuralları `apps/api/drizzle/0033_tax_rates.sql` ile zorlanır. Testler (adla
 | A28 | `tax-api.test.ts` "A28 …" (yeni sürüm sonrası kesinleşmiş ve taslak belge, sürüm sırası, değişmezlik tablo sahibine karşı, arşiv), `tax-concurrency.test.ts` (iki gerçek bağlantı; RC, RR, SER: kesinleştirme sırasında sürüm, aynı tarihe iki sürüm, arşiv ile satır yazımı) |
 | A29–A31 | `tax-api.test.ts` "A29–A31 …" (satır başına görünür vergi ve kayıt bölünmesi, geçersiz kılma, elle satır yanında, tedarikçi faturası, dahil/hariç belge, JPY ve KWD) |
 | A32 | `tax-api.test.ts` "A32 …" (iptal, dönem dışı, taslak, elle satır; mizanla eşitlik; CSV K43) |
+
+G4 kuralları `apps/api/drizzle/0034_multi_currency.sql` ile zorlanır. Testler (adları kural numarasıyla başlar):
+
+| Kural | Test |
+|---|---|
+| A33 | `packages/core/test/fx.test.ts` (elle hesaplanmış USD/TRY/JPY/KWD, yarım yukarı ve negatif, kur biçimi), `fx-api.test.ts` "A33 …" (satır başına çevrim, kur doğrulaması, veritabanı sınır denetimi, gelir/gider belgesi) |
+| A34 | `fx.test.ts` "A34 …", `fx-api.test.ts` "A34 …" (kazanç, kayıp, kısmi + kapanış, dekont, iptal aynası, eskimiş taşıma 409 ve yeniden gönderme) |
+| A35 | `fx-api.test.ts` "A35 …" ve "without an exchange difference account …" |
+| A36 | `fx-api.test.ts` "A36 …" (taslakta yeniden çevrim, kesinleşmiş belge tablo sahibine karşı) |
+| A37 | `fx-api.test.ts` "A37 …" (para birimli hesap, elle yevmiye reddi, değişmez para birimi; gerçekleşmemiş kur farkı raporu kayıt atmaz) |
