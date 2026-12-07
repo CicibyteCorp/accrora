@@ -541,3 +541,9 @@ kilit kullanıcıya bağlı ayrı kayıtta, silip yeniden açmak kilidi aşmaz (
 - [x] Bağımsız doğrulama `9a291cc`: yayımlanmamış profil görünmez; başkasının profili değiştirilemez/silinemez; herkese açık liste hesap kimliği sızdırmaz; bozuk girdi 400; üyelik bitince müşteri paneli kaydı düşer; yönetici kilidi silip yeniden açmayla aşılamaz; tam koşu (API 742, web 132, Playwright 147/5 atlandı). Gizlilik bölümü, profil silme ve dizinlememe kurucu onaylı (K170); migrasyon 0029–0031
 - [ ] Gerçek hesapla canlıda rehber ve yönetici kilidi denenmedi
 - [ ] Sahiplik devri (K162) kurucuya sorulacak
+
+## Sahiplik devri — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `ebcd7a1`: sahip daveti ve rol değişikliğiyle sahip atama yok; başka kiracı/üye/oturumsuz reddedilir; 2FA kod tahmini sınırlanır; devir ile üye silme yarışında tek sahip kalır; tam koşu (API 757, web 132, Playwright 151/5 atlandı). Migrasyon 0032; kurulum öncesi canlıda iki sahipli organizasyon yoktu
+- [ ] Gerçek hesapla canlıda devir denenmedi
+- [ ] Yalnız Google ile giren sahip önce parola belirlemek zorunda (kurucuya soruldu)
