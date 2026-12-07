@@ -1,4 +1,4 @@
-// G2 muhasebeci ve mali müşavir (DECISIONS K153–K160), masaüstü ve mobil:
+// G2 muhasebeci ve mali müşavir (DECISIONS K156–K163), masaüstü ve mobil:
 //  - kayıt formunda kullanıcı türü seçimi (kendi işletmem / muhasebeci / mali müşavir); tür yetki vermez notu
 //  - müşteri paneli: yalnız üye olunan organizasyonlar, rol, onay bekleyen sayısı; yeni müşteri organizasyonu
 //  - profil düzenleme ve açık rızayla yayın; herkese açık rehber listesi, süzgeçler, "doğrulanmamıştır" işareti,

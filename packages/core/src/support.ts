@@ -39,12 +39,12 @@ export function isSupportStatus(value: unknown): value is SupportStatus {
 }
 
 /**
- * Düzeltme referansı: "Bu kural yanlış mı?" için `rule:`, "Bu rehber yanlış/eksik mi?" için `guide:` (K141) + küçük harf,
+ * Düzeltme referansı: "Bu kural yanlış mı?" için `rule:`, "Bu rehber yanlış/eksik mi?" için `guide:` (K141), rehberdeki "Bildir" için `directory:` (K160) + küçük harf,
  * rakam, nokta, alt çizgi, tire; harf/rakamla başlar ve biter, art arda nokta yok, en çok 64 karakter. Veritabanındaki
- * CHECK aynı desendir (0025).
+ * CHECK aynı desendir (0026).
  */
-export const SUPPORT_REF_PATTERN = /^(?:rule|guide):[a-z0-9](?:[a-z0-9_-]|\.(?!\.)){0,63}(?<![._-])$/;
-export const SUPPORT_REF_SQL = '^(rule|guide):[a-z0-9]([a-z0-9_.-]{0,62}[a-z0-9])?$';
+export const SUPPORT_REF_PATTERN = /^(?:rule|guide|directory):[a-z0-9](?:[a-z0-9_-]|\.(?!\.)){0,63}(?<![._-])$/;
+export const SUPPORT_REF_SQL = '^(rule|guide|directory):[a-z0-9]([a-z0-9_.-]{0,62}[a-z0-9])?$';
 
 export function isSupportRef(value: unknown): value is string {
   return typeof value === 'string' && value.length <= 70 && SUPPORT_REF_PATTERN.test(value) && !value.includes('..');

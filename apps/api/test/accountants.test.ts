@@ -1,4 +1,4 @@
-// G2 muhasebeci ve mali müşavir (DECISIONS K153–K160):
+// G2 muhasebeci ve mali müşavir (DECISIONS K156–K163):
 //  - kullanıcı türü (kendi işletmem / muhasebeci / mali müşavir) kayıtta veya sonra seçilir; HİÇBİR yetki vermez,
 //    yetki yalnız organizasyon üyeliğinin rolünden gelir
 //  - müşteri paneli yalnız kullanıcının üye olduğu organizasyonları gösterir; onay bekleyen sayısı RLS'nin gösterdiğiyle aynı
@@ -70,7 +70,7 @@ after(async () => {
   await db?.close();
 });
 
-describe('account type (K153)', () => {
+describe('account type (K156)', () => {
   test('the type chosen at sign-up is stored on the user and returned by /v1/me', async () => {
     assert.equal((await pro.get('/v1/me')).json().user.accountType, 'accountant');
     assert.equal((await viewerPro.get('/v1/me')).json().user.accountType, 'advisor');
@@ -137,7 +137,7 @@ describe('account type (K153)', () => {
   });
 });
 
-describe('client panel (K154)', () => {
+describe('client panel (K157)', () => {
   test('lists exactly the organizations the user is a member of, with name, country, currency, role', async () => {
     const r = await pro.get('/v1/me/clients');
     assert.equal(r.statusCode, 200, r.body);
@@ -209,7 +209,7 @@ describe('client panel (K154)', () => {
   });
 });
 
-describe('directory (K155–K158)', () => {
+describe('directory (K158–K161)', () => {
   let entryId: string;
 
   test('nothing is listed before an explicit publish; saving a profile does not publish it', async () => {
@@ -261,8 +261,8 @@ describe('directory (K155–K158)', () => {
     const anon = new Session(t, nextIp());
     assert.equal((await anon.get('/v1/directory')).json().items.some((e: { id: string }) => e.id === entryId), false);
     const mine = await pro.get('/v1/directory/me');
-    assert.equal(mine.json().published, false);
-    assert.equal(mine.json().displayName, 'Ayşe Defter', 'data kept');
+    assert.equal(mine.json().profile.published, false);
+    assert.equal(mine.json().profile.displayName, 'Ayşe Defter', 'data kept');
     const raw = await db.owner.query('select count(*)::int as n from app.directory_profile where id = $1', [entryId]);
     assert.equal(raw.rows[0].n, 1);
     assert.equal((await pro.post('/v1/directory/me/publish', {})).statusCode, 200);

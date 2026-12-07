@@ -489,3 +489,11 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 
 - [x] Bağımsız doğrulama `22dca47` + yalnız metin farkı `09364bf`: önizleme e-posta/şirket kimliği sızdırmaz; yanlış hesap kabul edemez; köken ve sorgu dizesi reddi; değiştirilmiş çerez reddi; iptal edilmiş davet yalnız durum; 60 denemeden sonra 429; tam koşu (API 684, web 123, Playwright 139). Çerez bildirimi metni (accrora_invite) kurucu onaylı; migrasyon 0028 (yalnız işlev)
 - [ ] Gerçek hesapla canlıda davet akışı denenmedi
+## G2 — Muhasebeci ve mali müşavir (dal `g2-accountants-v2`, main `9c9c763` üzerine; birleştirilmedi)
+
+K156–K163, migrasyon `0029_accountants`. Kullanıcı türü (kayıtta / ilk açılışta / ayarlarda; yetki vermez), müşteri paneli
+(`/clients`: üyelikler, rol, onayınızı bekleyen, son etkinlik), muhasebeci/mali müşavir rehberi (`/directory`, açık rızayla yayın,
+yayından kaldırma, süzgeçler, "Bilgiler doğrulanmamıştır", "Bildir" → `directory:` referansı), bozuk yüzde kodlu adres 400.
+Açık sorular: profil silme (K161), sahiplik devri önerisi (K162), rehber girişlerinin arama motorunda görünmesi (K159),
+gizlilik metni taslağı (yayımlanmadı, kurucu onayı bekliyor).
+

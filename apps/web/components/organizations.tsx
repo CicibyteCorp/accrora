@@ -13,6 +13,7 @@ import { AppIcon } from './app/icons.tsx';
 import { OrgAvatar } from './app/org-avatar.tsx';
 import { EmptyState, PageHead } from './app/ui.tsx';
 import { addressPayload, emptyAddress, RegionFields, type RegionValues } from './region-fields.tsx';
+import { AccountTypePrompt } from './account-type-prompt.tsx';
 
 function regionName(locale: Locale, country: string | null): string | null {
   if (!country) return null;
@@ -49,6 +50,17 @@ export function Organizations({ locale }: { locale: Locale }) {
       if (p.status === 'pending' && p.account.signedIn && p.account.emailMatches) router.replace(`/${locale}/invitations/accept`);
     }, () => undefined);
   }, [locale, router]);
+
+  // Müşteri panelindeki "Yeni müşteri organizasyonu" (K157) aynı pencereyi açar: /organizations?new=1. Pencere sayfa
+  // yüklenince bir kez açılır; parametre adresten kaldırılır (geri/yenile tekrar açmaz).
+  useEffect(() => {
+    if (!orgs || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    if (url.searchParams.get('new') !== '1') return;
+    url.searchParams.delete('new');
+    window.history.replaceState(null, '', url.pathname + url.search + url.hash);
+    openDialog();
+  }, [orgs]);
 
   function openDialog() {
     setRegion(initial);
@@ -90,6 +102,7 @@ export function Organizations({ locale }: { locale: Locale }) {
           </button>
         )}
       />
+      <AccountTypePrompt locale={locale} />
       {error && <p className="error" role="alert">{error}</p>}
       {orgs && orgs.length === 0 && <EmptyState icon="orgs" text={t(locale, 'org.list.empty')} />}
       {orgs && orgs.length > 0 && (

@@ -1,4 +1,4 @@
-// G2 (DECISIONS K153–K160), web tarafı:
+// G2 (DECISIONS K156–K163), web tarafı:
 //  - rehber (dizin) sayfası herkese açık site sayfasıdır: üretimde dizinlenir (K81/K143 kuralı), robots.txt ve site
 //    haritasında; üretim dışında noindex
 //  - "Bildir" bağlantısı düzeltme türünde directory:<kimlik> referanslı yeni talep formu

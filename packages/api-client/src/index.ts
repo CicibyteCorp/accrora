@@ -56,6 +56,11 @@ import {
   CreatedInvitation,
   Invitation,
   Me,
+  ClientList,
+  DirectoryList,
+  MyDirectoryProfile,
+  type UserType,
+  type SaveDirectoryProfileBody,
   SessionList,
   Member,
   Organization,
@@ -126,6 +131,16 @@ export function createClient(options: ClientOptions) {
     revokeSession: (sessionId: string) => call(z.object({ ok: z.literal(true), current: z.boolean() }), 'DELETE', `/v1/me/sessions/${encodeURIComponent(sessionId)}`),
     revokeOtherSessions: () => call(z.object({ ok: z.literal(true), revoked: z.number() }), 'POST', '/v1/me/sessions/revoke-others', {}),
     listOrganizations: () => call(z.array(Organization), 'GET', '/v1/organizations'),
+    /** K156: kullanıcı türü; yetki vermez. */
+    setAccountType: (accountType: UserType) => call(z.object({ accountType: z.string() }), 'PUT', '/v1/me/account-type', { accountType }),
+    /** K157: müşteri paneli. */
+    listClients: () => call(ClientList, 'GET', '/v1/me/clients'),
+    /** K158–K161: rehber. */
+    listDirectory: (query: Record<string, string>) => call(DirectoryList, 'GET', `/v1/directory${Object.keys(query).length ? `?${new URLSearchParams(query)}` : ''}`),
+    myDirectoryProfile: () => call(z.object({ profile: MyDirectoryProfile.nullable() }), 'GET', '/v1/directory/me'),
+    saveDirectoryProfile: (body: SaveDirectoryProfileBody) => call(MyDirectoryProfile, 'PUT', '/v1/directory/me', body),
+    publishDirectoryProfile: () => call(MyDirectoryProfile, 'POST', '/v1/directory/me/publish', {}),
+    unpublishDirectoryProfile: () => call(MyDirectoryProfile, 'POST', '/v1/directory/me/unpublish', {}),
     createOrganization: (body: CreateOrganizationBody) => call(Organization, 'POST', '/v1/organizations', body),
     getOrganization: (id: string) => call(Organization, 'GET', org(id)),
     updateOrganization: (id: string, body: UpdateOrganizationBody) => call(Organization, 'PATCH', org(id), body),

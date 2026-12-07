@@ -136,3 +136,14 @@ address { font-style: normal; }
 }
 .or-divider { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 0.9rem; }
 .or-divider::before, .or-divider::after { content: ""; flex: 1; border-top: 1px solid var(--border); }
+
+/* Kullanıcı türü seçimi (K156): kayıt formu, ilk açılış, hesap ayarları. */
+.za-account-type { border: 1px solid var(--border); border-radius: var(--radius); padding: 10px 14px; margin: 0; min-width: 0; display: grid; gap: 8px; }
+.za-account-type legend { font-weight: 600; padding: 0 4px; }
+.za-account-type label.check { display: flex; grid-template-columns: none; align-items: center; gap: 10px; }
+.zm .zm-auth-form .za-account-type input[type="radio"], .za-account-type input[type="radio"] { width: 20px; min-height: 20px; height: 20px; padding: 0; flex: 0 0 auto; margin: 0; }
+.za-account-type p { margin: 0; font-size: 0.85rem; }
+
+/* Müşteri paneli (K157): logo/baş harfler ve ad tek satırda. */
+.za-client-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.za-client-name a { overflow-wrap: anywhere; }

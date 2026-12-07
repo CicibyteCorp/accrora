@@ -259,7 +259,13 @@ describe('unauthenticated access', () => {
       assert.equal((await anon.request({ method: 'POST', url, payload: {} })).statusCode, 400, url);
       assert.equal((await anon.request({ method: 'POST', url, payload: { token: 'q'.repeat(43) } })).statusCode, 404, url);
     }
-    for (const route of registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/') && r.url !== '/v1/health' && r.url !== '/v1/auth/providers' && !previewRoutes.includes(r.url))) {
+    // Muhasebeci/mali müşavir rehberinin herkese açık listesi (K159) bilerek oturumsuzdur: yalnız yayınlanmış profiller,
+    // RLS oturumsuz bağlamda başka hiçbir satırı göstermez. Ayrıntılı kurallar test/accountants.test.ts'te.
+    const directory = await anon.get('/v1/directory');
+    assert.equal(directory.statusCode, 200);
+    assert.deepEqual(Object.keys(directory.json()).sort(), ['hasMore', 'items', 'page']);
+    for (const route of registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/') && r.url !== '/v1/health' && r.url !== '/v1/auth/providers' && !previewRoutes.includes(r.url)
+      && !(r.method === 'GET' && r.url === '/v1/directory'))) {
       const url = route.url.replace(':id', orgA).replace(':userId', 'x').replace(':invitationId', carolInvitationId)
         .replace(':accountId', ledgerIds.account).replace(':entryId', ledgerIds.entry)
         .replace(':contactId', ledgerIds.contact)

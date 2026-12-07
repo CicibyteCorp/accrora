@@ -14,7 +14,7 @@ const GUIDES = [
   'invoices-payments', 'reports-csv', 'data-export', 'import', 'team-roles', 'security-2fa', 'support-tickets',
 ];
 slugs.push('guides', ...GUIDES.map((g) => `guides/${g}`));
-// Muhasebeci ve mali müşavir rehberi (K155–K158): herkese açık site sayfası, aynı denetimler.
+// Muhasebeci ve mali müşavir rehberi (K158–K161): herkese açık site sayfası, aynı denetimler.
 slugs.push('directory');
 const FEATURES = [
   'ledger', 'chart-of-accounts', 'journal-approval', 'period-lock', 'contacts', 'income-expense-receipts',
@@ -203,7 +203,7 @@ for (const p of ['/tr/sign-in', '/en/sign-up', '/tr/organizations', '/en/account
   check(`${p} cache-control no-transform`, /\bno-transform\b/.test(r.headers.get('cache-control') ?? ''), `${r.status} ${r.headers.get('cache-control')}`);
 }
 check('unknown locale 404', (await fetch(dev + '/de/features')).status === 404);
-// Bozuk yüzde kodlu adres (K160): hiçbir sayfada 500 değil, 400.
+// Bozuk yüzde kodlu adres (K163): hiçbir sayfada 500 değil, 400.
 for (const p of ['/tr/privacy/%E0%A4%A', '/en/%E0%A4%A', '/tr/guides/%ZZ', '/%C0']) {
   const r = await fetch(dev + p, { redirect: 'manual' });
   check(`${p} malformed url 400`, r.status === 400, String(r.status));
