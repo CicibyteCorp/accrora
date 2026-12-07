@@ -63,8 +63,11 @@ test('number format detection: one format fits → chosen; both fit with differe
   assert.deepEqual(detectNumberFormat(['1.500', '2.250'], 'KWD'), { selected: null, candidates: ['dot', 'comma'], required: true });
   // Yalnız tam sayılar: iki biçim de aynı değeri verir; soru gerekmez.
   assert.deepEqual(detectNumberFormat(['100', '-25', ''], 'TRY'), { selected: 'dot', candidates: ['dot', 'comma'], required: false });
-  // Hiçbiri uymuyor: kullanıcı seçer, satır hataları seçimden sonra görünür.
-  assert.deepEqual(detectNumberFormat(['12.50', '1.234,56'], 'TRY'), { selected: null, candidates: [], required: true });
+  // Çoğunluk: hatalı satır biçimi değiştirmez; TR biçimi daha çok değeri okur, kalan satır hata olur.
+  assert.deepEqual(detectNumberFormat(['1.234,56', '-12,00', '12.50'], 'TRY'), { selected: 'comma', candidates: ['comma'], required: false });
+  // Eşit sayıda ve farklı değerler: kullanıcı seçer.
+  assert.deepEqual(detectNumberFormat(['12.50', '1.234,56'], 'TRY'), { selected: null, candidates: ['dot', 'comma'], required: true });
+  assert.deepEqual(detectNumberFormat(['x', ''], 'TRY'), { selected: null, candidates: [], required: true });
 });
 
 test('dates: dd.mm.yyyy, mm/dd/yyyy and yyyy-mm-dd; optional time; calendar checked', () => {
@@ -90,6 +93,8 @@ test('date format detection never guesses between day-first and month-first', ()
   // Gün = ay: iki biçim de aynı tarihi verir; soru gerekmez.
   assert.deepEqual(detectDateFormat(['05.05.2026', '12.12.2026']), { selected: 'dmy', candidates: ['dmy', 'mdy'], required: false });
   assert.deepEqual(detectDateFormat(['bad']), { selected: null, candidates: [], required: true });
+  // Tek bir satır günü 12'den büyükse gün önce okunur; geçersiz satır hata olarak kalır.
+  assert.deepEqual(detectDateFormat(['04.11.2026', '30.11.2026', '31.02.2026']), { selected: 'dmy', candidates: ['dmy'], required: false });
 });
 
 test('fingerprint ignores case, spacing and Unicode form of the description, not the amount or date', () => {

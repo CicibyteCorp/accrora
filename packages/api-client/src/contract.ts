@@ -896,11 +896,11 @@ export type ExportTicket = z.infer<typeof ExportTicket>;
 export const ExportGrant = z.object({ userId: z.string(), allowed: z.boolean() });
 
 // ---------------------------------------------------------------- içe aktarma (K134–K138)
-export const ImportKind = z.enum(['accounts', 'contacts']);
+export const ImportKind = z.enum(['accounts', 'contacts', 'bank_statement']);
 export type ImportKind = z.infer<typeof ImportKind>;
 export const ImportStatus = z.enum(['staged', 'applied', 'undone', 'expired']);
 export const ImportSummary = z.object({
-  id: z.string(), kind: ImportKind, status: ImportStatus, fileName: z.string(), rowCount: z.number(),
+  id: z.string(), kind: ImportKind, accountId: z.string().nullable().optional(), status: ImportStatus, fileName: z.string(), rowCount: z.number(),
   summary: z.record(z.string(), z.unknown()), createdAt: z.string(), expiresAt: z.string(),
   appliedAt: z.string().nullable(), undoneAt: z.string().nullable(),
 });
@@ -917,6 +917,86 @@ export const ImportPreview = z.object({
   items: z.array(z.object({ row: z.number(), action: z.enum(['create', 'skip']), reason: z.string().optional(), values: z.record(z.string(), z.unknown()) })),
 });
 export type ImportPreview = z.infer<typeof ImportPreview>;
+// ---------------------------------------------------------------- banka ekstresi ve mutabakat (M5, K201–K208)
+export const DateFormat = z.enum(['dmy', 'mdy', 'ymd']);
+export type DateFormat = z.infer<typeof DateFormat>;
+export const NumberFormat = z.enum(['dot', 'comma']);
+export type NumberFormat = z.infer<typeof NumberFormat>;
+export interface BankImportOptions { dateFormat?: DateFormat; numberFormat?: NumberFormat; invertSign?: boolean }
+const FormatDetection = <T extends z.ZodType>(f: T) => z.object({ selected: f.nullable(), candidates: z.array(f), required: z.boolean() });
+export const BankDuplicate = z.object({
+  row: z.number(), reason: z.enum(['possible_duplicate', 'duplicate_in_file']),
+  matches: z.array(z.object({ source: z.enum(['statement', 'file']), lineId: z.string().optional(), row: z.number().optional(), date: z.string(), amount: z.string(), description: z.string() })),
+});
+export type BankDuplicate = z.infer<typeof BankDuplicate>;
+export const BankPreviewInfo = z.object({
+  accountId: z.string(), currency: z.string(), reconciledThrough: z.string().nullable(),
+  dateFormat: FormatDetection(DateFormat), numberFormat: FormatDetection(NumberFormat), invertSign: z.boolean(),
+  duplicates: z.array(BankDuplicate),
+  totals: z.object({ moneyIn: z.string(), moneyOut: z.string(), net: z.string(), count: z.number() }),
+});
+export const BankImportPreview = ImportPreview.extend({ bank: BankPreviewInfo });
+export type BankImportPreview = z.infer<typeof BankImportPreview>;
+
+export const BankAccountSummary = z.object({
+  id: z.uuid(), code: z.string(), name: z.string(), subtype: z.string(), status: z.string(), currency: z.string(),
+  reconciledThrough: IsoDate.nullable(), lines: z.number(), unmatched: z.number(), lastLineDate: IsoDate.nullable(),
+});
+export type BankAccountSummary = z.infer<typeof BankAccountSummary>;
+export const BankLine = z.object({
+  id: z.uuid(), date: IsoDate, description: z.string(), amount: DecimalText, balance: DecimalText.nullable(), reference: z.string().nullable(),
+  row: z.number(), importBatchId: z.uuid(), matchId: z.uuid().nullable(), documentId: z.uuid().nullable(), documentStatus: z.string().nullable(),
+  duplicateReason: z.string().nullable(), locked: z.boolean(),
+});
+export type BankLine = z.infer<typeof BankLine>;
+export const BankLedgerLine = z.object({
+  id: z.uuid(), entryId: z.uuid(), entryNumber: z.string().nullable(), date: IsoDate, description: z.string(), amount: DecimalText,
+  matchId: z.uuid().nullable(), documentId: z.uuid().nullable(),
+});
+export type BankLedgerLine = z.infer<typeof BankLedgerLine>;
+export const BankSuggestion = z.object({
+  statementLineId: z.uuid(),
+  candidates: z.array(BankLedgerLine.omit({ id: true, matchId: true }).extend({ journalLineId: z.uuid(), dayDiff: z.number() })),
+});
+export type BankSuggestion = z.infer<typeof BankSuggestion>;
+export const BankMatchBody = z.object({
+  statementLineIds: z.array(z.uuid()).min(1).max(50),
+  journalLineIds: z.array(z.uuid()).min(1).max(50),
+  confirm: z.literal(true),
+}).strict();
+export const BankMatch = z.object({ id: z.uuid(), accountId: z.uuid(), status: z.enum(['active', 'removed']), statementLineIds: z.array(z.uuid()), journalLineIds: z.array(z.uuid()), amount: DecimalText });
+export type BankMatch = z.infer<typeof BankMatch>;
+export const BankLineDocumentBody = z.object({
+  categoryAccountId: z.uuid(),
+  contactId: z.uuid().optional(),
+  description: z.string().max(500).optional(),
+  exchangeRate: ExchangeRate.optional(),
+  confirm: z.literal(true),
+}).strict();
+export type BankLineDocumentBody = z.input<typeof BankLineDocumentBody>;
+export const BankLineDocument = z.object({ documentId: z.uuid(), entryId: z.uuid(), status: z.string(), matchId: z.uuid().nullable() });
+export const BankReconciliationView = z.object({
+  accountId: z.uuid(), currency: z.string(), date: IsoDate, reconciledThrough: IsoDate.nullable(), firstStatementDate: IsoDate.nullable(),
+  statementBalance: DecimalText, suggestedStatementBalance: DecimalText.nullable(),
+  openingBalance: DecimalText.nullable(), openingRequired: z.boolean(), suggestedOpeningBalance: DecimalText.nullable(),
+  ledgerBalance: DecimalText, difference: DecimalText,
+  unmatchedStatement: z.object({ count: z.number(), total: DecimalText, lines: z.array(z.object({ id: z.uuid(), date: IsoDate, description: z.string(), amount: DecimalText })) }),
+  outstandingLedger: z.object({ count: z.number(), total: DecimalText, lines: z.array(z.object({ id: z.uuid(), entryId: z.uuid(), entryNumber: z.string().nullable(), date: IsoDate, description: z.string(), amount: DecimalText })) }),
+  preStatementLedger: DecimalText, preStatementCount: z.number(),
+  unexplained: DecimalText.nullable(), blockers: z.array(z.string()), canLock: z.boolean(),
+});
+export type BankReconciliationView = z.infer<typeof BankReconciliationView>;
+export const BankReconcileBody = z.object({
+  statementDate: IsoDate, statementBalance: DecimalText, openingBalance: DecimalText.optional(), confirm: z.literal(true),
+}).strict();
+export const BankUnlockBody = z.object({ reason: z.string().trim().min(1).max(500) }).strict();
+export const BankReconciliation = z.object({
+  id: z.uuid(), accountId: z.uuid(), statementDate: IsoDate, statementBalance: DecimalText, openingBalance: DecimalText, ledgerBalance: DecimalText,
+  outstanding: DecimalText, currency: z.string(), status: z.enum(['locked', 'unlocked']), lockedBy: z.string(), lockedAt: z.string(),
+  unlockedBy: z.string().nullable(), unlockedAt: z.string().nullable(), unlockReason: z.string().nullable(),
+});
+export type BankReconciliation = z.infer<typeof BankReconciliation>;
+
 export const ImportApplied = z.object({ id: z.string(), status: z.literal('applied'), created: z.number(), skipped: z.number() });
 export const ImportUndone = z.object({ id: z.string(), status: z.literal('undone'), removed: z.number(), archived: z.number() });
 export type ImportMapping = Record<string, number | null>;

@@ -72,7 +72,7 @@ function positiveMinor(text: string, currency: string): bigint {
   }
 }
 
-export async function registerBookkeeping(app: FastifyInstance, options: BookkeepingOptions): Promise<void> {
+export async function registerBookkeeping(app: FastifyInstance, options: BookkeepingOptions) {
   const { db, inTenant, meta, ledger, store } = options;
   const guardUpload = uploadGuard({ scanner: options.scanner, quarantine: options.quarantine, inTenant, meta });
   const base = '/v1/organizations/:id';
@@ -281,20 +281,19 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
     return view ? reply.status(200).send(view) : null;
   }
 
-  app.post(`${base}/documents`, async (request, reply) => {
-    let key: string | undefined;
-    let hash = '';
-    try {
-      const result = await inTenant(request, 'ledger.write', async (tx, ctx) => {
-        const body = parse(CreateDocumentBody, request.body);
-        key = body.idempotencyKey;
-        hash = ledger.requestHash({ ...body, idempotencyKey: undefined });
+  /**
+   * Belge oluşturmanın tek yolu (K38): uç nokta ve banka satırından kayıt (M5, K205) bunu çağırır. `body` doğrulanmış
+   * CreateDocumentBody'dir; `post` verilirse aynı işlemde kesinleştirilir (dört göz açıksa veritabanı reddeder).
+   */
+  async function createDocumentInTx(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, body: z.output<typeof CreateDocumentBody>,
+    key: string | undefined, hash: string): Promise<{ status: number; view: Awaited<ReturnType<typeof documentView>>; documentId: string; entryId: string }> {
         if (key) {
           const [existing] = await tx.select({ id: ledgerDocument.id, hash: ledgerDocument.requestHash }).from(ledgerDocument)
             .where(and(eq(ledgerDocument.tenantId, ctx.tenantId), eq(ledgerDocument.idempotencyKey, key)));
           if (existing) {
             if (existing.hash !== hash) throw new HttpError(409, 'idempotency_conflict', 'this idempotency key was used with a different request');
-            return { status: 200, view: await documentView(tx, ctx.tenantId, existing.id) };
+            const view = await documentView(tx, ctx.tenantId, existing.id);
+            return { status: 200, view, documentId: existing.id, entryId: view.journalEntryId };
           }
         }
         const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
@@ -323,7 +322,18 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
         // Kaydın satırları belgeden veritabanı tetikleyicisince üretilir (0016, A25).
         await doAudit(tx, request, ctx, `document.created`, 'document', docId, { kind: body.kind });
         if (body.post) await ledger.setEntryStatus(tx, request, ctx, entryId, 'posted', 'journal.posted', true);
-        return { status: 201, view: await documentView(tx, ctx.tenantId, docId) };
+        return { status: 201, view: await documentView(tx, ctx.tenantId, docId), documentId: docId, entryId };
+  }
+
+  app.post(`${base}/documents`, async (request, reply) => {
+    let key: string | undefined;
+    let hash = '';
+    try {
+      const result = await inTenant(request, 'ledger.write', async (tx, ctx) => {
+        const body = parse(CreateDocumentBody, request.body);
+        key = body.idempotencyKey;
+        hash = ledger.requestHash({ ...body, idempotencyKey: undefined });
+        return createDocumentInTx(tx, request, ctx, body, key, hash);
       });
       return reply.status(result.status).send(result.view);
     } catch (error) {
@@ -524,4 +534,6 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
       .header('cross-origin-resource-policy', 'same-origin')
       .send(data);
   });
+
+  return { createDocumentInTx, documentView };
 }

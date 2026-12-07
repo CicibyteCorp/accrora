@@ -60,7 +60,7 @@ const STATEMENT = ['İşlem Tarihi;Açıklama;Tutar;Bakiye', '04.11.2026;EFT AHM
 
 const TEXT = {
   tr: { entry: 'Banka mutabakatını aç', title: 'Banka mutabakatı', format: '1.234,56', applied: 'Tamamlandı: 2 kayıt aktarıldı, 0 atlandı.', locked: 'Kilitli' },
-  en: { entry: 'Open bank reconciliation', title: 'Bank reconciliation', format: '1,234.56', applied: 'Done: 2 records imported, 0 skipped.', locked: 'Locked' },
+  en: { entry: 'Open bank reconciliation', title: 'Bank reconciliation', format: '1.234,56', applied: 'Done: 2 records imported, 0 skipped.', locked: 'Locked' },
 } as const;
 
 for (const locale of ['tr', 'en'] as const) {

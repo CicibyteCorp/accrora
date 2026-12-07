@@ -20,6 +20,7 @@ import type { RateLimiter } from './rate-limit.ts';
 import type { QuarantineStore } from './storage.ts';
 import type { InTenant } from './routes/ledger.ts';
 import { scanUpload } from './routes/uploads.ts';
+import { BANK_SYNONYMS, BankOptions, bankContext, bankFields, checkBankMapping, decideDuplicates, DuplicateDecisions, insertBankLines, validateBank } from './bank-import.ts';
 
 export interface ImportLimits {
   /** Dosya boyutu (bayt). */
@@ -40,13 +41,15 @@ export const defaultImportLimits: Readonly<ImportLimits> = Object.freeze({
   ttlSeconds: IMPORT_PREVIEW_TTL_SECONDS,
 });
 
-export const importKinds = ['accounts', 'contacts'] as const;
+// `bank_statement` (M5, K201): banka ekstresi; hedef kasa/banka veya kredi kartı hesabı yüklemede seçilir.
+export const importKinds = ['accounts', 'contacts', 'bank_statement'] as const;
 export type ImportKind = (typeof importKinds)[number];
 
 /** Tür başına eşlenebilir alanlar; ilk listedekiler zorunlu. */
 export const importFields: Readonly<Record<ImportKind, { required: readonly string[]; optional: readonly string[] }>> = Object.freeze({
   accounts: { required: ['code', 'name', 'type'], optional: ['subtype', 'normalBalance'] },
   contacts: { required: ['kind', 'name'], optional: ['email', 'taxId'] },
+  bank_statement: bankFields,
 });
 
 /** Başlık → alan önerisi: küçük harf (tr), Türkçe harfler sadeleşir, harf/rakam dışı atılır. */
@@ -70,6 +73,7 @@ const SYNONYMS: Record<ImportKind, Record<string, readonly string[]>> = {
     email: ['email', 'eposta', 'mail', 'emailaddress', 'epostaadresi'],
     taxId: ['taxid', 'tax', 'taxnumber', 'taxno', 'vkn', 'vergino', 'vergınumarasi', 'verginumarasi', 'tckn', 'vat', 'vatnumber', 'vergikimlikno'],
   },
+  bank_statement: BANK_SYNONYMS,
 };
 
 export function suggestMapping(kind: ImportKind, headers: readonly string[]): Record<string, number> {
@@ -183,6 +187,9 @@ function validate(kind: ImportKind, headers: readonly string[], rows: readonly [
 const MappingBody = z.object({
   mapping: z.record(z.string().max(40), z.number().int().min(0).max(99).nullable()),
   confirm: z.literal(true).optional(),
+  // Yalnız banka ekstresinde (K202, K203): biçim seçimi ve olası mükerrer kararları.
+  options: BankOptions.optional(),
+  duplicates: DuplicateDecisions.optional(),
 }).strict();
 const ApplyBody = MappingBody.extend({ confirm: z.literal(true) }).strict();
 const UndoBody = z.object({}).strict();
@@ -211,6 +218,7 @@ type BatchRow = {
   id: string; tenant_id: string; kind: ImportKind; status: string; content_sha256: string; file_name: string; encoding: string;
   delimiter: string; row_count: number; headers: string[]; staged_rows: [number, string[]][] | null; mapping: Record<string, number | null> | null;
   summary: Record<string, unknown>; created_at: string | Date; expires_at: string | Date; applied_at: string | Date | null; undone_at: string | Date | null;
+  account_id: string | null;
 };
 
 const iso = (v: string | Date | null) => (v === null ? null : new Date(v).toISOString());
@@ -254,7 +262,7 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
   };
 
   const view = (b: BatchRow) => ({
-    id: b.id, kind: b.kind, status: due(b) ? 'expired' : b.status, fileName: b.file_name, encoding: b.encoding, delimiter: b.delimiter,
+    id: b.id, kind: b.kind, accountId: b.account_id, status: due(b) ? 'expired' : b.status, fileName: b.file_name, encoding: b.encoding, delimiter: b.delimiter,
     rowCount: b.row_count, headers: b.headers, summary: b.summary, mapping: b.mapping,
     sample: due(b) ? [] : (b.staged_rows ?? []).slice(0, 5).map(([, cells]) => cells),
     suggestedMapping: suggestMapping(b.kind, b.headers),
@@ -315,6 +323,17 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
     return out;
   }
 
+  /** Ekstre hedefi: bu organizasyonun etkin kasa/banka veya kredi kartı hesabı (K201). */
+  async function assertBankAccount(tx: Tx, tenantId: string, accountId: string, fail: () => HttpError) {
+    const [a] = await tx.select({ subtype: account.subtype, status: account.status }).from(account)
+      .where(and(eq(account.tenantId, tenantId), eq(account.id, accountId)));
+    if (!a || a.status !== 'active' || !['cash_bank', 'credit_card'].includes(a.subtype)) throw fail();
+  }
+  /** Biçim ve mükerrer kararı yalnız banka ekstresinde anlamlıdır. */
+  const bankOnly = (body: { options?: unknown; duplicates?: unknown }) => {
+    if (body.options !== undefined || body.duplicates !== undefined) throw new HttpError(400, 'invalid_request', 'options and duplicates are only for bank statements');
+  };
+
   const duplicateImport = () => new HttpError(409, 'duplicate_import', 'this file was already imported into this organization');
 
   // Oturum, üyelik, rol ve içerik türü gövde okunmadan önce denetlenir; büyük gövde belleğe alınmaz.
@@ -335,12 +354,20 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
 
   app.post(base, { onRequest: beforeBody }, async (request, reply) => {
     const kind = (request.query as Record<string, unknown>).kind;
-    if (typeof kind !== 'string' || !(importKinds as readonly string[]).includes(kind)) throw new HttpError(400, 'invalid_kind', 'kind must be accounts or contacts');
+    if (typeof kind !== 'string' || !(importKinds as readonly string[]).includes(kind)) throw new HttpError(400, 'invalid_kind', 'kind must be accounts, contacts or bank_statement');
+    const accountParam = (request.query as Record<string, unknown>).accountId;
+    const invalidAccount = () => new HttpError(400, 'invalid_bank_account', 'choose an active cash, bank or credit card account');
+    if (kind === 'bank_statement' && (typeof accountParam !== 'string' || !uuid.safeParse(accountParam).success)) throw invalidAccount();
+    if (kind !== 'bank_statement' && accountParam !== undefined) throw new HttpError(400, 'invalid_request', 'accountId is only for bank statements');
+    const bankAccountId = kind === 'bank_statement' ? accountParam as string : null;
     const body = request.body;
     if (body === undefined || body === null || (Buffer.isBuffer(body) && body.length === 0)) throw new HttpError(400, 'csv_empty', 'the file is empty');
     if (!Buffer.isBuffer(body)) throw new HttpError(415, 'unsupported_media_type', 'send the file as application/octet-stream');
     if (body.length > limits.maxBytes) throw new HttpError(413, 'file_too_large', 'the file is too large');
-    const who = await inTenant(request, 'import.manage', async (_tx, ctx) => ctx);
+    const who = await inTenant(request, 'import.manage', async (tx, ctx) => {
+      if (bankAccountId) await assertBankAccount(tx, ctx.tenantId, bankAccountId, invalidAccount);
+      return ctx;
+    });
     await purge();
     const ok = await limiter.take('import:user:h', who.userId, 3600, limits.uploadsPerUserHour)
       && await limiter.take('import:org:d', who.tenantId, 86400, limits.uploadsPerOrgDay);
@@ -367,16 +394,17 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
       const dup = await tx.execute(sql`select 1 from app.import_batch where tenant_id = ${ctx.tenantId}::uuid and kind = ${kind}
         and content_sha256 = ${digest} and status = 'applied'`);
       if (dup.rows.length) throw duplicateImport();
+      if (bankAccountId) await assertBankAccount(tx, ctx.tenantId, bankAccountId, invalidAccount);
       const r = await tx.execute<BatchRow>(sql`insert into app.import_batch
-        (tenant_id, kind, content_sha256, file_name, encoding, delimiter, row_count, headers, staged_rows, created_by, expires_at)
+        (tenant_id, kind, content_sha256, file_name, encoding, delimiter, row_count, headers, staged_rows, created_by, expires_at, account_id)
         values (${ctx.tenantId}::uuid, ${kind}, ${digest}, ${displayName(raw)}, ${parsed.encoding}, ${parsed.delimiter}, ${parsed.rows.length},
           ${JSON.stringify(parsed.headers)}::jsonb, ${JSON.stringify(parsed.rows)}::jsonb, ${ctx.userId},
-          clock_timestamp() + make_interval(secs => ${limits.ttlSeconds}))
+          clock_timestamp() + make_interval(secs => ${limits.ttlSeconds}), ${bankAccountId}::uuid)
         returning *`);
       const b = r.rows[0]!;
       await audit(tx, {
         tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'import.started', targetType: 'import', targetId: b.id,
-        metadata: { kind, sha256: digest, size: body.length, rows: parsed.rows.length, encoding: parsed.encoding }, ...meta(request),
+        metadata: { kind, sha256: digest, size: body.length, rows: parsed.rows.length, encoding: parsed.encoding, ...(bankAccountId ? { accountId: bankAccountId } : {}) }, ...meta(request),
       });
       return view(b);
     });
@@ -401,7 +429,7 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
       const r = await tx.execute<BatchRow>(sql`select * from app.import_batch where tenant_id = ${ctx.tenantId}::uuid order by created_at desc limit 50`);
       return r.rows.map((b) => {
         const v = view(b);
-        return { id: v.id, kind: v.kind, status: v.status, fileName: v.fileName, rowCount: v.rowCount, summary: v.summary,
+        return { id: v.id, kind: v.kind, accountId: v.accountId, status: v.status, fileName: v.fileName, rowCount: v.rowCount, summary: v.summary,
           createdAt: v.createdAt, expiresAt: v.expiresAt, appliedAt: v.appliedAt, undoneAt: v.undoneAt };
       });
     }));
@@ -420,6 +448,13 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
       if (await expireIfDue(tx, b)) return EXPIRED;
       const rows = staging(b);
       checkMapping(b.kind, b.headers, body.mapping);
+      if (b.kind === 'bank_statement') {
+        checkBankMapping(body.mapping);
+        if (body.duplicates) throw new HttpError(400, 'invalid_request', 'duplicate decisions are given when applying');
+        const v = validateBank(b.headers, rows, body.mapping, body.options ?? {}, await bankContext(tx, ctx.tenantId, b.account_id!));
+        return { total: v.total, valid: v.valid, skipped: v.skipped, errors: v.errors, items: v.items.slice(0, 500), bank: v.bank };
+      }
+      bankOnly(body);
       const result = validate(b.kind, b.headers, rows, body.mapping, await existing(tx, ctx.tenantId, b.kind));
       return { ...result, items: result.items.slice(0, 500) };
     });
@@ -437,6 +472,29 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
       const dup = await tx.execute(sql`select 1 from app.import_batch where tenant_id = ${ctx.tenantId}::uuid and kind = ${b.kind}
         and content_sha256 = ${b.content_sha256} and status = 'applied'`);
       if (dup.rows.length) throw duplicateImport();
+      if (b.kind === 'bank_statement') {
+        // Banka ekstresi (K201–K204): yeniden doğrulama işlem içinde; hatalı satır → hiçbir şey yazılmaz; olası mükerrer
+        // için kullanıcı kararı zorunlu; satırlar defter kaydı değil, ekstre tablosuna gider.
+        checkBankMapping(body.mapping);
+        const bank = await bankContext(tx, ctx.tenantId, b.account_id!);
+        const v = validateBank(b.headers, rows, body.mapping, body.options ?? {}, bank);
+        if (v.errors.length) throw new HttpError(422, 'import_has_errors', `${v.errors.length} rows have errors; fix the file and upload it again`);
+        const decided = decideDuplicates(v, body.duplicates ?? {});
+        await insertBankLines(tx, ctx, batchId, bank, decided.creates);
+        const summary = {
+          created: decided.creates.length, skipped: v.skipped + decided.skipped, duplicatesImported: decided.imported, duplicatesSkipped: decided.skipped,
+          dateFormat: v.bank.dateFormat.selected, numberFormat: v.bank.numberFormat.selected, invertSign: v.bank.invertSign,
+        };
+        await tx.execute(sql`update app.import_batch set status = 'applied', staged_rows = null, headers = '[]'::jsonb,
+          mapping = ${JSON.stringify(body.mapping)}::jsonb, summary = ${JSON.stringify(summary)}::jsonb,
+          applied_by = ${ctx.userId}, applied_at = clock_timestamp() where tenant_id = ${ctx.tenantId}::uuid and id = ${batchId}::uuid`);
+        await audit(tx, {
+          tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'import.applied', targetType: 'import', targetId: batchId,
+          metadata: { kind: b.kind, accountId: b.account_id, ...summary }, ...meta(request),
+        });
+        return { id: batchId, status: 'applied' as const, created: summary.created, skipped: summary.skipped };
+      }
+      bankOnly(body);
       const result = validate(b.kind, b.headers, rows, body.mapping, await existing(tx, ctx.tenantId, b.kind));
       if (result.errors.length) {
         throw new HttpError(422, 'import_has_errors', `${result.errors.length} rows have errors; fix the file and upload it again`);
@@ -475,7 +533,19 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
       if (b.status !== 'applied') throw new HttpError(409, 'import_not_applied', 'only an applied import can be undone');
       let removed = 0;
       let archived = 0;
-      if (b.kind === 'accounts') {
+      if (b.kind === 'bank_statement') {
+        // Ekstre satırları silinmez, `undone` olur (A46). Eşleşmiş satır veya mutabık döneme düşen satır varsa geri alınmaz.
+        const blocked = await tx.execute<{ matched: boolean; locked: boolean }>(sql`select
+            exists (select 1 from bank_statement_line s join bank_match_item i on i.statement_line_id = s.id and i.active
+                     where s.tenant_id = ${ctx.tenantId}::uuid and s.import_batch_id = ${batchId}::uuid and s.status = 'active') as matched,
+            exists (select 1 from bank_statement_line s where s.tenant_id = ${ctx.tenantId}::uuid and s.import_batch_id = ${batchId}::uuid
+                     and s.status = 'active' and s.txn_date <= app.bank_reconciled_through(s.tenant_id, s.account_id)) as locked`);
+        if (blocked.rows[0]?.locked) throw new HttpError(409, 'bank_period_reconciled', 'some lines fall into a locked reconciliation; unlock it first');
+        if (blocked.rows[0]?.matched) throw new HttpError(409, 'bank_lines_matched', 'some lines are matched; remove those matches first');
+        const done = await tx.execute(sql`update bank_statement_line set status = 'undone'
+          where tenant_id = ${ctx.tenantId}::uuid and import_batch_id = ${batchId}::uuid and status = 'active' returning id`);
+        archived = done.rows.length;
+      } else if (b.kind === 'accounts') {
         const rows = await tx.select({ id: account.id }).from(account)
           .where(and(eq(account.tenantId, ctx.tenantId), eq(account.importBatchId, batchId)));
         for (const { id } of rows) {

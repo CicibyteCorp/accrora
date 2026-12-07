@@ -48,6 +48,11 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A43 | ABD paketinde satış vergisi önerisi yalnız eyalet düzeyindeki genel orandır ve yalnız oranı ve yürürlük tarihi resmî `.gov` kaynakta okunabilen eyalet için; yerel oranlar kapsam dışıdır ve ekranda yazılıdır. Öğe, kaynağının yürürlük tarihinden önce geçerli olamaz | — | ABD paketi (çekirdek doğrulayıcı) |
 | A44 | Resmî zorunlu hesap planı olmayan ülkede hesap öğesi yalnız resmî bir form satırına dayanan kategori önerisidir ve böyle etiketlenir (ABD: Schedule C satırları, irs.gov) | — | ABD paketi |
 | A45 | Paket metinleri uyumluluk iddiası taşımaz; bilgi öğesi (`info`) benimsenmez, kayıt oluşturmaz | — | ABD paketi (doğrulayıcı, API) |
+| A46 | Banka ekstresi satırı defter kaydı değildir: aktarım hiçbir yevmiye kaydı oluşturmaz; satır yalnız eklenir, değişmez, silinmez; içe aktarmanın geri alınması satırı `undone` yapar (kalır). Satırdan kayıt yalnız kullanıcı onayıyla ve belge yolundan (K38) | — | M5 (0036) |
+| A47 | Eşleşme: bir ekstre satırı ↔ bir veya daha çok kesinleşmiş defter satırı (ya da tersi; çoktan çoğa yok), aynı hesap; iki tarafın toplamı **hesap para biriminde** eşittir (para birimli hesapta defter satırının işlem tutarı, K184). Etkin eşleşmede her satır bir kez; eşleşme silinmez, kaldırılır | — | M5 (0036, ertelenmiş kısıt) |
+| A48 | Ekstre tutarı kayan nokta olmadan, biçime göre (1.234,56 / 1,234.56) en küçük birime çevrilir; kesir basamağı para biriminin basamağını aşamaz (fazlası yalnız sıfırsa); biçim belirsizse sorulur, tahmin edilmez | M5 | — |
+| A49 | Mutabakat farkı = ekstre kapanış bakiyesi (S) − defter bakiyesi (L). Açıklanamayan fark = S − L − U_s + U_l + U_ön − O (U_s: bankada olup tarihe kadar defterle eşleşmeyen ekstre satırları; U_l: ilk ekstre satırından sonra defterde olup bankaya düşmemiş satırlar; U_ön: ilk ekstre satırından önceki eşleşmemiş defter satırları; O: ekstre açılış bakiyesi). O bilinmiyorsa hesaplanmaz | M5 | — |
+| A50 | Mutabakat kilidi hesap başına kilit tarihidir (K29 modeli): kilitli tarihe kadar ekstre tarafında eşleşme oluşturulamaz/kaldırılamaz, ekstre satırı eklenemez/geri alınamaz, bu hesaba satırı olan kayıt kesinleşemez. Kilit için açıklanamayan fark 0 ve tarihe kadarki her ekstre satırı eşleşmiş olmalı. Yalnız son kilit, gerekçeyle açılır; kilit kaydı silinmez | — | M5 (0036) |
 | A24 | Kesilmiş satış faturası ve dekontun satıcı ve alıcı bilgileri kesim anında belgeye sabitlenir; sonradan profil veya kişi değişse de belge (PDF) değişmez | — | M4 (0016) |
 | A25 | Belgeye (fatura, ödeme, iptal, M3 belgesi) bağlı kaydın başlığı ve satırları yalnız belgeden üretilir; genel yevmiyeden düzenlenemez ve silinemez | — | M4 (0016) |
 | A26 | Fatura iptali, faturaya uygulanmış kayıtların ve onların iptallerinin en son tarihinden önce olamaz | — | M4 (0016) |
@@ -114,3 +119,22 @@ G4 kuralları `apps/api/drizzle/0034_multi_currency.sql` ile zorlanır. Testler 
 | A43 | `packages/core/test/country-pack-us.test.ts` "A43 …" (yalnız .gov kaynak, eyalet başına tek oran, yerel oran kapsam notu, öğe kaynaktan önce geçerli olamaz, tarihsiz eyalet öneri değil), API `country-pack-us.test.ts` "K195 …", "K196–K198 …" |
 | A44 | `country-pack-us.test.ts` (çekirdek) "A44 …" (her hesap öğesi IRS form satırı notu ve irs.gov kaynağı taşır; resmî hesap planı yokluğu listelenir), API "IRS form line category accounts …" |
 | A45 | çekirdek "A45 …" (iki paketin bütün metinlerinde iddia yok; doğrulayıcı iddialı etiket/kapsam notunu, boş metni, metinsiz bilgi öğesini reddeder), API "information items … are not adoptable" |
+
+Banka mutabakatı kuralları (M5) `packages/core/src/bank.ts` ve `apps/api/drizzle/0036_bank_reconciliation.sql` ile zorlanır:
+
+| Kural | Test |
+|---|---|
+| A46 | `apps/api/test/bank.test.ts` "statement lines are not ledger entries …", "split match … refuses unequal totals too" (sahip rolüyle bile güncelleme/silme reddi), "an import with matched lines cannot be undone …" |
+| A47 | `bank.test.ts` "a match needs equal totals …", "split match …", "the statement is in the account currency …" |
+| A48 | `packages/core/test/bank.test.ts` (TR/EN biçim, yanlış ayırıcı reddi, işaretler, algılama), API "an ambiguous date or number format is asked, never guessed …" |
+| A49 | çekirdek "reconciliation difference, worked by hand", API "difference = statement closing − ledger balance …" |
+| A50 | `bank.test.ts` "lock: …", "inside a locked reconciliation …" (API ve veritabanı), "unlock: …" |
+
+Elle hesaplanmış örnek (A49): ekstre açılışı O = 1.000,00. Defter: açılış 1.000,00 (31.10, ilk ekstre satırından önce,
+eşleşmemiş → U_ön = 1.000,00), tahsilat 500,00 (03.11, 04.11'deki ekstre satırıyla eşleşti), çek −200,00 (28.11, bankaya
+düşmedi → U_l = −200,00). Ekstre: +500,00 (eşleşti), masraf −15,00 (30.11, defterde yok → U_s = −15,00), kapanış
+S = 1.485,00. Defter bakiyesi L = 1.300,00; fark S − L = 185,00; açıklanamayan = 185,00 − (−15,00) + (−200,00) + 1.000,00 −
+1.000,00 = 0,00. Masraf satırından kayıt oluşturulup eşleşince L = 1.285,00, fark 200,00 (yalnız çek), açıklanamayan 0,00 ve
+tarihe kadar eşleşmemiş ekstre satırı kalmadığı için kilit açılır. Aynı masraf iki kez aktarılırsa (U_s = −30,00) açıklanamayan
+fark 15,00 kalır: mükerrer satır mutabakatta görünür.
+

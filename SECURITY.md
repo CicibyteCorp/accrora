@@ -98,6 +98,8 @@ Açık riskler:
 
 - Destek talepleri (K116–K120): saklama süresi tanımlı değil, talepler ve ekler süresiz tutulur (gizlilik metni bunu açıkça söyler; kurucu kararı). Kullanıcı açıklamaya kendi isteğiyle mali bilgi yazabilir veya ekleyebilir; destek ekibi bunu görür. Yönetici listesi yalnız API'de; veritabanı fonksiyonları yalnız 2FA'lı oturum kanıtını ister (K110 ile aynı model). Bildirimler birleştirilmez (destek alıcı kovası 10/saat ile sınırlı).
 
+- Banka mutabakatı (M5, K201–K208): ekstre CSV'si içe aktarma çekirdeğinin yolundan geçer (oturum/rol/içerik türü gövdeden önce, octet-stream, metin denetimi, ClamAV, hız sınırı, ham dosya saklanmaz, önizleme 24 saat). Yetki `bank.manage` = sahip/yönetici, RLS dört tabloda aynı; başka kiracının satır/eşleşme/mutabakat kimliği 404. Ekstre satırı ve eşleşme silinmez (sahip rolüyle bile tetikleyici reddeder); kilit açma gerekçeli ve denetim kaydında. Açıklama hücreleri yalnız metin olarak çizilir (formül yorumlanmaz). Tanımlayıcı haklı iki fonksiyon (`app.bank_reconciled_through`, kesinleştirme koruması) yalnız oturumun kiracısındaki hesabın kilit tarihini okur (başka kiracının kimliğiyle çağrı boş döner).
+
 ## Sır yönetimi
 
 - Sırlar depoya, günlüğe, sohbete yazılmaz.

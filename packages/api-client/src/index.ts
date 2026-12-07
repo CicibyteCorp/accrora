@@ -48,6 +48,17 @@ import {
   ImportApplied,
   ImportBatch,
   ImportPreview,
+  BankAccountSummary,
+  BankImportPreview,
+  BankLedgerLine,
+  BankLine,
+  BankLineDocument,
+  BankMatch,
+  BankReconciliation,
+  BankReconciliationView,
+  BankSuggestion,
+  type BankImportOptions,
+  type BankLineDocumentBody,
   ImportSummary,
   ImportUndone,
   type ImportKind,
@@ -219,9 +230,10 @@ export function createClient(options: ClientOptions) {
     exportStatus: (id: string) => call(ExportStatus, 'GET', `${org(id)}/export`),
     listImports: (id: string) => call(z.array(ImportSummary), 'GET', `${org(id)}/imports`),
     getImport: (id: string, batchId: string) => call(ImportBatch, 'GET', `${org(id)}/imports/${encodeURIComponent(batchId)}`),
-    /** CSV yükler: gövde ham dosya (K134); dosya sunucuda saklanmaz. */
-    uploadImport: async (id: string, kind: ImportKind, file: Blob, name: string) => {
-      const response = await doFetch(`${options.baseUrl}${org(id)}/imports?kind=${kind}`, {
+    /** CSV yükler: gövde ham dosya (K134); dosya sunucuda saklanmaz. Banka ekstresinde hedef hesap zorunludur (K201). */
+    uploadImport: async (id: string, kind: ImportKind, file: Blob, name: string, accountId?: string) => {
+      const target = accountId ? `&accountId=${encodeURIComponent(accountId)}` : '';
+      const response = await doFetch(`${options.baseUrl}${org(id)}/imports?kind=${kind}${target}`, {
         method: 'POST', credentials: 'include', body: file,
         headers: { ...options.headers, 'content-type': 'application/octet-stream', 'x-file-name': encodeURIComponent(name) },
       });
@@ -236,6 +248,34 @@ export function createClient(options: ClientOptions) {
       call(ImportPreview, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/preview`, { mapping }),
     applyImport: (id: string, batchId: string, mapping: ImportMapping) =>
       call(ImportApplied, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/apply`, { mapping, confirm: true }),
+    // M5 banka ekstresi ve mutabakat (K201–K208)
+    previewBankImport: (id: string, batchId: string, mapping: ImportMapping, bankOptions: BankImportOptions) =>
+      call(BankImportPreview, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/preview`, { mapping, options: bankOptions }),
+    applyBankImport: (id: string, batchId: string, mapping: ImportMapping, bankOptions: BankImportOptions, duplicates: Record<string, 'import' | 'skip'>) =>
+      call(ImportApplied, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/apply`, { mapping, options: bankOptions, duplicates, confirm: true }),
+    bankAccounts: (id: string) => call(z.array(BankAccountSummary), 'GET', `${org(id)}/bank/accounts`),
+    bankLines: (id: string, accountId: string, filter: 'all' | 'matched' | 'unmatched' = 'all') =>
+      call(z.array(BankLine), 'GET', `${org(id)}/bank/accounts/${encodeURIComponent(accountId)}/lines?filter=${filter}`),
+    bankLedgerLines: (id: string, accountId: string) =>
+      call(z.array(BankLedgerLine), 'GET', `${org(id)}/bank/accounts/${encodeURIComponent(accountId)}/ledger-lines?filter=unmatched`),
+    bankSuggestions: (id: string, accountId: string, days?: number) =>
+      call(z.array(BankSuggestion), 'GET', `${org(id)}/bank/accounts/${encodeURIComponent(accountId)}/suggestions${days === undefined ? '' : `?days=${days}`}`),
+    bankMatch: (id: string, accountId: string, statementLineIds: string[], journalLineIds: string[]) =>
+      call(BankMatch, 'POST', `${org(id)}/bank/accounts/${encodeURIComponent(accountId)}/matches`, { statementLineIds, journalLineIds, confirm: true }),
+    bankRemoveMatch: (id: string, matchId: string) =>
+      call(z.object({ id: z.string(), status: z.literal('removed') }), 'POST', `${org(id)}/bank/matches/${encodeURIComponent(matchId)}/remove`, {}),
+    bankLineDocument: (id: string, lineId: string, body: Omit<BankLineDocumentBody, 'confirm'>) =>
+      call(BankLineDocument, 'POST', `${org(id)}/bank/lines/${encodeURIComponent(lineId)}/document`, { ...body, confirm: true }),
+    bankReconciliation: (id: string, accountId: string, q: { date: string; statementBalance: string; openingBalance?: string }) => {
+      const params = new URLSearchParams({ date: q.date, statementBalance: q.statementBalance, ...(q.openingBalance ? { openingBalance: q.openingBalance } : {}) });
+      return call(BankReconciliationView, 'GET', `${org(id)}/bank/accounts/${encodeURIComponent(accountId)}/reconciliation?${params.toString()}`);
+    },
+    bankReconciliations: (id: string, accountId: string) =>
+      call(z.array(BankReconciliation), 'GET', `${org(id)}/bank/accounts/${encodeURIComponent(accountId)}/reconciliations`),
+    bankLock: (id: string, accountId: string, body: { statementDate: string; statementBalance: string; openingBalance?: string }) =>
+      call(BankReconciliation, 'POST', `${org(id)}/bank/accounts/${encodeURIComponent(accountId)}/reconciliations`, { ...body, confirm: true }),
+    bankUnlock: (id: string, reconciliationId: string, reason: string) =>
+      call(BankReconciliation, 'POST', `${org(id)}/bank/reconciliations/${encodeURIComponent(reconciliationId)}/unlock`, { reason }),
     undoImport: (id: string, batchId: string) =>
       call(ImportUndone, 'POST', `${org(id)}/imports/${encodeURIComponent(batchId)}/undo`, {}),
     requestExport: (id: string) => call(ExportTicket, 'POST', `${org(id)}/export`, {}),

@@ -367,10 +367,15 @@ Yayın öncesi koşu (2026-12-07, `0a75120`, `origin/main` `9c9c763` birleşik):
 - [ ] Kurucu sorusu: yalnız Google ile giren sahip için yeniden doğrulama yolu (şimdilik engelli, önce parola belirlenir)
 - [ ] Üretime almadan önce: iki sahipli organizasyon var mı denetimi (0032 öyleyse durur)
 
-## M5 — Banka aktarımı ve mutabakat
+## M5 — Banka aktarımı ve mutabakat (dal `m5-bank`, K201–K208, A46–A50, migrasyon `0036_bank_reconciliation`)
 
-- [ ] CSV sihirbazı: eşleme, önizleme, mükerrer tespiti, geri alma
-- [ ] Mutabakat, fark, kilitleme
+- [x] CSV sihirbazı içe aktarma çekirdeğinin `bank_statement` türü: hesap seçimi (etkin kasa/banka veya kredi kartı, hesap para birimi), sütun eşleme (tarih, açıklama, tutar ya da giriş/çıkış, bakiye, referans), TR/EN sayı ve tarih biçimi (belirsizse sorulur), önizleme (satır numarası + neden), hep ya da hiç, geri alma (satırlar `undone`, silinmez)
+- [x] Mükerrer: SHA-256 tekrar engeli, referans tekilliği (atlanır ve gösterilir), tarih + tutar + açıklama olası mükerreri için satır başına karar (K203)
+- [x] Ekstre satırı defter kaydı değil; öneri (aynı hesap, tutar eşit, ±7 gün) + kullanıcı onaylı eşleşme (1:1, 1:n, n:1), eşleşmeyen satırdan belge yoluyla kayıt (dört göz uyumlu)
+- [x] Mutabakat farkı (ekstre kapanışı − defter bakiyesi, açıklanamayan fark), hesap başına kilit (eşleşmeler, satırlar ve bu hesaba kesinleştirme kilitli tarihe kadar değişmez), kilit açma yalnız sahip/yönetici + gerekçe + denetim kaydı
+- [x] Web TR/EN (defter ayarlarında giriş kartı), dışa aktarmada dört tablo (yalnız sahip)
+- [ ] Kurucu soruları: muhasebeci rolü, gizlilik metninde ekstre satırlarının kalıcılığı, mutabakat raporu CSV/PDF
+- [ ] `main`'e birleştirme (kurucu onayı)
 
 ## M6 — SaaS katmanı
 

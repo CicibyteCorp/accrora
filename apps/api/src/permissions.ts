@@ -17,6 +17,8 @@ export const permissionMatrix = {
   'ledger.approve': managers,
   'ledger.settings': managers,
   'import.manage': managers,
+  // M5 (K206): banka ekstresi aktarımı, eşleştirme, satırdan kayıt, mutabakat kilidi ve kilit açma. Muhasebeci açılmadı (kurucu sorusu).
+  'bank.manage': managers,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof permissionMatrix;

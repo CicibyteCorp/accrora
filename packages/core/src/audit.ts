@@ -20,6 +20,7 @@ export const auditActions = [
   'country_pack.accepted', 'country_pack.item_adopted',
   'export.requested', 'export.downloaded', 'export.permission_changed',
   'import.started', 'import.applied', 'import.undone',
+  'bank.matched', 'bank.match_removed', 'bank.document_created', 'bank.reconciliation_locked', 'bank.reconciliation_unlocked',
 ] as const;
 
 export type AuditAction = (typeof auditActions)[number];

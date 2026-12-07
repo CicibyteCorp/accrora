@@ -13,6 +13,8 @@ import { errorText } from './common.tsx';
 const FIELDS: Record<ImportKind, readonly string[]> = {
   accounts: ['code', 'name', 'type', 'subtype', 'normalBalance'],
   contacts: ['kind', 'name', 'email', 'taxId'],
+  // Banka ekstresi kendi ekranından yüklenir (hesap seçimi ve biçim, M5); burada yalnız geçmişte görünür.
+  bank_statement: [],
 };
 const DELIMITER: Record<string, MessageKey> = { ',': 'import.delimiter.comma', ';': 'import.delimiter.semicolon', '\t': 'import.delimiter.tab' };
 

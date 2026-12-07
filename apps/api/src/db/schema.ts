@@ -845,3 +845,69 @@ export const countryPackAdoption = pgTable('country_pack_adoption', {
   adoptedBy: text('adopted_by').references(() => authUser.id, { onDelete: 'restrict' }),
   adoptedAt: timestamp('adopted_at', { withTimezone: true }).notNull().defaultNow(),
 });
+
+// ---------------- M5 banka ekstresi ve mutabakat (0036, K201–K208) ----------------
+// Kısıtlar, tetikleyiciler ve RLS elle yazılmış migrasyonda (drizzle/0036_bank_reconciliation.sql).
+
+/** Ekstre satırı: defter kaydı değildir; yalnız eklenir, değişmez, silinmez (geri alma `undone`). */
+export const bankStatementLine = pgTable('bank_statement_line', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  accountId: uuid('account_id').notNull(),
+  importBatchId: uuid('import_batch_id').notNull(),
+  rowNo: integer('row_no').notNull(),
+  txnDate: date('txn_date', { mode: 'string' }).notNull(),
+  description: text('description').notNull().default(''),
+  amountMinor: bigint('amount_minor', { mode: 'bigint' }).notNull(),
+  currency: text('currency').notNull().references(() => currency.code, { onDelete: 'restrict' }),
+  balanceMinor: bigint('balance_minor', { mode: 'bigint' }),
+  externalId: text('external_id'),
+  fingerprint: text('fingerprint').notNull(),
+  duplicateReason: text('duplicate_reason'),
+  status: text('status').notNull().default('active'),
+  documentId: uuid('document_id'),
+  createdBy: text('created_by').notNull().references(() => authUser.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+});
+
+/** Eşleşme: kaldırılınca `removed` olur, silinmez. */
+export const bankMatch = pgTable('bank_match', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  accountId: uuid('account_id').notNull(),
+  status: text('status').notNull().default('active'),
+  createdTxid: bigint('created_txid', { mode: 'bigint' }).notNull().default(sql`txid_current()`),
+  createdBy: text('created_by').notNull().references(() => authUser.id, { onDelete: 'restrict' }),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  removedBy: text('removed_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  removedAt: timestamp('removed_at', { withTimezone: true }),
+});
+
+export const bankMatchItem = pgTable('bank_match_item', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  matchId: uuid('match_id').notNull(),
+  accountId: uuid('account_id').notNull(),
+  statementLineId: uuid('statement_line_id'),
+  journalLineId: uuid('journal_line_id').references(() => journalLine.id, { onDelete: 'restrict' }),
+  active: boolean('active').notNull().default(true),
+});
+
+/** Mutabakat kilidi: yalnız son kilit açılır, silinmez. */
+export const bankReconciliation = pgTable('bank_reconciliation', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  accountId: uuid('account_id').notNull(),
+  statementDate: date('statement_date', { mode: 'string' }).notNull(),
+  statementBalanceMinor: bigint('statement_balance_minor', { mode: 'bigint' }).notNull(),
+  openingBalanceMinor: bigint('opening_balance_minor', { mode: 'bigint' }).notNull(),
+  ledgerBalanceMinor: bigint('ledger_balance_minor', { mode: 'bigint' }).notNull(),
+  outstandingMinor: bigint('outstanding_minor', { mode: 'bigint' }).notNull().default(sql`0`),
+  currency: text('currency').notNull().references(() => currency.code, { onDelete: 'restrict' }),
+  status: text('status').notNull().default('locked'),
+  lockedBy: text('locked_by').notNull().references(() => authUser.id, { onDelete: 'restrict' }),
+  lockedAt: timestamp('locked_at', { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+  unlockedBy: text('unlocked_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  unlockedAt: timestamp('unlocked_at', { withTimezone: true }),
+  unlockReason: text('unlock_reason'),
+});

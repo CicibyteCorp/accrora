@@ -84,6 +84,12 @@ export const EXPORTED_TABLES: readonly ExportedTable[] = [
   { table: 'public.tax_rate_version', file: 'tax_rate_version', key: 'tenant_id' },
   // Ülke paketi (K192): benimsenen öğelerin kaydı (paket, sürüm, öğe, hedef hesap/oran, kaynak adresi).
   { table: 'public.country_pack_adoption', file: 'country_pack_adoption', key: 'tenant_id' },
+  // M5 (K207): banka ekstresi satırları, eşleşmeler ve mutabakat kilitleri; RLS ve rol matrisi gibi (bank.manage) yalnız
+  // sahibin dışa aktarımında (muhasebecininkinde 0 kayıt, manifest.omitted).
+  { table: 'public.bank_statement_line', file: 'bank_statement_line', key: 'tenant_id', roles: ['owner'] },
+  { table: 'public.bank_match', file: 'bank_match', key: 'tenant_id', roles: ['owner'] },
+  { table: 'public.bank_match_item', file: 'bank_match_item', key: 'tenant_id', roles: ['owner'] },
+  { table: 'public.bank_reconciliation', file: 'bank_reconciliation', key: 'tenant_id', roles: ['owner'] },
 ];
 
 /** Kiracıya bağlı ama dışa aktarılmayan tablolar ve gerekçesi (K122). Katalog testi listeyi zorlar. */

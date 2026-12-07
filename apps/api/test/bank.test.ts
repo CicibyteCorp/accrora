@@ -146,7 +146,7 @@ describe('bank security', () => {
   });
 
   test('ids from another organization are not found; an account of another tenant cannot be the target', async () => {
-    const { id: batch } = await importFile(alice, orgA, acc.bank2, file(['Tarih;Açıklama;Tutar', '02.11.2026;Yalıtım;12,00']), { date: 0, description: 1, amount: 2 });
+    const { id: batch } = await importFile(alice, orgA, acc.bank2, file(['Tarih;Açıklama;Tutar', '13.11.2026;Yalıtım;12,00']), { date: 0, description: 1, amount: 2 });
     const [line] = await lines(alice, orgA, acc.bank2);
     assert.ok(line);
     // B'nin sahibi A'nın hesabını, satırını, partisini kendi organizasyon yolundan da göremez.
@@ -193,13 +193,13 @@ describe('statement import wizard', () => {
   test('Turkish headers are mapped; Turkish numbers and dates are detected; preview lists rows with errors by number and reason', async () => {
     const r = await upload(alice, orgA, acc.bank2, file([
       'İşlem Tarihi;Açıklama;Tutar;Bakiye;Dekont No',
-      '05.11.2026;Kira;-1.250,00;8.750,00;D1',
-      '06.11.2026;Tahsilat;2.500,50;11.250,50;D2',
+      '15.11.2026;Kira;-1.250,00;8.750,00;D1',
+      '16.11.2026;Tahsilat;2.500,50;11.250,50;D2',
       '31.02.2026;Hatalı tarih;1,00;;D3',
-      '07.11.2026;Hatalı tutar;12.50;;D4',
-      '08.11.2026;;5,00;;D5',
-      '09.11.2026;Sıfır;0,00;;D6',
-      '10.11.2026;Dosyada iki kez dış kimlik;1,00;;D2',
+      '17.11.2026;Hatalı tutar;12.50;;D4',
+      '18.11.2026;;5,00;;D5',
+      '19.11.2026;Sıfır;0,00;;D6',
+      '20.11.2026;Dosyada iki kez dış kimlik;1,00;;D2',
     ]));
     assert.equal(r.statusCode, 201, r.body);
     const batch = r.json();
@@ -215,7 +215,7 @@ describe('statement import wizard', () => {
     assert.deepEqual(v.errors.map((e: { row: number; reason: string }) => [e.row, e.reason]),
       [[4, 'invalid_date'], [5, 'invalid_amount'], [6, 'required'], [7, 'zero_amount'], [8, 'duplicate_in_file']]);
     assert.deepEqual(v.items.map((i: { row: number; values: { amount: string; date: string } }) => [i.row, i.values.date, i.values.amount]),
-      [[2, '2026-11-05', '-1250.00'], [3, '2026-11-06', '2500.50']]);
+      [[2, '2026-11-15', '-1250.00'], [3, '2026-11-16', '2500.50']]);
     // Hep ya da hiç: hatalı satır varken hiçbir şey yazılmaz.
     const ap = await alice.post(`${imports(orgA)}/${batch.id}/apply`, { mapping: TR_MAP, confirm: true });
     assert.equal(ap.statusCode, 422, ap.body);
@@ -238,10 +238,10 @@ describe('statement import wizard', () => {
     assert.equal(noFormat.json().error.code, 'format_required');
     const chosen = (await alice.post(`${imports(orgA)}/${id}/preview`, { mapping: map, options: { dateFormat: 'mdy', numberFormat: 'comma' } })).json();
     assert.deepEqual(chosen.items.map((i: { values: { date: string; amount: string } }) => [i.values.date, i.values.amount]),
-      [['2026-03-04', '1500.000'], ['2026-04-05', '2250.000']]);
+      [['2026-03-04', '1.500'], ['2026-04-05', '2.250']]);
     const dot = (await alice.post(`${imports(orgA)}/${id}/preview`, { mapping: map, options: { dateFormat: 'dmy', numberFormat: 'dot' } })).json();
     assert.deepEqual(dot.items.map((i: { values: { date: string; amount: string } }) => [i.values.date, i.values.amount]),
-      [['2026-04-03', '1.500'], ['2026-05-04', '2.250']]);
+      [['2026-04-03', '1500.000'], ['2026-05-04', '2250.000']]);
     const bad = await alice.post(`${imports(orgA)}/${id}/preview`, { mapping: map, options: { dateFormat: 'dd.mm.yy' } });
     assert.equal(bad.statusCode, 400);
   });
@@ -269,7 +269,7 @@ describe('statement import wizard', () => {
 
   test('statement lines are not ledger entries: importing creates no journal entry', async () => {
     const before = (await db.owner.query(`select count(*)::int as n from journal_entry where tenant_id = $1`, [orgA])).rows[0].n;
-    await importFile(alice, orgA, acc.bank2, file(['Tarih;Açıklama;Tutar', '11.11.2026;Defter yok;77,00']), { date: 0, description: 1, amount: 2 });
+    await importFile(alice, orgA, acc.bank2, file(['Tarih;Açıklama;Tutar', '25.11.2026;Defter yok;77,00']), { date: 0, description: 1, amount: 2 });
     const after = (await db.owner.query(`select count(*)::int as n from journal_entry where tenant_id = $1`, [orgA])).rows[0].n;
     assert.equal(after, before);
   });
@@ -279,7 +279,7 @@ describe('statement import wizard', () => {
 describe('duplicates', () => {
   const MAP = { date: 0, description: 1, amount: 2, reference: 3 };
   test('the same file (SHA-256) cannot be applied twice; after undo it can', async () => {
-    const body = file(['Tarih;Açıklama;Tutar;Ref', '12.11.2026;Aynı dosya;15,00;S1']);
+    const body = file(['Tarih;Açıklama;Tutar;Ref', '27.10.2026;Aynı dosya;15,00;S1']);
     const first = await importFile(alice, orgA, acc.bank, body, MAP);
     const again = await upload(alice, orgA, acc.bank, body);
     assert.equal(again.statusCode, 409, again.body);
@@ -589,7 +589,7 @@ describe('reconciliation', () => {
     const undo = await alice.post(`${imports(orgA)}/${reconBatch}/undo`, {});
     assert.equal(undo.statusCode, 409);
     // Kilitten sonraki önceki hareketler (çek) yeni tarihli ekstre satırıyla eşleşebilir.
-    await importFile(alice, orgA, acc.recon, file(['Tarih;Açıklama;Tutar;Bakiye', '02.12.2026;Çek tahsil edildi;-200,00;1.285,00']), MAP);
+    await importFile(alice, orgA, acc.recon, file(['Tarih;Açıklama;Tutar;Bakiye', '02.12.2026;Çek tahsil edildi;-200,00;1.285,00']), MAP, { options: { dateFormat: 'dmy' } });
     const chq = (await lines(alice, orgA, acc.recon, 'unmatched')).find((l) => l.description === 'Çek tahsil edildi')!;
     assert.equal((await alice.post(`${bank(orgA)}/accounts/${acc.recon}/matches`, { statementLineIds: [chq.id], journalLineIds: [cheque.lineId], confirm: true })).statusCode, 201);
     assert.ok(opening.lineId);

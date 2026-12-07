@@ -8,6 +8,7 @@ import { errorText } from './common.tsx';
 import { InvoiceProfileForm } from './invoicing.tsx';
 import { ExportDataPanel } from './export-data.tsx';
 import { ImportEntryCard } from './import-wizard.tsx';
+import { BankEntryCard } from './bank.tsx';
 import { TaxRatesEntryCard } from './tax-rates.tsx';
 import { CountryPackEntryCard } from './country-pack.tsx';
 import { OrganizationLogoPanel } from '../organization-logo.tsx';
@@ -110,6 +111,7 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
       <CountryPackEntryCard locale={locale} id={id} />
       <ExportDataPanel locale={locale} id={id} />
       <ImportEntryCard locale={locale} id={id} />
+      <BankEntryCard locale={locale} id={id} />
     </div>
   );
 }
