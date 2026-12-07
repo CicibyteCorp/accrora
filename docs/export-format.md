@@ -36,6 +36,11 @@ Tek ZIP, organizasyon başına. Dosya adı: `accrora-export-<org kimliğinin ilk
 - `public.audit_log`: `ip_address` ve `user_agent` sütunları **yoktur**; yalnız sahibin dışa aktarımında doludur
   (muhasebecininkinde 0 kayıt ve `manifest.omitted["public.audit_log"] = "role"`).
 - Dışa aktarılmayan kiracı tabloları ve gerekçesi: K122 (`EXCLUDED_TENANT_TABLES`).
+- G4 (0034, K180) eklenen sütunlar tablonun sonundadır: `account.currency`; `invoice.exchange_rate`, `base_total_minor`,
+  `settled_base_minor`, `fx_account_id`; `invoice_line.base_amount_minor`; `payment.exchange_rate`, `base_amount_minor`,
+  `settled_base_minor`, `fx_account_id`; `ledger_document.exchange_rate`, `base_amount_minor`, `base_tax_minor`;
+  `journal_line.tx_currency`, `tx_amount_minor`, `exchange_rate`. Kur kesin ondalık metindir (`numeric(22,10)`, ör.
+  `"34.5000000000"`); `*_base_*` tutarları organizasyonun ana para birimindedir. Ana para birimindeki belgede bu sütunlar boştur.
 
 ## Değerler
 
