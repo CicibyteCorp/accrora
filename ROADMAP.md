@@ -577,7 +577,15 @@ Kararlar K179–K186, kurallar A33–A37, migrasyon `0034_multi_currency`. Defte
 - [ ] Kurucu kararı bekleyenler: yabancı para hesabının açılış bakiyesi (elle yevmiyede yabancı para satırı); dönem sonu yeniden değerleme kaydı; site SSS/"bugün olmayanlar" metni ve rehber (taslak raporda)
 - [ ] `main`'e birleştirme (kurucu onayı; önce G3)
 
-## Türkiye ülke paketi (dal `country-tr`, `g4-multicurrency` `e1f52c3` üzerine; birleştirilmedi)
+## G3 vergi ve G4 çoklu para birimi — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `a5276d0`, `e1f52c3`: kesinleşmiş belgenin vergi/kur alanları uygulama rolüyle değiştirilemez; düzensiz kısmi tahsilatlar alacak hesabını tam sıfırlar; tam koşu (API 801, web 132, Playwright 159/5 atlandı). Migrasyon 0033–0034
+- [x] Vergi ve para birimi cümleleri kurucu onayıyla site, rehber ve kullanım koşullarında güncellendi
+- [x] Ana tutarı 1 en küçük birimin altında kalan kısım kapanamıyor: kalanı taşıyan kısmi uygulama reddedilir (dal `country-tr`, K194, A42)
+- [ ] Gerçek hesapla canlıda vergi ve döviz akışı denenmedi
+- [ ] Kurucuya açık sorular: muhasebecinin oran yönetmesi; döviz hesabı açılış bakiyesi; dönem sonu yeniden değerleme; ayrı kur kazancı/kaybı hesabı; döviz rehberi
+
+## Türkiye ülke paketi (dal `country-tr`, `g4-multicurrency` `e1f52c3` üzerine, `main` `a4cce56` birleştirildi; dal `main`'e birleştirilmedi)
 
 Kararlar K187–K193, kurallar A38–A41, migrasyon `0035_country_pack`. Paket öneridir: kaynaksız kural yok, sessiz sürüm geçişi
 yok, mevcut kayıt değişmez. e-Fatura, e-Defter, beyanname ve GİB'e veri gönderimi kapsam dışı.
@@ -590,5 +598,5 @@ yok, mevcut kayıt değişmez. e-Fatura, e-Defter, beyanname ve GİB'e veri gön
 - [ ] Kurucu kararı bekleyenler: uyarı metni taslakları (`pack.notice`, `org.countryPack.active`), hesap alt kümesi ve tür eşlemesi, 7/A–7/B, eski ve yeni oranın tek oranın sürümleri olarak benimsenmesi, rehber ve site metinleri
 - [ ] Mali müşavir denetimi (paket içeriği) ve 2023 sonrası KDV kararlarının taranması
 - [x] G4 bulgusu (dal `country-tr`, K194, A42): kalan ana tutarın tamamını taşıyan kısmi uygulama 409 `fx_settlement_leaves_remainder` ile reddedilir (JPY @0.001 senaryosu)
-- [ ] `main`'e birleştirme (kurucu onayı; önce G3 ve G4)
+- [ ] `main`'e birleştirme (kurucu onayı)
 

@@ -151,7 +151,7 @@ export const en: SiteContent = {
     honestTitle: 'What Accrora does not do today',
     honest: [
       'Accrora is a bookkeeping tool; it does not give tax or legal advice.',
-      'Tax is not calculated automatically; you enter the tax line and its account.',
+      'You define the tax rates; pick one and the tax is calculated and shown, and you can change it. Check the rates with your accountant.',
       'It does not file or send anything to government agencies and does not connect to your bank accounts.',
       'Receipts and payments are records only; Accrora does not move money.',
     ],
@@ -161,7 +161,7 @@ export const en: SiteContent = {
       { q: 'Do I need to install anything?', a: 'No. Accrora runs in your browser. There is no desktop or mobile app yet.' },
       { q: 'Can I get my data out?', a: 'You can download reports and aging as CSV, and sales invoices and credit notes as PDF.' },
       { q: 'Can more than one person use it?', a: 'Yes. Invite teammates by email and give each one of five roles: owner, admin, accountant, member or viewer.' },
-      { q: 'Can I keep books in more than one currency?', a: 'Each organization keeps its ledger in a single currency.' },
+      { q: 'Can I keep books in more than one currency?', a: 'The ledger is kept in each organization’s base currency. You can record invoices, payments and receipts in other currencies at a rate you enter; exchange differences are shown separately. Rates are not fetched automatically.' },
     ],
     ctaTitle: 'Ready to start?',
     ctaText: 'Create an account, verify your email address and set up your first organization.',
@@ -250,10 +250,10 @@ export const en: SiteContent = {
     },
     limitsTitle: 'Not available today',
     limits: [
-      'Tax is not calculated automatically; you choose the tax line and its account.',
+      'You define the tax rates; pick one and the tax is calculated and shown, and you can change it. Check the rates with your accountant.',
       'Nothing is submitted to tax authorities or other public bodies.',
       'Accrora does not connect to your bank accounts; payment records do not move money.',
-      'Each organization keeps its books in a single currency.',
+      'Exchange rates are not fetched automatically; you enter the rate on foreign-currency documents.',
       'There is no desktop or mobile app yet; Accrora runs in the browser.',
     ],
     ctaText: 'Try Accrora with your own business.',
@@ -505,7 +505,7 @@ export const en: SiteContent = {
   terms: {
     title: 'Terms of use',
     description: 'Accrora terms of use: the service, responsibilities, acceptable use, account termination and contact.',
-    updated: '2026-11-29',
+    updated: '2026-12-07',
     intro: [
       `These terms govern your use of the Accrora service provided by ${c.name} (“we”, “us”). By creating an account or using the service you accept these terms. If you use it on behalf of an organization, you confirm that you are authorized to accept them for that organization.`,
     ],
@@ -544,7 +544,7 @@ export const en: SiteContent = {
         id: 'no-advice',
         heading: '5. No tax or legal advice',
         body: [
-          'Accrora does not give tax, accounting or legal advice. Tax is not calculated automatically; you enter tax lines yourself. Accrora does not submit anything to tax authorities or other public bodies and does not move money. Consult your accountant or lawyer about your obligations.',
+          'Accrora does not give tax, accounting or legal advice. You define the tax rates; pick one and the tax is calculated and shown, and you can change it. Check the rates with your accountant. Accrora does not submit anything to tax authorities or other public bodies and does not move money. Consult your accountant or lawyer about your obligations.',
         ],
       },
       {

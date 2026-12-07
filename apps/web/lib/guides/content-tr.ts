@@ -149,7 +149,7 @@ export const guidesTr: GuideContent = {
           '{{inv.save}} ile taslak kaydedin, sonra fatura sayfasında {{inv.issue}} düğmesine basın. Numara kesilirken verilir.',
           '{{inv.pdf}} ile faturanın PDF dosyasını indirin.',
         ],
-        note: 'Vergi otomatik hesaplanmaz; tutarını ve hesabını siz girersiniz.',
+        note: 'Vergi oranlarını siz tanımlarsınız; oran seçince vergi hesaplanır ve gösterilir, tutarı değiştirebilirsiniz. Oranları mali müşavirinizle denetleyin.',
       },
       {
         heading: 'Tahsilat, ödeme ve dekont',

@@ -151,7 +151,7 @@ export const tr: SiteContent = {
     honestTitle: 'Accrora’nın bugün yapmadıkları',
     honest: [
       'Accrora bir defter tutma aracıdır; vergi veya hukuk danışmanlığı vermez.',
-      'Vergi otomatik hesaplanmaz; vergi satırını ve hesabını siz girersiniz.',
+      'Vergi oranlarını siz tanımlarsınız; oran seçince vergi hesaplanır ve gösterilir, tutarı değiştirebilirsiniz. Oranları mali müşavirinizle denetleyin.',
       'Resmî kurumlara hiçbir bildirim veya gönderim yapmaz; banka hesaplarınıza bağlanmaz.',
       'Tahsilat ve ödeme kayıtları yalnız kayıttır; Accrora para transferi yapmaz.',
     ],
@@ -161,7 +161,7 @@ export const tr: SiteContent = {
       { q: 'Kurulum gerekiyor mu?', a: 'Hayır. Accrora tarayıcıdan kullanılır. Masaüstü ve mobil uygulama henüz yok.' },
       { q: 'Verilerimi dışarı alabilir miyim?', a: 'Raporları ve yaşlandırmayı CSV olarak, satış faturasını ve alacak dekontunu PDF olarak indirebilirsiniz.' },
       { q: 'Birden fazla kişi kullanabilir mi?', a: 'Evet. Ekip arkadaşlarınızı e-postayla davet edip beş rolden birini verirsiniz: sahip, yönetici, muhasebeci, üye veya görüntüleyici.' },
-      { q: 'Birden fazla para birimi tutulur mu?', a: 'Her organizasyonun defteri tek para birimiyle tutulur.' },
+      { q: 'Birden fazla para birimi tutulur mu?', a: 'Defter her organizasyonun ana para biriminde tutulur. Faturaları, tahsilatları ve gelir/gider belgelerini başka para birimlerinde, sizin girdiğiniz kurla kaydedebilirsiniz; kur farkı ayrıca gösterilir. Kurlar otomatik çekilmez.' },
     ],
     ctaTitle: 'Başlamaya hazır mısınız?',
     ctaText: 'Hesap oluşturun, e-posta adresinizi doğrulayın ve ilk organizasyonunuzu kurun.',
@@ -250,10 +250,10 @@ export const tr: SiteContent = {
     },
     limitsTitle: 'Bugün olmayanlar',
     limits: [
-      'Vergi otomatik hesaplanmaz; vergi satırını ve hesabını siz seçersiniz.',
+      'Vergi oranlarını siz tanımlarsınız; oran seçince vergi hesaplanır ve gösterilir, tutarı değiştirebilirsiniz. Oranları mali müşavirinizle denetleyin.',
       'Resmî kurumlara bildirim veya gönderim yapılmaz.',
       'Banka hesaplarınıza bağlanılmaz; ödeme kayıtları para hareketi yaratmaz.',
-      'Her organizasyonun defteri tek para birimiyle tutulur.',
+      'Kurlar otomatik çekilmez; yabancı para belgelerinde kuru siz girersiniz.',
       'Masaüstü ve mobil uygulama henüz yok; Accrora tarayıcıdan kullanılır.',
     ],
     ctaText: 'Accrora’yı kendi işletmenizle deneyin.',
@@ -505,7 +505,7 @@ export const tr: SiteContent = {
   terms: {
     title: 'Kullanım koşulları',
     description: 'Accrora kullanım koşulları: hizmetin kapsamı, sorumluluklar, kabul edilebilir kullanım, hesabın sona ermesi ve iletişim.',
-    updated: '2026-11-29',
+    updated: '2026-12-07',
     intro: [
       `Bu koşullar, ${c.name} (“biz”) tarafından sunulan Accrora hizmetini kullanımınızı düzenler. Hesap oluşturarak veya hizmeti kullanarak bu koşulları kabul etmiş olursunuz. Bir organizasyon adına kullanıyorsanız o organizasyon adına kabul etmeye yetkili olduğunuzu beyan edersiniz.`,
     ],
@@ -544,7 +544,7 @@ export const tr: SiteContent = {
         id: 'no-advice',
         heading: '5. Vergi veya hukuk danışmanlığı değildir',
         body: [
-          'Accrora vergi, muhasebe veya hukuk danışmanlığı vermez. Vergi otomatik hesaplanmaz; vergi satırlarını siz girersiniz. Accrora resmî kurumlara hiçbir bildirim veya gönderim yapmaz ve para transferi yapmaz. Yükümlülükleriniz için mali müşavirinize veya avukatınıza danışın.',
+          'Accrora vergi, muhasebe veya hukuk danışmanlığı vermez. Vergi oranlarını siz tanımlarsınız; oran seçince vergi hesaplanır ve gösterilir, tutarı değiştirebilirsiniz. Oranları mali müşavirinizle denetleyin. Accrora resmî kurumlara hiçbir bildirim veya gönderim yapmaz ve para transferi yapmaz. Yükümlülükleriniz için mali müşavirinize veya avukatınıza danışın.',
         ],
       },
       {
