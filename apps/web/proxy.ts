@@ -21,7 +21,16 @@ export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const first = pathname.split('/')[1];
   let response: NextResponse;
-  if (isLocale(first)) {
+  const acceptPage = /^\/(tr|en)\/invitations\/accept\/?$/.test(pathname);
+  if (acceptPage && request.nextUrl.searchParams.has('token')) {
+    // Davet belirteci (K151) sorgu dizesinden parçaya taşınır: Next.js sayfa adresini (sorgu dizesiyle) sunucu HTML'ine
+    // gömer; parça ise sunucuya, günlüğe ve Referer'a hiç gitmez. Eski ve yeni e-posta bağlantıları aynı yoldan geçer.
+    const url = request.nextUrl.clone();
+    url.search = '';
+    url.hash = `token=${encodeURIComponent(request.nextUrl.searchParams.get('token') ?? '')}`;
+    response = NextResponse.redirect(url, 303);
+    response.headers.set('Cache-Control', 'no-store');
+  } else if (isLocale(first)) {
     const headers = new Headers(request.headers);
     headers.set('x-nonce', nonce);
     headers.set('Content-Security-Policy', csp);
@@ -34,6 +43,8 @@ export function proxy(request: NextRequest) {
   }
   response.headers.set('Content-Security-Policy', csp);
   for (const [k, v] of Object.entries(securityHeaders({ https }))) response.headers.set(k, v);
+  // Davet kabul sayfası belirteci adres satırında taşır: Referer hiç gönderilmez (K151).
+  if (acceptPage) response.headers.set('Referrer-Policy', 'no-referrer');
   const robots = robotsTag(pathname, indexable);
   if (robots) response.headers.set('X-Robots-Tag', robots);
   return response;

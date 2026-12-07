@@ -774,7 +774,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
   await registerV1(app, {
     db, store: new AttachmentStore(options.attachmentsDir), quarantine: new QuarantineStore(options.quarantineDir),
-    scanner: options.scanner, auth, mail, publicWebUrl, limiter,
+    scanner: options.scanner, auth, mail, publicWebUrl, limiter, authSecret: options.authSecret,
     support: { gate: platformGate, release: options.release ?? null, ...(options.supportLimits ? { limits: options.supportLimits } : {}) },
     exportDb: exportDb.db,
     ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),

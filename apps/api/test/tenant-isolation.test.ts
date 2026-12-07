@@ -247,11 +247,19 @@ describe('role permissions inside a tenant', () => {
 describe('unauthenticated access', () => {
   test('is refused everywhere under /v1 except health and the sign-in providers list', async () => {
     const anon = new Session(t, nextIp());
-    // Oturumsuz yalnız iki uç: sağlık ve hangi giriş yöntemlerinin açık olduğu (K86; yalnız { google: boolean }).
+    // Oturumsuz yalnız iki uç: sağlık ve hangi giriş yöntemlerinin açık olduğu (K86; yalnız { google: boolean }); ayrıca
+    // davet önizlemesi (K151, aşağıda).
     const providers = await anon.get('/v1/auth/providers');
     assert.equal(providers.statusCode, 200);
     assert.deepEqual(Object.keys(providers.json()), ['google']);
-    for (const route of registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/') && r.url !== '/v1/health' && r.url !== '/v1/auth/providers')) {
+    // Davet önizlemesi (K151) bilerek oturumsuzdur: yalnız geçerli belirteçle bir şey söyler; bilinmeyen belirteç 404,
+    // belirteçsiz gövde 400. Ayrıntılı kurallar test/pro-invite.test.ts'te.
+    const previewRoutes = ['/v1/invitations/preview', '/v1/invitations/preview/logo', '/v1/invitations/hold'];
+    for (const url of previewRoutes) {
+      assert.equal((await anon.request({ method: 'POST', url, payload: {} })).statusCode, 400, url);
+      assert.equal((await anon.request({ method: 'POST', url, payload: { token: 'q'.repeat(43) } })).statusCode, 404, url);
+    }
+    for (const route of registeredRoutes(t.app).filter((r) => r.url.startsWith('/v1/') && r.url !== '/v1/health' && r.url !== '/v1/auth/providers' && !previewRoutes.includes(r.url))) {
       const url = route.url.replace(':id', orgA).replace(':userId', 'x').replace(':invitationId', carolInvitationId)
         .replace(':accountId', ledgerIds.account).replace(':entryId', ledgerIds.entry)
         .replace(':contactId', ledgerIds.contact)

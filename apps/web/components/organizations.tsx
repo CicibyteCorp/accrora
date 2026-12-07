@@ -42,6 +42,12 @@ export function Organizations({ locale }: { locale: Locale }) {
       if (e instanceof ApiError && e.status === 401) router.replace(`/${locale}/sign-in?next=/${locale}/organizations`);
       else setError(t(locale, 'error.generic'));
     });
+    // Bekleyen davet (K151): e-posta doğrulamasından veya girişten sonra buraya gelinir; HttpOnly bekleyen davet
+    // çerezinde bu hesaba ait bekleyen bir davet varsa davet sayfasına dönülür (belirteç adreste taşınmaz). Çerez yoksa
+    // uç hız kovasına dokunmadan 400 döner, sessizce geçilir.
+    api.previewInvitation().then((p) => {
+      if (p.status === 'pending' && p.account.signedIn && p.account.emailMatches) router.replace(`/${locale}/invitations/accept`);
+    }, () => undefined);
   }, [locale, router]);
 
   function openDialog() {

@@ -572,7 +572,7 @@ export const tr: SiteContent = {
   cookies: {
     title: 'Çerez bildirimi',
     description: 'Accrora yalnız giriş için kesinlikle gerekli çerezleri kullanır; analiz, reklam veya üçüncü taraf çerezi yoktur.',
-    updated: '2026-11-29',
+    updated: '2026-12-07',
     intro: [
       'Accrora yalnız giriş yapabilmeniz için kesinlikle gerekli çerezleri kullanır. Tanıtım sayfaları çerez koymaz. Analiz, reklam veya üçüncü taraf çerezi kullanmıyoruz.',
     ],
@@ -588,7 +588,7 @@ export const tr: SiteContent = {
         id: 'consent',
         heading: 'Neden onay istemiyoruz',
         body: [
-          'Bu çerezler, istediğiniz hizmeti (giriş yapmak ve oturumunuzu sürdürmek) sunmak için kesinlikle gereklidir. Kesinlikle gerekli çerezler için onay gerekmez; bu yüzden çerez onay penceresi göstermiyoruz. Tarayıcınızdan çerezleri engelleyebilirsiniz, ancak bu durumda giriş yapamazsınız.',
+          'Bu çerezler, istediğiniz hizmeti (giriş yapmak, oturumunuzu sürdürmek ve bir daveti kabul etmek) sunmak için kesinlikle gereklidir. Kesinlikle gerekli çerezler için onay gerekmez; bu yüzden çerez onay penceresi göstermiyoruz. Tarayıcınızdan çerezleri engelleyebilirsiniz, ancak bu durumda giriş yapamazsınız.',
           'Gelecekte zorunlu olmayan bir çerez eklersek önce onayınızı isteriz ve bu bildirimi güncelleriz.',
         ],
       },
@@ -598,6 +598,7 @@ export const tr: SiteContent = {
       { name: 'session_token', purpose: 'Giriş yaptığınızı hatırlar (oturum).', duration: '7 gün; kullandıkça yenilenir, çıkışta silinir' },
       { name: 'two_factor', purpose: 'İki adımlı doğrulama açıksa, girişin ikinci adımı tamamlanana kadar ilk adımı hatırlar.', duration: '10 dakika' },
       { name: 'state', requires: 'google', purpose: 'Yalnız Google ile girişte: Google’ın yanıtını bu tarayıcıya bağlar; başka yerde başlatılmış bir girişin burada tamamlanmasını önler (CSRF koruması).', duration: '5 dakika; Google’dan dönünce silinir' },
+      { name: 'accrora_invite', purpose: 'Yalnız bir daveti kabul ederken: davetinizi, kayıt olduğunuz, e-postanızı doğruladığınız ya da Google ile giriş yaptığınız sırada şifreli olarak hatırlar; böylece davet bağlantısını yeniden açmanız gerekmez. Tarayıcıdaki kodlar okuyamaz ve yalnız davet işlemlerinde sunucuya gönderilir.', duration: 'En çok 1 saat; davet kabul edildiğinde, davet artık geçerli olmadığında ya da başka bir hesapla girildiğinde silinir' },
     ],
   },
 };

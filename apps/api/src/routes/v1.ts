@@ -2,13 +2,14 @@
 // Her kiracı uç noktası `inTenant` üzerinden geçer: oturum → kiracı kimliği doğrulama →
 // üyelik ve rol denetimi → RLS bağlamında işlem. Üye olmayana kaynak varlığı sızdırılmaz (404).
 import { createHash, randomBytes } from 'node:crypto';
-import type { FastifyInstance, FastifyRequest } from 'fastify';
+import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
 import { and, desc, eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { fromNodeHeaders } from 'better-auth/node';
 import {
   AcceptInvitationBody,
   ChangeRoleBody,
+  PreviewInvitationBody,
   CreateInvitationBody,
   CreateOrganizationBody,
   UpdateOrganizationBody,
@@ -32,7 +33,9 @@ import { registerLedger } from './ledger.ts';
 import { registerBookkeeping } from './bookkeeping.ts';
 import { registerReports } from './reports.ts';
 import { registerInvoicing } from './invoicing.ts';
-import type { AttachmentStore, QuarantineStore } from '../storage.ts';
+import { sha256, type AttachmentStore, type QuarantineStore } from '../storage.ts';
+import { detectFileType } from '../files.ts';
+import { InviteCookie } from '../invite-cookie.ts';
 import type { MalwareScanner } from '../malware.ts';
 import type { RateLimiter } from '../rate-limit.ts';
 import type { PlatformGate } from '../platform.ts';
@@ -49,6 +52,8 @@ export interface V1Options {
   mail: MailService;
   publicWebUrl: string;
   limiter: RateLimiter;
+  /** Bekleyen davet çerezinin anahtarı için kimlik sırrı (K151). */
+  authSecret: string;
   /** Destek ve geri bildirim (K116–K120); kuyruk platform panelinin kapısıyla (yoksa kuyruk rotaları yok). */
   support: { gate: PlatformGate | null; release: string | null; limits?: Partial<SupportLimits> };
   /** Veri dışa aktarma sınırları (K123; varsayılan export.ts defaultExportLimits). */
@@ -78,6 +83,9 @@ declare module 'fastify' {
 const INVITATION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 const uuid = z.uuid();
 const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
+const INVITATION_PREVIEW = '/v1/invitations/preview';
+const INVITATION_PREVIEW_LOGO = '/v1/invitations/preview/logo';
+const INVITATION_HOLD = '/v1/invitations/hold';
 
 function iso(value: Date | string): string {
   return (value instanceof Date ? value : new Date(value)).toISOString();
@@ -115,6 +123,7 @@ function addressColumns(a: AddressValue) {
 
 export async function registerV1(app: FastifyInstance, options: V1Options): Promise<void> {
   const { db, auth, mail, publicWebUrl } = options;
+  const inviteCookie = new InviteCookie(options.authSecret, publicWebUrl.startsWith('https://'));
 
   // Oturum: /v1/health dışındaki her uç nokta oturum ister. Gövde doğrulamasından önce çalışır.
   // Karar ham adrese değil eşleşen rotaya göre verilir: yüzde kodlu yollar (/%76%31/...) da kapsanır.
@@ -122,6 +131,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     const route = request.routeOptions.url;
     // Oturumsuz uçlar: sağlık ve hangi giriş yöntemlerinin açık olduğu (Google, K86).
     if (!route?.startsWith('/v1/') || route === '/v1/health' || route === '/v1/auth/providers') return;
+    // Davet önizlemesi (K151) oturumsuz da çalışır; oturum varsa kendisi okur.
+    if (route === INVITATION_PREVIEW || route === INVITATION_PREVIEW_LOGO || route === INVITATION_HOLD) return;
     // Platform paneli kendi kapısını uygular (src/platform.ts): oturumsuz istek de 401 değil, eksik rota gibi 404 (K110).
     if (route.startsWith('/v1/platform/')) return;
     const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
@@ -461,7 +472,9 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       .from(organization).where(eq(organization.id, ctx.tenantId));
     const locale = isLocale(org?.locale) ? org.locale : 'en';
     const me = user(request);
-    const url = `${publicWebUrl}/${locale}/invitations/accept?token=${token}`;
+    // Belirteç parçada (#token=): tarayıcı onu sunucuya, günlüğe ve Referer'a göndermez (K151). Eski ?token= bağlantıları
+    // web proxy'sinde 303 ile parçaya taşınır.
+    const url = `${publicWebUrl}/${locale}/invitations/accept#token=${token}`;
     return {
       view: invitationView(row!),
       mail: invitationMail(locale, { to: email, inviter: me.name || me.email, org: org!.name, role, url }),
@@ -546,9 +559,18 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       return { ok: true as const };
     }));
 
-  app.post('/v1/invitations/accept', async (request) => {
+  app.post('/v1/invitations/accept', async (request, reply) => {
     const me = user(request);
-    const { token } = parse(AcceptInvitationBody, request.body);
+    // Belirteç gövdede ya da bekleyen davet çerezinde (K151); köken kuralı (K45) bu uçta da geçerli.
+    const body = parse(AcceptInvitationBody, request.body);
+    const held = body.token === undefined ? inviteCookie.read(request.headers.cookie) : undefined;
+    const token = body.token ?? held;
+    if (!token) {
+      if (held === null) reply.header('set-cookie', inviteCookie.clear());
+      throw new HttpError(400, 'invalid_request', 'no invitation');
+    }
+    // Kabulde de, adres uyuşmazlığında ya da geçersiz davette de çerez silinir: tek kullanımlık.
+    if (inviteCookie.read(request.headers.cookie) !== undefined) reply.header('set-cookie', inviteCookie.clear());
     return withContext(db, { userId: me.id }, async (tx) => {
       const r = await tx.execute<{ tenant_id: string; role: Role }>(
         sql`select * from app.accept_invitation(${hashToken(token)})`,
@@ -561,6 +583,101 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       });
       return { organizationId: row.tenant_id, role: row.role };
     });
+  });
+
+  // ---------------------------------------------------------------- davet önizlemesi (K151)
+  // Belirteç yalnız POST gövdesinde (sorgu dizesi reddedilir; günlük ve Referer'a düşmez); köken kuralı (K45) geçerli.
+  // Oturumsuz da çalışır: bekleyen ve süresi dolmamış davette şirket adı, davet edenin adı, rol ve logo (e-posta da bunları
+  // taşır, K53); diğer durumlarda yalnız durum. Şirket kimliği yalnız o şirketin üyesine.
+  async function previewRow(request: FastifyRequest, reply: FastifyReply, fromBodyOnly = false) {
+    if (Object.keys((request.query as Record<string, unknown> | undefined) ?? {}).length > 0) {
+      throw new HttpError(400, 'invalid_request', 'send the token in the body only');
+    }
+    // Belirteç gövdede ya da (gövdede yoksa) bekleyen davet çerezinde. İkisi de yoksa hız kovasına dokunmadan 400:
+    // liste sayfası her açılışta bekleyen bir davet olup olmadığını böyle sorar.
+    const hasBodyToken = typeof (request.body as { token?: unknown } | undefined)?.token !== 'undefined';
+    const held = !hasBodyToken && !fromBodyOnly ? inviteCookie.read(request.headers.cookie) : undefined;
+    if (!hasBodyToken && held === undefined) throw new HttpError(400, 'invalid_request', 'no invitation');
+    // Hız sınırı (IP başına, önizleme ve logo ortak kovada) gövde doğrulamasından ve veritabanı aramasından önce:
+    // belirteç tahmini ve şirket/kişi numaralandırması pahalı olur.
+    if (!(await options.limiter.invitationPreview(request.ip))) throw new HttpError(429, 'rate_limited', 'too many requests');
+    if (held === null) {
+      reply.header('set-cookie', inviteCookie.clear());
+      throw new HttpError(404, 'invitation_invalid', 'this invitation link is not valid');
+    }
+    if (held) parse(z.strictObject({}), request.body ?? {});
+    const token = held ?? parse(PreviewInvitationBody, request.body).token;
+    const session = await auth.api.getSession({ headers: fromNodeHeaders(request.headers) });
+    const row = await withContext(db, { userId: session?.user.id ?? '' }, async (tx) => {
+      const r = await tx.execute<{
+        status: 'pending' | 'accepted' | 'revoked' | 'expired'; tenant_id: string; email: string; organization_name: string | null;
+        inviter_name: string | null; role: string | null; logo_storage_key: string | null; logo_content_type: string | null; logo_sha256: string | null;
+        expires_at: Date | string | null;
+      }>(sql`select * from app.invitation_preview(${hashToken(token)})`);
+      const found = r.rows[0];
+      if (!found) return null;
+      let member = false;
+      if (session) {
+        await setTenant(tx, found.tenant_id);
+        const m = await tx.execute<{ role: string | null }>(sql`select app.member_role(${found.tenant_id}::uuid) as role`);
+        member = Boolean(m.rows[0]?.role);
+      }
+      return { ...found, member };
+    });
+    if (!row) {
+      if (held) reply.header('set-cookie', inviteCookie.clear());
+      throw new HttpError(404, 'invitation_invalid', 'this invitation link is not valid');
+    }
+    const emailMatches = Boolean(session && session.user.email.toLowerCase() === row.email);
+    // Çerez yalnız bekleyen davet içindir; davet artık bekleyen değilse veya oturumdaki adres davetle uyuşmuyorsa silinir.
+    if (held && (row.status !== 'pending' || (session && !emailMatches))) reply.header('set-cookie', inviteCookie.clear());
+    return { row, session, token, emailMatches };
+  }
+
+  function previewBody(row: Awaited<ReturnType<typeof previewRow>>['row'], session: unknown, emailMatches: boolean) {
+    const pending = row.status === 'pending';
+    return {
+      status: row.status,
+      organization: pending ? { name: row.organization_name!, hasLogo: row.logo_storage_key !== null } : null,
+      inviterName: pending ? row.inviter_name : null,
+      role: pending ? row.role : null,
+      expiresAt: pending && row.expires_at ? iso(row.expires_at) : null,
+      account: { signedIn: Boolean(session), emailMatches, member: row.member },
+      ...(row.member ? { organizationId: row.tenant_id } : {}),
+    };
+  }
+
+  // İlk ve tek belirteç değişimi (K151): önizlemeyi döner; davet bekleyen ve oturum yoksa ya da adres uyuşuyorsa
+  // belirteci şifreli, HttpOnly bekleyen davet çerezine koyar. Sonraki istekler belirteçsizdir.
+  app.post(INVITATION_HOLD, async (request, reply) => {
+    const { row, session, token, emailMatches } = await previewRow(request, reply, true);
+    if (row.status === 'pending' && (!session || emailMatches)) reply.header('set-cookie', inviteCookie.set(token));
+    else if (inviteCookie.read(request.headers.cookie) !== undefined) reply.header('set-cookie', inviteCookie.clear());
+    return previewBody(row, session, emailMatches);
+  });
+
+  app.post(INVITATION_PREVIEW, async (request, reply) => {
+    const { row, session, emailMatches } = await previewRow(request, reply);
+    return previewBody(row, session, emailMatches);
+  });
+
+  app.post(INVITATION_PREVIEW_LOGO, async (request, reply) => {
+    const { row } = await previewRow(request, reply);
+    if (row.status !== 'pending' || !row.logo_storage_key) throw notFound();
+    let data: Buffer;
+    try {
+      data = await options.store.get(row.logo_storage_key);
+    } catch {
+      throw notFound();
+    }
+    if (sha256(data) !== row.logo_sha256 || detectFileType(data) !== row.logo_content_type) throw notFound();
+    return reply
+      .header('content-type', row.logo_content_type!)
+      .header('x-content-type-options', 'nosniff')
+      .header('content-security-policy', "default-src 'none'; sandbox")
+      .header('cache-control', 'private, no-store')
+      .header('cross-origin-resource-policy', 'same-origin')
+      .send(data);
   });
 
   // ---------------------------------------------------------------- denetim kaydı

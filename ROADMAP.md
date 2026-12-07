@@ -502,3 +502,8 @@ Kapsam K125–K133: ISO 4217 etkin listesi + basamaklar (çekirdek = `currency` 
 ## Kararsız testlerin kök neden düzeltmesi — yayın (2026-12-07)
 
 - [x] Bağımsız doğrulama `a8fcf0b`: havuz kapanışı bağlantılar kapanana dek bekler, kapanışta içe aktarma temizliği ve dışa aktarma indirmeleri düzenli durur; TOTP testleri adım sınırında beklemeli. Hiçbir test gevşetilmedi. Sondalar (içe aktarma 9, logo dışa aktarma 2, genel bakış/logo 7) ve tam koşu (web 118, API 671, Playwright 131) geçti
+
+## Davet kabul sayfası (profesyonelleştirme parça C) — yayın (2026-12-07)
+
+- [x] Bağımsız doğrulama `22dca47` + yalnız metin farkı `09364bf`: önizleme e-posta/şirket kimliği sızdırmaz; yanlış hesap kabul edemez; köken ve sorgu dizesi reddi; değiştirilmiş çerez reddi; iptal edilmiş davet yalnız durum; 60 denemeden sonra 429; tam koşu (API 684, web 123, Playwright 139). Çerez bildirimi metni (accrora_invite) kurucu onaylı; migrasyon 0028 (yalnız işlev)
+- [ ] Gerçek hesapla canlıda davet akışı denenmedi
