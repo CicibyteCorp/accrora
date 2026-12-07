@@ -59,6 +59,7 @@ import {
   ClientList,
   DirectoryList,
   MyDirectoryProfile,
+  PlatformDirectoryLock,
   type UserType,
   type SaveDirectoryProfileBody,
   SessionList,
@@ -345,6 +346,9 @@ export function createClient(options: ClientOptions) {
       call(SupportReplyResult, 'POST', `/v1/platform/support/${encodeURIComponent(ticketId)}/messages`, body),
     platformSupportStatus: (ticketId: string, status: string) =>
       call(z.object({ id: z.uuid(), status: z.string() }), 'POST', `/v1/platform/support/${encodeURIComponent(ticketId)}/status`, { status }),
+    /** K164–K166: rehber profilini gerekçeyle kilitle / kilidi aç (platform paneli; başkasına 404). */
+    platformDirectoryLock: (profileId: string, lock: boolean, reason: string) =>
+      call(PlatformDirectoryLock, 'POST', `/v1/platform/directory/${encodeURIComponent(profileId)}/${lock ? 'lock' : 'unlock'}`, { reason }),
     aging: (id: string, kind: 'receivable' | 'payable', asOf: string) =>
       call(AgingReport, 'GET', `${org(id)}/reports/${kind === 'receivable' ? 'ar' : 'ap'}-aging?asOf=${asOf}`),
   };

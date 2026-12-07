@@ -429,6 +429,53 @@ export async function registerSupport(app: FastifyInstance, options: SupportOpti
     return { id: String(out.id), status: String(out.status) };
   });
 
+  // ---------------------------------------------------------------- rehber denetimi (K164–K167)
+  // Destek talebindeki directory:<kimlik> referansından açılır. Görüntüleme, kilitleme ve kilit açma yalnız dar SECURITY
+  // DEFINER fonksiyonundan (0030): oturum yeniden denetlenir, platform denetim kaydı aynı işlemde yazılır. Silme yok.
+  const profileParam = (request: FastifyRequest): string => ticketParam(request, 'profileId');
+  const LockBody = z.strictObject({
+    reason: z.string().trim().min(1).max(500).refine((v) => !/[\u0000-\u0009\u000b-\u001f\u007f]/.test(v), { message: 'control characters' }),
+  });
+  const lockView = (p: Json) => ({
+    id: String(p.id), published: p.published === true,
+    locked: p.locked_at ? { at: iso(p.locked_at), reason: String(p.locked_reason ?? ''), byName: (p.locked_by_name as string | null) ?? null } : null,
+  });
+
+  app.get('/v1/platform/directory/:profileId', ROUTE, async (request, reply) => {
+    const who = await gate.eligible(request, reply);
+    if (!who) return reply;
+    const id = profileParam(request);
+    const m = gate.meta(request);
+    const r = await gate.call(reply, () => db.execute<{ r: Json | null }>(sql`select app.platform_directory_get(${who.sessionId}, ${m.ip}::inet, ${m.userAgent}, ${id}::uuid) as r`));
+    if (!r) return reply;
+    const p = r.rows[0]?.r;
+    if (!p) throw notFound();
+    const o = p.owner as Json;
+    return {
+      ...lockView(p), kind: String(p.kind), displayName: String(p.display_name), country: String(p.country), city: String(p.city),
+      languages: p.languages as string[], title: (p.title as string | null) ?? null, email: (p.email as string | null) ?? null,
+      phone: (p.phone as string | null) ?? null, website: (p.website as string | null) ?? null,
+      publishedAt: p.published_at ? iso(p.published_at) : null, updatedAt: iso(p.updated_at),
+      owner: { id: String(o.id), name: String(o.name), email: String(o.email) },
+    };
+  });
+
+  for (const [path, lock] of [['lock', true], ['unlock', false]] as const) {
+    app.post(`/v1/platform/directory/:profileId/${path}`, { ...ROUTE, onRequest: adminWrite }, async (request, reply) => {
+      const who = adminOf(request);
+      const id = profileParam(request);
+      const b = parse(LockBody, request.body);
+      const m = gate.meta(request);
+      const r = await gate.call(reply, () => db.execute<{ r: Json | null }>(sql`select app.platform_directory_set_lock(${who.sessionId}, ${m.ip}::inet,
+        ${m.userAgent}, ${id}::uuid, ${lock}, ${b.reason}) as r`));
+      if (!r) return reply;
+      const out = r.rows[0]?.r;
+      if (!out) throw notFound();
+      if (out.conflict) throw new HttpError(409, lock ? 'directory_profile_already_locked' : 'directory_profile_not_locked', 'state changed');
+      return lockView(out);
+    });
+  }
+
   app.get('/v1/platform/support/:ticketId/attachments/:attachmentId', ROUTE, async (request, reply) => {
     const who = await gate.eligible(request, reply);
     if (!who) return reply;

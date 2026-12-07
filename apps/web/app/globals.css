@@ -147,3 +147,7 @@ address { font-style: normal; }
 /* Müşteri paneli (K157): logo/baş harfler ve ad tek satırda. */
 .za-client-name { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .za-client-name a { overflow-wrap: anywhere; }
+
+/* Rehber profili destek ekibince kilitli (K165). */
+.za-locked { border: 1px solid var(--border); border-left: 4px solid var(--danger); border-radius: var(--radius); padding: 10px 14px; display: grid; gap: 6px; }
+.za-locked p { margin: 0; }

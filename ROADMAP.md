@@ -516,4 +516,7 @@ K156–K163, migrasyon `0029_accountants`. Kullanıcı türü (kayıtta / ilk a�
 yayından kaldırma, süzgeçler, "Bilgiler doğrulanmamıştır", "Bildir" → `directory:` referansı), bozuk yüzde kodlu adres 400.
 Açık sorular: profil silme (K161), sahiplik devri önerisi (K162), rehber girişlerinin arama motorunda görünmesi (K159),
 gizlilik metni taslağı (yayımlanmadı, kurucu onayı bekliyor).
+Rehber denetimi (K164–K167, migrasyon `0030_directory_lock`): platform yöneticisi talepteki `directory:` referansından profili
+açar, gerekçeyle "Yayından kaldır + kilitle" / "Kilidi aç" (denetim kaydı); kilitliyken sahip yeniden yayımlayamaz (API 409 +
+veritabanı CHECK; kilit sütunları uygulama rolüne kapalı); sahip "Kilitlendi" durumunu görür, gerekçeyi görmez. Silme yok.
 

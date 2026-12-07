@@ -82,6 +82,14 @@ export interface PlatformSupportTicket {
   events: { kind: string; from: string | null; to: string | null; by: 'user' | 'support'; signature: string | null; createdAt: string }[];
 }
 
+/** Rehber profili ve kilit durumu (K164–K166). */
+export interface PlatformDirectoryProfile {
+  id: string; kind: string; displayName: string; country: string; city: string; languages: string[]; title: string | null;
+  email: string | null; phone: string | null; website: string | null; published: boolean; publishedAt: string | null; updatedAt: string;
+  locked: { at: string; reason: string; byName: string | null } | null;
+  owner: { id: string; name: string; email: string };
+}
+
 export interface PlatformClientOptions {
   origin?: string;
   fetchFn?: typeof fetch;
@@ -126,6 +134,7 @@ export function createPlatformClient({ origin = apiOrigin, fetchFn = fetch }: Pl
     health: (headers: Headers) => get<PlatformHealth>('/v1/platform/health', headers),
     supportQueue: (headers: Headers, query: URLSearchParams) => get<PlatformPage<PlatformSupportItem>>('/v1/platform/support', headers, query),
     supportTicket: (headers: Headers, id: string) => get<PlatformSupportTicket>(`/v1/platform/support/${encodeURIComponent(id)}`, headers),
+    directoryProfile: (headers: Headers, id: string) => get<PlatformDirectoryProfile>(`/v1/platform/directory/${encodeURIComponent(id)}`, headers),
   };
 }
 

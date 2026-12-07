@@ -872,7 +872,15 @@ export const DirectoryEntry = z.object({
 export type DirectoryEntry = z.infer<typeof DirectoryEntry>;
 export const DirectoryList = z.object({ items: z.array(DirectoryEntry), page: z.number().int(), hasMore: z.boolean() });
 export type DirectoryList = z.infer<typeof DirectoryList>;
-export const MyDirectoryProfile = DirectoryEntry.omit({ verified: true }).extend({ published: z.boolean(), publishedAt: z.iso.datetime().nullable() });
+/** `locked`: destek ekibi yayından kaldırıp kilitledi (K164–K166); gerekçe sahibe dönmez. Eski API yanıtında false. */
+export const MyDirectoryProfile = DirectoryEntry.omit({ verified: true }).extend({
+  published: z.boolean(), publishedAt: z.iso.datetime().nullable(), locked: z.boolean().default(false),
+});
+/** Platform paneli: rehber profili ve kilit durumu (K164). */
+export const PlatformDirectoryLock = z.object({
+  id: z.uuid(), published: z.boolean(),
+  locked: z.object({ at: z.iso.datetime(), reason: z.string(), byName: z.string().nullable() }).nullable(),
+});
 export type MyDirectoryProfile = z.infer<typeof MyDirectoryProfile>;
 export const DirectoryQuery = z.strictObject({
   kind: DirectoryKind.optional(),

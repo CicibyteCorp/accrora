@@ -33,10 +33,12 @@ const HOUR = 3600;
 type Row = {
   id: string; kind: 'accountant' | 'advisor'; display_name: string; country: string; city: string; languages: string[];
   title: string | null; contact_email: string | null; contact_phone: string | null; website: string | null;
-  published: boolean; published_at: Date | string | null;
+  published: boolean; published_at: Date | string | null; locked: boolean;
 };
 
-const COLUMNS = sql`id, kind, display_name, country, city, languages, title, contact_email, contact_phone, website, published, published_at`;
+// Kilit (K164–K166): sahibe yalnız kilitli olup olmadığı döner; gerekçe ve kilitleyen yönetici dönmez (K166).
+const COLUMNS = sql`id, kind, display_name, country, city, languages, title, contact_email, contact_phone, website, published, published_at,
+  locked_at is not null as locked`;
 
 function entry(r: Row) {
   return {
@@ -47,7 +49,7 @@ function entry(r: Row) {
 
 function mine(r: Row) {
   const { verified: _v, ...rest } = entry(r);
-  return { ...rest, published: r.published, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null };
+  return { ...rest, published: r.published, publishedAt: r.published_at ? new Date(r.published_at).toISOString() : null, locked: r.locked === true };
 }
 
 export function registerDirectory(app: FastifyInstance, options: { db: Db; limiter: RateLimiter; limits?: Partial<DirectoryLimits> }): void {
@@ -106,6 +108,12 @@ export function registerDirectory(app: FastifyInstance, options: { db: Db; limit
     app.post(`/v1/directory/me/${path}`, async (request) => {
       const me = user(request);
       await writeLimit(me.id);
+      // Destek ekibinin kilidi (K165): yayın 409 ile reddedilir; veritabanı CHECK'i (0030) aynı kuralı ayrıca uygular.
+      if (published) {
+        const cur = await withContext(db, { userId: me.id }, (tx) => tx.execute<{ locked: boolean }>(sql`
+          select locked_at is not null as locked from app.directory_profile where user_id = ${me.id}`));
+        if (cur.rows[0]?.locked) throw new HttpError(409, 'directory_profile_locked', 'locked by support');
+      }
       const rows = await withContext(db, { userId: me.id }, (tx) => tx.execute<Row>(sql`
         update app.directory_profile
            set published = ${published}, published_at = ${published ? sql`clock_timestamp()` : sql`published_at`}, updated_at = clock_timestamp()

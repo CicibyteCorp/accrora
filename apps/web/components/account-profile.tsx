@@ -123,7 +123,14 @@ export function AccountProfile({ locale }: { locale: Locale }) {
           <p data-directory-status={profile.published ? 'published' : 'hidden'}>
             {t(locale, profile.published ? 'directory.statusPublished' : 'directory.statusHidden')}
           </p>
-          {profile.published
+          {/* Destek ekibinin kilidi (K164–K166): yeniden yayın yok; gerekçe sahibe gösterilmez, destekten sorulur. */}
+          {profile.locked ? (
+            <div className="za-locked" role="status" data-directory-locked>
+              <p><strong>{t(locale, 'directory.locked')}</strong></p>
+              <p>{t(locale, 'directory.lockedHelp')}</p>
+              <p><Link href={`/${locale}/support/new?type=question`}>{t(locale, 'directory.contactSupport')}</Link></p>
+            </div>
+          ) : profile.published
             ? <button className="button" type="button" onClick={() => toggle(false)} data-directory-unpublish>{t(locale, 'directory.unpublish')}</button>
             : <button className="button primary" type="button" onClick={() => toggle(true)} data-directory-publish>{t(locale, 'directory.publish')}</button>}
           <Link href={`/${locale}/directory`}>{t(locale, 'directory.view')}</Link>
