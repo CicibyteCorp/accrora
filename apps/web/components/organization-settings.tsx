@@ -1,9 +1,10 @@
 'use client';
 // Organizasyon ayarları (G1, K131): ülke, saat dilimi ve dil her zaman değişebilir; ana para birimi ilk kayıt veya
 // belgeden sonra kilitlidir (API 409 `base_currency_locked`, veritabanı tetikleyicisi). Her değişiklik denetim kaydına
-// yazılır (sunucu). Ülke paketi yoksa yasal uyumluluğun doğrulanmadığı açıkça yazılır (K132).
+// yazılır (sunucu). Ülke paketi yoksa yasal uyumluluğun doğrulanmadığı açıkça yazılır (K132); varsa paket ve sürüm (K187).
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import { ApiError, type OrganizationSettings } from '@accrora/api-client';
+import { countryPacks, packForCountry } from '@accrora/core';
 import { t, type Locale } from '@accrora/i18n';
 import { api } from '../lib/api.ts';
 import { addressPayload, addressValues, RegionFields, type RegionValues } from './region-fields.tsx';
@@ -63,6 +64,15 @@ export function OrganizationSettingsPanel({ locale, id }: { locale: Locale; id: 
       <RegionFields locale={locale} values={values} onChange={setValues}
         currencyLocked={settings.baseCurrencyLocked} disabled={!canEdit} />
       {settings.countryPackId === null && <p className="muted">{t(locale, 'org.countryPack.none')}</p>}
+      {settings.countryPackId !== null && settings.countryPackVersion !== null && (
+        <p className="muted" data-testid="org-country-pack">{t(locale, 'org.countryPack.active', {
+          name: (Object.hasOwn(countryPacks, settings.countryPackId) ? countryPacks[settings.countryPackId]!.name[locale] : settings.countryPackId),
+          version: settings.countryPackVersion,
+        })}</p>
+      )}
+      {(settings.countryPackId !== null || packForCountry(settings.country)) && (
+        <p><a href={`/${locale}/organizations/${id}/country-pack`}>{t(locale, 'org.countryPack.review')}</a></p>
+      )}
       {canEdit
         ? <button className="button primary" type="submit">{t(locale, 'org.settings.save')}</button>
         : <p className="muted">{t(locale, 'org.settings.readOnly')}</p>}

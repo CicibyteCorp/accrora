@@ -15,8 +15,8 @@ const KEYS = [
   'pack.status.adopted', 'pack.status.exists', 'pack.status.expired', 'pack.notFound', 'pack.sources', 'pack.checkedAt',
   'pack.managersOnly', 'pack.adopted', 'pack.skipped.account_code_exists', 'pack.skipped.already_adopted', 'pack.skipped.expired',
   'pack.entry.title', 'pack.entry.text', 'pack.entry.link', 'pack.mapping', 'org.countryPack.active',
-  'error.country_pack_conflict', 'error.country_pack_version_mismatch', 'error.country_pack_not_active', 'error.country_pack_country_mismatch',
-  'error.country_pack_not_latest', 'error.pack_item_not_adoptable', 'error.unknown_pack_item',
+  'ledger.error.country_pack_conflict', 'ledger.error.country_pack_version_mismatch', 'ledger.error.country_pack_not_active', 'ledger.error.country_pack_country_mismatch',
+  'ledger.error.country_pack_not_latest', 'ledger.error.pack_item_not_adoptable', 'ledger.error.unknown_pack_item',
   'audit.action.country_pack.accepted', 'audit.action.country_pack.item_adopted',
 ] as const;
 

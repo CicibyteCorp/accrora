@@ -829,3 +829,19 @@ export const taxRateVersion = pgTable('tax_rate_version', {
   createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
   createdAt: createdAt(),
 });
+
+// ---------------- Ülke paketi (K187–K193, 0035; kısıtlar ve tetikleyiciler SQL migrasyonunda) ----------------
+
+/** Şirketin benimsediği paket öğesi; yalnız eklenir. Hedef (hesap/oran) şirketin kendi kaydıdır. */
+export const countryPackAdoption = pgTable('country_pack_adoption', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  packId: text('pack_id').notNull(),
+  packVersion: text('pack_version').notNull(),
+  itemId: text('item_id').notNull(),
+  itemKind: text('item_kind').notNull(),
+  targetId: uuid('target_id').notNull(),
+  sourceUrl: text('source_url').notNull(),
+  adoptedBy: text('adopted_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  adoptedAt: timestamp('adopted_at', { withTimezone: true }).notNull().defaultNow(),
+});

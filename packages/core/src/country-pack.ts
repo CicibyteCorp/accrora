@@ -1,0 +1,234 @@
+// Ülke paketleri (K187–K193, A38–A41): resmî kaynaklardan derlenmiş, sürümlü ve tarihli öneriler. Paket hiçbir kaydı
+// kendiliğinden oluşturmaz veya değiştirmez: şirket önce paketin bir sürümünü açıkça kabul eder, sonra istediği öğeyi
+// benimser; benimsenen öğe şirketin kendi kaydı olur (hesap, vergi oranı) ve sonra paketten bağımsızdır.
+// Her öğe bir kaynağa bağlıdır: resmî alan adında https adresi, başlık, yayın bilgisi, yürürlük ve kontrol tarihi.
+// Kaynağı bulunamayan öğe pakete girmez, sürümün `notFound` listesinde açıkça yazılır.
+import { accountSubtypes, isAccountType, type AccountType } from './chart.ts';
+import { isSupportRef } from './support.ts';
+import { parseTaxRate } from './tax.ts';
+import { trPack } from './country-packs/tr.ts';
+
+export interface PackText {
+  readonly tr: string;
+  readonly en: string;
+}
+
+export interface PackSource {
+  readonly id: string;
+  /** Kaynağın resmî başlığı (özgün dilinde). */
+  readonly title: string;
+  /** Yayın yeri: ör. "Resmî Gazete, 07.07.2023, sayı 32241". */
+  readonly publishedIn: string;
+  readonly url: string;
+  /** Kaynaktaki kuralın yürürlük tarihi (YYYY-AA-GG). */
+  readonly effectiveFrom: string;
+  /** Kaynağın en son açılıp içeriğinin kontrol edildiği gün. */
+  readonly checkedAt: string;
+}
+
+interface PackItemBase {
+  /** Sürümler arasında aynı öğe aynı kimliği taşır (benimseme kaydı ve "bu kural yanlış mı?" bağlantısı buna bağlıdır). */
+  readonly id: string;
+  readonly sourceId: string;
+  /** Öğenin geçerli olduğu ilk gün ve (varsa) son gün, ikisi dahil. */
+  readonly validFrom: string;
+  readonly validTo: string | null;
+  readonly note?: PackText;
+}
+
+export interface PackAccountItem extends PackItemBase {
+  readonly kind: 'account';
+  readonly code: string;
+  readonly name: PackText;
+  /** Accrora sınıflandırması (kaynakta yok): hesap türü ve alt türü. */
+  readonly type: AccountType;
+  readonly subtype: string;
+  readonly isContra?: boolean;
+}
+
+export interface PackTaxRateItem extends PackItemBase {
+  readonly kind: 'tax_rate';
+  readonly name: PackText;
+  readonly taxKind: 'vat' | 'gst' | 'sales_tax' | 'other';
+  /** Kesin ondalık yüzde metni (G3, A27). */
+  readonly rate: string;
+  /** Kısa kapsam açıklaması; tam liste kaynaktadır. */
+  readonly scope: PackText;
+}
+
+export interface PackSettingItem extends PackItemBase {
+  readonly kind: 'setting';
+  readonly setting: 'base_currency' | 'timezone';
+  readonly value: string;
+  readonly name: PackText;
+}
+
+export type PackItem = PackAccountItem | PackTaxRateItem | PackSettingItem;
+
+export interface CountryPackVersion {
+  readonly version: string;
+  readonly releasedAt: string;
+  /** Önceki sürüme göre değişikliklerin kısa açıklaması (yeni sürümü kabul ederken gösterilir). */
+  readonly changes: readonly PackText[];
+  readonly sources: readonly PackSource[];
+  readonly items: readonly PackItem[];
+  /** Pakete alınmayanlar: resmî kaynağı bulunamadı veya kapsam dışı (ekranda açıkça gösterilir). */
+  readonly notFound: readonly { readonly item: PackText; readonly reason: PackText }[];
+}
+
+export interface CountryPack {
+  /** organization.country_pack_id deseni: ^[a-z]{2}(-[a-z0-9]{1,20})?$ */
+  readonly id: string;
+  /** ISO 3166-1 alpha-2; paket yalnız bu ülkedeki şirkete önerilir. */
+  readonly country: string;
+  readonly name: PackText;
+  /** Kaynak adresinin alan adı bunlardan biriyle bitmeli (ör. ".gov.tr"); nokta ile başlar, böylece benzer ad geçmez. */
+  readonly officialHostSuffixes: readonly string[];
+  /** Yayın sırasıyla; sonuncusu en yenisidir. */
+  readonly versions: readonly CountryPackVersion[];
+}
+
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
+const PACK_ID = /^[a-z]{2}(-[a-z0-9]{1,20})?$/;
+const VERSION = /^[0-9A-Za-z.+-]{1,40}$/;
+const ITEM_ID = /^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/;
+const ACCOUNT_CODE = /^[0-9A-Za-z.-]{1,20}$/;
+
+function isDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !ISO_DATE.test(value)) return false;
+  const d = new Date(`${value}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
+}
+const hasText = (v: unknown) => typeof v === 'string' && v.trim().length > 0;
+const hasPackText = (v: PackText | undefined) => !!v && hasText(v.tr) && hasText(v.en);
+
+/** "Bu kural yanlış mı?" destek referansı: paket, sürüm ve öğe kimliği (K116 deseni, `rule:`). */
+export function packItemRef(packId: string, version: string, itemId: string): string {
+  return `rule:${packId}.${version.toLowerCase()}.${itemId}`;
+}
+
+function officialUrl(pack: CountryPack, url: string): boolean {
+  let u: URL;
+  try {
+    u = new URL(url);
+  } catch {
+    return false;
+  }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return false;
+  const host = u.hostname.toLowerCase();
+  return pack.officialHostSuffixes.some((suffix) => suffix.startsWith('.') && (host.endsWith(suffix) || `.${host}` === suffix));
+}
+
+/** Paketin bütün sürümlerini denetler; boş dizi = geçerli. `today` kontrol tarihinin gelecekte olmadığını sınar. */
+export function validateCountryPack(pack: CountryPack, today: string = new Date().toISOString().slice(0, 10)): string[] {
+  const errors: string[] = [];
+  const err = (where: string, what: string) => errors.push(`${pack.id}${where}: ${what}`);
+  if (!PACK_ID.test(pack.id)) err('', 'invalid pack id');
+  if (!/^[A-Z]{2}$/.test(pack.country)) err('', 'invalid country');
+  if (!hasPackText(pack.name)) err('', 'missing name');
+  if (!pack.officialHostSuffixes.length || pack.officialHostSuffixes.some((s) => !/^\.[a-z0-9.-]+$/.test(s))) err('', 'invalid official host suffixes');
+  if (!pack.versions.length) err('', 'no versions');
+  const versions = new Set<string>();
+  let lastRelease = '';
+  for (const v of pack.versions) {
+    const at = `@${v.version}`;
+    if (!VERSION.test(v.version)) err(at, 'invalid version');
+    if (versions.has(v.version.toLowerCase())) err(at, 'duplicate version');
+    versions.add(v.version.toLowerCase());
+    if (!isDate(v.releasedAt) || v.releasedAt > today) err(at, 'invalid release date');
+    if (v.releasedAt < lastRelease) err(at, 'versions out of release order');
+    lastRelease = v.releasedAt;
+    for (const c of v.changes) if (!hasPackText(c)) err(at, 'empty change note');
+    for (const n of v.notFound) if (!hasPackText(n.item) || !hasPackText(n.reason)) err(at, 'empty not-found entry');
+    const sources = new Map<string, PackSource>();
+    for (const s of v.sources) {
+      const w = `${at}/source ${s.id}`;
+      if (!hasText(s.id) || sources.has(s.id)) err(w, 'missing or duplicate source id');
+      sources.set(s.id, s);
+      if (!hasText(s.title) || s.title.trim().length < 6) err(w, 'missing title');
+      if (!hasText(s.publishedIn)) err(w, 'missing publication');
+      if (!officialUrl(pack, s.url)) err(w, `not an https URL on an official host: ${s.url}`);
+      if (!isDate(s.effectiveFrom)) err(w, 'missing effective date');
+      if (!isDate(s.checkedAt) || s.checkedAt > today) err(w, 'missing or future checked date');
+    }
+    const ids = new Set<string>();
+    const codes = new Set<string>();
+    for (const item of v.items) {
+      const w = `${at}/item ${item.id}`;
+      if (!ITEM_ID.test(item.id) || ids.has(item.id)) err(w, 'missing, malformed or duplicate item id');
+      ids.add(item.id);
+      if (!isSupportRef(packItemRef(pack.id, v.version, item.id))) err(w, 'item id does not fit the support reference');
+      if (!hasText(item.sourceId) || !sources.has(item.sourceId)) err(w, 'no source');
+      if (!isDate(item.validFrom)) err(w, 'missing validFrom');
+      if (item.validTo !== null && (!isDate(item.validTo) || item.validTo < item.validFrom)) err(w, 'invalid validTo');
+      if (item.note !== undefined && !hasPackText(item.note)) err(w, 'empty note');
+      if (item.kind === 'account') {
+        if (!ACCOUNT_CODE.test(item.code) || codes.has(item.code.toLowerCase())) err(w, 'invalid or duplicate account code');
+        codes.add(item.code.toLowerCase());
+        if (!hasPackText(item.name)) err(w, 'missing name');
+        if (!isAccountType(item.type) || !accountSubtypes[item.type].includes(item.subtype)) err(w, 'invalid account type/subtype');
+      } else if (item.kind === 'tax_rate') {
+        if (!hasPackText(item.name) || !hasPackText(item.scope)) err(w, 'missing name or scope');
+        if (!['vat', 'gst', 'sales_tax', 'other'].includes(item.taxKind)) err(w, 'invalid tax kind');
+        try {
+          if (parseTaxRate(item.rate) !== item.rate) err(w, 'rate is not in normal form');
+        } catch {
+          err(w, 'invalid rate');
+        }
+      } else if (item.kind === 'setting') {
+        if (!['base_currency', 'timezone'].includes(item.setting) || !hasText(item.value) || !hasPackText(item.name)) err(w, 'invalid setting');
+      } else {
+        err(w, 'unknown item kind');
+      }
+    }
+  }
+  return errors;
+}
+
+/** Kayıttaki bütün paketler geçerli değilse hata (API açılışta çağırır: kaynaksız öğeyle çalışmaz). */
+export function assertValidCountryPacks(registry: Readonly<Record<string, CountryPack>>, today?: string): void {
+  const errors: string[] = [];
+  for (const [key, pack] of Object.entries(registry)) {
+    if (key !== pack.id) errors.push(`${key}: registry key differs from pack id`);
+    errors.push(...validateCountryPack(pack, today));
+  }
+  if (errors.length) throw new Error(`invalid country pack: ${errors.slice(0, 5).join('; ')}`);
+}
+
+export function latestPackVersion(pack: CountryPack): CountryPackVersion {
+  const v = pack.versions.at(-1);
+  if (!v) throw new Error(`country pack ${pack.id} has no versions`);
+  return v;
+}
+
+/** Tam olarak bu sürüm (yoksa null; en yakın sürüme düşülmez). */
+export function packVersion(pack: CountryPack, version: string): CountryPackVersion | null {
+  return pack.versions.find((v) => v.version === version) ?? null;
+}
+
+export function packItemValidOn(item: Pick<PackItem, 'validFrom' | 'validTo'>, date: string): boolean {
+  return item.validFrom <= date && (item.validTo === null || date <= item.validTo);
+}
+
+/** İki sürüm arasındaki öğe farkı (kimliğe göre); "changed" = aynı kimlik, farklı içerik veya kaynak (kontrol tarihi hariç). */
+export function diffPackVersions(from: CountryPackVersion, to: CountryPackVersion) {
+  const content = (v: CountryPackVersion) => new Map(v.items.map((i) => {
+    const s = v.sources.find((x) => x.id === i.sourceId);
+    return [i.id, JSON.stringify({ ...i, sourceId: undefined, source: s ? { ...s, id: undefined, checkedAt: undefined } : null })];
+  }));
+  const a = content(from);
+  const b = content(to);
+  const added = [...b.keys()].filter((id) => !a.has(id)).sort();
+  const removed = [...a.keys()].filter((id) => !b.has(id)).sort();
+  const changed = [...b.keys()].filter((id) => a.has(id) && a.get(id) !== b.get(id)).sort();
+  return { added, removed, changed };
+}
+
+/** Yayındaki paketler (anahtar = paket kimliği). Yeni paket veya sürüm yalnız kod değişikliğiyle gelir. */
+export const countryPacks: Readonly<Record<string, CountryPack>> = Object.freeze({ tr: trPack });
+
+/** Ülkenin paketi (yoksa null). */
+export function packForCountry(country: string | null | undefined, registry: Readonly<Record<string, CountryPack>> = countryPacks): CountryPack | null {
+  if (!country) return null;
+  return Object.values(registry).find((p) => p.country === country) ?? null;
+}

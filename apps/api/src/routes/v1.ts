@@ -20,6 +20,7 @@ import {
   type Role,
 } from '@accrora/api-client/contract';
 import { isLocale } from '@accrora/i18n';
+import type { CountryPack } from '@accrora/core';
 import type { Auth } from '../auth.ts';
 import { audit } from '../audit.ts';
 import { setTenant, withContext, type Db, type Tx } from '../db/client.ts';
@@ -37,6 +38,7 @@ import { registerBookkeeping } from './bookkeeping.ts';
 import { registerReports } from './reports.ts';
 import { registerInvoicing } from './invoicing.ts';
 import { registerTax } from './tax.ts';
+import { registerCountryPack } from './country-pack.ts';
 import { sha256, type AttachmentStore, type QuarantineStore } from '../storage.ts';
 import { detectFileType } from '../files.ts';
 import { InviteCookie } from '../invite-cookie.ts';
@@ -69,6 +71,8 @@ export interface V1Options {
   directoryLimits?: Partial<DirectoryLimits>;
   /** Dışa aktarma anlık görüntüleri için ayrı küçük havuz. */
   exportDb: Db;
+  /** Ülke paketleri (K187; app.ts açılışta doğrular). */
+  countryPacks: Readonly<Record<string, CountryPack>>;
 }
 
 interface SessionUser {
@@ -790,6 +794,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   const reports = await registerReports(app, inTenant);
   const invoicing = await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
   registerTax(app, { inTenant, meta });
+  registerCountryPack(app, { inTenant, meta, packs: options.countryPacks });
   registerOverview(app, { inTenant, settingsView: ledger.settingsView, aging: invoicing.aging, ...reports });
   registerExport(app, {
     db, exportDb: options.exportDb, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,

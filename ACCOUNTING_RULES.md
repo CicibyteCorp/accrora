@@ -40,6 +40,10 @@ Bu kurallar değişmezdir; her birinin testi olmalıdır. "Çekirdek" sütunu `p
 | A35 | Gerçekleşen kur farkı yalnız defter ayarlarında seçilen kur farkı hesabına (diğer gelir veya diğer gider) yazılır; hesap yoksa farklı kurlu uygulama reddedilir | — | G4 (0034) |
 | A36 | Kur belgeye sabitlenir: taslakta değişebilir ve görünür biçimde yeniden çevrilir; kesinleşmiş belgenin kuru ve ana tutarları değişmez (tablo sahibi dahil); sonraki uygulamalar ve raporlar belgeyi yeniden çevirmez | — | G4 (0034) |
 | A37 | Para birimli hesaba (yalnız kasa/banka ve kredi kartı) yalnız o para biriminde satır yazılır; ters kayıt işlem para birimi ve tutarıyla da aynadır. Gerçekleşmemiş kur farkı yalnız rapordur, kayda alınmaz | — | G4 (0034, rapor) |
+| A38 | Ülke paketinin her öğesi resmî kaynağa bağlıdır (resmî alan adında https adresi, başlık, yayın bilgisi, yürürlük ve kontrol tarihi); kaynaksız, tarihsiz veya bozuk öğeli paketle API başlamaz. Kaynağı bulunamayan öğe pakete girmez, sürümün "bulunamadı" listesindedir | — | Ülke paketi (çekirdek doğrulayıcı) |
+| A39 | Paket sürümlüdür; şirket yalnız açıkça kabul ettiği sürümü görür ve onunla benimser. Yeni sürüm kendiliğinden uygulanmaz: değişiklik listesiyle önerilir, kabul yalnız sahip/yönetici ile ve iyimser denetimle (`app.set_country_pack`); uygulama rolü paket sütunlarını yazamaz | — | Ülke paketi (0035) |
+| A40 | Paket öğesi tarihli öneridir (geçerlilik başlangıcı ve bitişi). Benimseme şirketin kendi kaydını oluşturur: hesap aynı kodlu hesap varsa atlanır ve mevcut hesap değişmez; vergi oranı her zaman yeni bir orandır (öğenin yürürlük tarihli sürümüyle), mevcut oranlara sürüm eklenmez. Geçerliliği bitmiş öğe benimsenmez | — | Ülke paketi (API) |
+| A41 | Benimseme kaydı (`country_pack_adoption`) yalnız eklenir, şirketin o an kabul ettiği sürümden olmalıdır (veritabanı denetler) ve kaynak adresini taşır; dışa aktarılır | — | Ülke paketi (0035) |
 | A24 | Kesilmiş satış faturası ve dekontun satıcı ve alıcı bilgileri kesim anında belgeye sabitlenir; sonradan profil veya kişi değişse de belge (PDF) değişmez | — | M4 (0016) |
 | A25 | Belgeye (fatura, ödeme, iptal, M3 belgesi) bağlı kaydın başlığı ve satırları yalnız belgeden üretilir; genel yevmiyeden düzenlenemez ve silinemez | — | M4 (0016) |
 | A26 | Fatura iptali, faturaya uygulanmış kayıtların ve onların iptallerinin en son tarihinden önce olamaz | — | M4 (0016) |
@@ -93,3 +97,12 @@ G4 kuralları `apps/api/drizzle/0034_multi_currency.sql` ile zorlanır. Testler 
 | A35 | `fx-api.test.ts` "A35 …" ve "without an exchange difference account …" |
 | A36 | `fx-api.test.ts` "A36 …" (taslakta yeniden çevrim, kesinleşmiş belge tablo sahibine karşı) |
 | A37 | `fx-api.test.ts` "A37 …" (para birimli hesap, elle yevmiye reddi, değişmez para birimi; gerçekleşmemiş kur farkı raporu kayıt atmaz) |
+
+Ülke paketi kuralları `packages/core/src/country-pack.ts` (doğrulayıcı) ve `apps/api/drizzle/0035_country_pack.sql` ile zorlanır:
+
+| Kural | Test |
+|---|---|
+| A38 | `packages/core/test/country-pack.test.ts` "A38 …" (yayındaki paketler geçerli; kaynaksız öğe, bilinmeyen kaynak, resmî olmayan/benzer alan adı, http, başlıksız, tarihsiz, gelecekte kontrol, yinelenen kimlik, kayan oran, bozuk alt tür reddedilir), `country-pack.test.ts` "K191 …" (kaynaksız öğeli paketle API başlamaz) |
+| A39 | `country-pack.test.ts` (çekirdek) "A39 …", API "K188 …" ve "K190 …" (sürüm 1'deki şirket sürüm 1'i görür, sürüm 2 ile benimseme 409, açık kabul, çakışma, uygulama rolü ve yetkisiz çağrı reddi) |
+| A40 | çekirdek "A40 …", API "K189 …" (aynı kodlu hesap atlanır ve değişmez, mevcut orana sürüm eklenmez, oran öğenin yürürlük tarihiyle) |
+| A41 | API "K189 …" (değişmez kayıt, kabul edilmemiş sürümle kayıt reddi, dışa aktarma, kiracı yalıtımı) |

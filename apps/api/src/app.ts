@@ -1,4 +1,4 @@
-import { safeRedirectPath } from '@accrora/core';
+import { assertValidCountryPacks, countryPacks, safeRedirectPath, type CountryPack } from '@accrora/core';
 import { negotiateLocale } from '@accrora/i18n';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet';
@@ -64,6 +64,8 @@ export interface AppOptions {
   importLimits?: Partial<ImportLimits>;
   /** Muhasebeci/mali müşavir rehberi hız sınırları (K161; varsayılan directory.ts defaultDirectoryLimits). */
   directoryLimits?: Partial<DirectoryLimits>;
+  /** Ülke paketleri (K187; varsayılan @accrora/core countryPacks). Açılışta doğrulanır: kaynaksız öğeyle API başlamaz. */
+  countryPacks?: Readonly<Record<string, CountryPack>>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
   release?: string | null;
 }
@@ -287,6 +289,13 @@ const domainErrors: Record<string, [number, string]> = {
   support_invalid_transition: [409, 'this status change is not allowed'],
   support_attachment_limit: [409, 'a request holds at most 10 files and 25 MiB'],
   support_ticket_identity_immutable: [409, 'this record cannot be changed'],
+  // Ülke paketi (drizzle/0035_country_pack.sql, K187–K193)
+  country_pack_version_mismatch: [409, 'the country pack version you used is not the version this company accepted'],
+  country_pack_conflict: [409, 'the country pack version changed meanwhile; reload and review it'],
+  country_pack_target_invalid: [400, 'the adopted record does not belong to this organization'],
+  country_pack_adoption_immutable: [409, 'adoption records cannot be changed or deleted'],
+  invalid_country_pack: [400, 'unknown country pack'],
+  country_pack_forbidden: [403, 'only an owner or admin of this organization can change its country pack'],
 };
 
 /** Benzersizlik ihlalleri: kısıt adına göre anlamlı kod. */
@@ -294,6 +303,7 @@ const uniqueErrors: Record<string, [number, string, string]> = {
   journal_entry_reversal_uq: [409, 'already_reversed', 'this entry has already been reversed'],
   journal_entry_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
   account_tenant_code_uq: [409, 'account_code_taken', 'an account with this code already exists'],
+  country_pack_adoption_item_uq: [409, 'already_adopted', 'this pack item was already adopted'],
   import_batch_applied_uq: [409, 'duplicate_import', 'this file was already imported into this organization'],
   ledger_document_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
   invoice_idempotency_uq: [409, 'idempotency_conflict', 'this idempotency key was already used'],
@@ -303,6 +313,9 @@ const uniqueErrors: Record<string, [number, string, string]> = {
 };
 
 export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
+  // A38: paket kaydı geçerli değilse (kaynaksız öğe, resmî olmayan adres, tarihsiz öğe) API başlamaz.
+  const packs = options.countryPacks ?? countryPacks;
+  assertValidCountryPacks(packs);
   const publicWebUrl = options.publicWebUrl.replace(/\/+$/, '');
   const redact = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
   // İstek günlüğünde adres maskeli (doğrulama/sıfırlama belirteçleri, /auth/* sorgu değerleri).
@@ -816,6 +829,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ...(options.exportLimits ? { exportLimits: options.exportLimits } : {}),
     ...(options.importLimits ? { importLimits: options.importLimits } : {}),
     ...(options.directoryLimits ? { directoryLimits: options.directoryLimits } : {}),
+    countryPacks: packs,
   });
   return app;
 }

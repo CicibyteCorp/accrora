@@ -40,6 +40,10 @@ import {
   JournalEntrySummary,
   LedgerSettings,
   UnrealizedFx,
+  CountryPackState,
+  CountryPackAdoptResult,
+  type AcceptCountryPackBody,
+  type AdoptCountryPackBody,
   ExportStatus,
   ImportApplied,
   ImportBatch,
@@ -370,6 +374,10 @@ export function createClient(options: ClientOptions) {
       call(TaxRate, 'POST', `${org(id)}/tax-rates/${encodeURIComponent(rateId)}/versions`, body),
     setTaxRateArchived: (id: string, rateId: string, archived: boolean) =>
       call(TaxRate, 'POST', `${org(id)}/tax-rates/${encodeURIComponent(rateId)}/${archived ? 'archive' : 'unarchive'}`, {}),
+    // Ülke paketi (K187–K193): önizleme/kabul edilmiş sürüm, açık kabul, öğeleri benimseme
+    getCountryPack: (id: string) => call(CountryPackState, 'GET', `${org(id)}/country-pack`),
+    acceptCountryPack: (id: string, body: AcceptCountryPackBody) => call(CountryPackState, 'POST', `${org(id)}/country-pack`, body),
+    adoptCountryPackItems: (id: string, body: AdoptCountryPackBody) => call(CountryPackAdoptResult, 'POST', `${org(id)}/country-pack/adopt`, body),
     taxSummary: (id: string, from: string, to: string) => call(TaxSummary, 'GET', `${org(id)}/reports/tax-summary?from=${from}&to=${to}`),
     /** G4 (K186): gerçekleşmemiş kur farkı; kurlar elle girilir (`{ USD: '35' }`), kayda alınmaz. */
     unrealizedFx: (id: string, asOf: string, rates: Record<string, string>) => {

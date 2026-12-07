@@ -1074,3 +1074,62 @@ export const UnrealizedFx = z.object({
   totals: z.object({ carried: DecimalText, revalued: DecimalText, difference: DecimalText }),
 });
 export type UnrealizedFx = z.infer<typeof UnrealizedFx>;
+
+// ---------------------------------------------------------------- ülke paketi (K187–K193, A38–A41)
+const PackText = z.object({ tr: z.string(), en: z.string() });
+const PackId = z.string().regex(/^[a-z]{2}(-[a-z0-9]{1,20})?$/);
+const PackVersionText = z.string().regex(/^[0-9A-Za-z.+-]{1,40}$/);
+const PackItemId = z.string().regex(/^[a-z0-9](?:[a-z0-9-]{0,38}[a-z0-9])?$/);
+export const PackItemStatus = z.enum(['available', 'adopted', 'exists', 'expired', 'info']);
+const PackItemCommon = {
+  id: z.string(), ref: z.string(), sourceId: z.string(), validFrom: IsoDate, validTo: IsoDate.nullable(), note: PackText.optional(),
+  /** available: benimsenebilir; adopted: şirket benimsedi (targetId); exists: aynı kodlu hesap zaten var; expired: geçerlilik bitti; info: yalnız bilgi. */
+  status: PackItemStatus,
+  targetId: z.uuid().nullable(),
+  /** Benimsendiği paket sürümü (yeni sürümde değişmiş olabilir). */
+  adoptedVersion: z.string().nullable(),
+};
+export const CountryPackItem = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('account'), code: z.string(), name: PackText, type: z.string(), subtype: z.string(), isContra: z.boolean().optional(), ...PackItemCommon }),
+  z.object({ kind: z.literal('tax_rate'), name: PackText, taxKind: z.string(), rate: z.string(), scope: PackText, ...PackItemCommon }),
+  z.object({ kind: z.literal('setting'), setting: z.string(), value: z.string(), name: PackText, current: z.string().nullable(), ...PackItemCommon }),
+]);
+export type CountryPackItem = z.infer<typeof CountryPackItem>;
+export const CountryPackSource = z.object({
+  id: z.string(), title: z.string(), publishedIn: z.string(), url: z.url(), effectiveFrom: IsoDate, checkedAt: IsoDate,
+});
+/** Şirketin ülke paketi görünümü: kabul edilmiş sürüm (yoksa en yeni sürümün önizlemesi) ve varsa yeni sürüm. */
+export const CountryPackState = z.object({
+  country: z.string().nullable(),
+  available: z.object({ packId: z.string(), country: z.string(), name: PackText, latestVersion: z.string() }).nullable(),
+  current: z.object({ packId: z.string(), version: z.string() }).nullable(),
+  /** Gösterilen sürüm: kabul edilmiş sürüm; kabul yoksa en yeni sürüm (önizleme). */
+  version: z.string(),
+  releasedAt: IsoDate.nullable(),
+  preview: z.boolean(),
+  update: z.object({
+    version: z.string(), releasedAt: IsoDate, changes: z.array(PackText),
+    diff: z.object({ added: z.array(z.string()), removed: z.array(z.string()), changed: z.array(z.string()) }),
+  }).nullable(),
+  sources: z.array(CountryPackSource),
+  items: z.array(CountryPackItem),
+  notFound: z.array(z.object({ item: PackText, reason: PackText })),
+});
+export type CountryPackState = z.infer<typeof CountryPackState>;
+/** Paketin bir sürümünü kabul et (yalnız en yeni sürüm); expectedVersion şirketin şu an gördüğü sürümdür (iyimser denetim). */
+export const AcceptCountryPackBody = z.strictObject({
+  packId: PackId, version: PackVersionText, expectedVersion: PackVersionText.nullable(), confirm: z.literal(true),
+});
+export type AcceptCountryPackBody = z.input<typeof AcceptCountryPackBody>;
+/** Öğeleri benimse: sürüm şirketin kabul ettiği sürüm olmalı; vergi oranı öğesi için vergi hesabı zorunlu. */
+export const AdoptCountryPackBody = z.strictObject({
+  packId: PackId, version: PackVersionText,
+  items: z.array(z.strictObject({ id: PackItemId, accountId: z.uuid().optional() })).min(1).max(200),
+  confirm: z.literal(true),
+});
+export type AdoptCountryPackBody = z.input<typeof AdoptCountryPackBody>;
+export const CountryPackAdoptResult = z.object({
+  adopted: z.array(z.object({ id: z.string(), targetId: z.uuid() })),
+  skipped: z.array(z.object({ id: z.string(), reason: z.enum(['account_code_exists', 'already_adopted', 'expired']) })),
+});
+export type CountryPackAdoptResult = z.infer<typeof CountryPackAdoptResult>;

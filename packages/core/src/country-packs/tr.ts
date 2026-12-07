@@ -1,0 +1,205 @@
+// Türkiye paketi (K187–K193). Her öğe aşağıdaki resmî kaynaklardan birine bağlıdır; kaynaklar 2026-12-07'de açılıp
+// içerikleri okundu. Hesap adları Tekdüzen Hesap Planı'nın (MSUGT Sıra No:1) yazımındandır (büyük harf → cümle düzeni);
+// İngilizce adlar Accrora çevirisidir. Hesap türü/alt türü eşlemesi Accrora sınıflandırmasıdır, kaynakta yoktur.
+// Paket öneridir: şirket kabul etmeden hiçbir kayıt oluşmaz; mali müşavirle denetlenmelidir. Kaynağı bulunamayanlar
+// `notFound` listesindedir ve pakete alınmamıştır.
+import type { CountryPack, PackAccountItem, PackText } from '../country-pack.ts';
+
+const CHECKED = '2026-12-07';
+
+const sources = [
+  {
+    id: 'cbk-7346',
+    title: 'Mal ve Hizmetlere Uygulanacak Katma Değer Vergisi Oranlarının Tespitine İlişkin Kararda Değişiklik Yapılmasına Dair Karar (Cumhurbaşkanı Kararı, Karar Sayısı 7346)',
+    publishedIn: 'Resmî Gazete, 07.07.2023, Sayı 32241',
+    url: 'https://www.resmigazete.gov.tr/eskiler/2023/07/20230707-11.pdf',
+    // MADDE 3: "yayımını izleyen üçüncü gün yürürlüğe girer" → 10.07.2023 (yayım tarihinden hesaplandı).
+    effectiveFrom: '2023-07-10',
+    checkedAt: CHECKED,
+  },
+  {
+    id: 'bkk-2007-13033',
+    title: 'Mal ve Hizmetlere Uygulanacak Katma Değer Vergisi Oranlarının Tespitine İlişkin Karar (Bakanlar Kurulu Kararı 2007/13033)',
+    publishedIn: 'Resmî Gazete, 30.12.2007, Sayı 26742',
+    url: 'https://www.resmigazete.gov.tr/eskiler/2007/12/20071230-4.htm',
+    // Genel hükümler "yayımını izleyen gün" yürürlüğe girer → 31.12.2007.
+    effectiveFrom: '2007-12-31',
+    checkedAt: CHECKED,
+  },
+  {
+    id: 'msugt-1',
+    title: 'Muhasebe Sistemi Uygulama Genel Tebliği Sıra No: 1 (Tekdüzen Hesap Planı ve Hesap Planı Açıklamaları)',
+    publishedIn: 'Resmî Gazete, 26.12.1992, Sayı 21447 (Mükerrer)',
+    url: 'https://www.resmigazete.gov.tr/arsiv/21447_1.pdf',
+    // Hesap dönemi takvim yılı olanlar için 01.01.1994.
+    effectiveFrom: '1994-01-01',
+    checkedAt: CHECKED,
+  },
+  {
+    id: 'kanun-5083',
+    title: '5083 sayılı Türkiye Cumhuriyeti Devletinin Para Birimi Hakkında Kanun',
+    publishedIn: 'Resmî Gazete, 31.01.2004, Sayı 25363',
+    url: 'https://www.mevzuat.gov.tr/mevzuat?MevzuatNo=5083&MevzuatTur=1&MevzuatTertip=5',
+    effectiveFrom: '2005-01-01',
+    checkedAt: CHECKED,
+  },
+] as const;
+
+const THP_NOTE: PackText = {
+  tr: 'Hesap kodu ve adı Tekdüzen Hesap Planı\'ndandır; hesap türü ve alt türü Accrora sınıflandırmasıdır.',
+  en: 'Account code and Turkish name are from the Uniform Chart of Accounts; the English name, type and subtype are Accrora\'s.',
+};
+
+const acc = (code: string, tr: string, en: string, type: PackAccountItem['type'], subtype: string, isContra = false): PackAccountItem => ({
+  kind: 'account', id: `account-${code}`, code, name: { tr, en }, type, subtype, ...(isContra ? { isContra } : {}),
+  sourceId: 'msugt-1', validFrom: '1994-01-01', validTo: null,
+});
+
+const accounts: PackAccountItem[] = [
+  acc('100', 'Kasa', 'Cash on hand', 'asset', 'cash_bank'),
+  acc('101', 'Alınan çekler', 'Cheques received', 'asset', 'receivable'),
+  acc('102', 'Bankalar', 'Banks', 'asset', 'cash_bank'),
+  acc('108', 'Diğer hazır değerler', 'Other cash equivalents', 'asset', 'cash_bank'),
+  acc('120', 'Alıcılar', 'Trade receivables', 'asset', 'receivable'),
+  acc('121', 'Alacak senetleri', 'Notes receivable', 'asset', 'receivable'),
+  acc('126', 'Verilen depozito ve teminatlar', 'Deposits and guarantees given', 'asset', 'other_asset'),
+  acc('128', 'Şüpheli ticari alacaklar', 'Doubtful trade receivables', 'asset', 'receivable'),
+  acc('129', 'Şüpheli ticari alacaklar karşılığı (-)', 'Allowance for doubtful trade receivables (-)', 'asset', 'receivable', true),
+  acc('136', 'Diğer çeşitli alacaklar', 'Other miscellaneous receivables', 'asset', 'other_asset'),
+  acc('150', 'İlk madde ve malzeme', 'Raw materials and supplies', 'asset', 'other_asset'),
+  acc('153', 'Ticari mallar', 'Merchandise', 'asset', 'other_asset'),
+  acc('159', 'Verilen sipariş avansları', 'Advances given for orders', 'asset', 'prepayment'),
+  acc('180', 'Gelecek aylara ait giderler', 'Prepaid expenses (next months)', 'asset', 'prepayment'),
+  acc('191', 'İndirilecek katma değer vergisi', 'Deductible VAT (input VAT)', 'asset', 'other_asset'),
+  acc('193', 'Peşin ödenen vergiler ve fonlar', 'Prepaid taxes and funds', 'asset', 'other_asset'),
+  acc('196', 'Personel avansları', 'Advances to personnel', 'asset', 'other_asset'),
+  acc('250', 'Arazi ve arsalar', 'Land and plots', 'asset', 'fixed_asset'),
+  acc('252', 'Binalar', 'Buildings', 'asset', 'fixed_asset'),
+  acc('253', 'Tesis, makine ve cihazlar', 'Plant, machinery and equipment', 'asset', 'fixed_asset'),
+  acc('254', 'Taşıtlar', 'Vehicles', 'asset', 'fixed_asset'),
+  acc('255', 'Demirbaşlar', 'Fixtures and fittings', 'asset', 'fixed_asset'),
+  acc('257', 'Birikmiş amortismanlar (-)', 'Accumulated depreciation (-)', 'asset', 'fixed_asset', true),
+  acc('260', 'Haklar', 'Rights', 'asset', 'fixed_asset'),
+  acc('280', 'Gelecek yıllara ait giderler', 'Prepaid expenses (next years)', 'asset', 'prepayment'),
+  acc('300', 'Banka kredileri', 'Bank loans', 'liability', 'loan'),
+  acc('320', 'Satıcılar', 'Trade payables', 'liability', 'payable'),
+  acc('321', 'Borç senetleri', 'Notes payable', 'liability', 'payable'),
+  acc('326', 'Alınan depozito ve teminatlar', 'Deposits and guarantees received', 'liability', 'other_liability'),
+  acc('329', 'Diğer ticari borçlar', 'Other trade payables', 'liability', 'payable'),
+  acc('331', 'Ortaklara borçlar', 'Payables to shareholders', 'liability', 'other_liability'),
+  acc('335', 'Personele borçlar', 'Payables to personnel', 'liability', 'other_liability'),
+  acc('340', 'Alınan sipariş avansları', 'Advances received for orders', 'liability', 'other_liability'),
+  acc('360', 'Ödenecek vergi ve fonlar', 'Taxes and funds payable', 'liability', 'tax_payable'),
+  acc('361', 'Ödenecek sosyal güvenlik kesintileri', 'Social security deductions payable', 'liability', 'other_liability'),
+  acc('370', 'Dönem kârı vergi ve diğer yasal yükümlülük karşılıkları', 'Provision for tax on period profit and other legal liabilities', 'liability', 'tax_payable'),
+  acc('380', 'Gelecek aylara ait gelirler', 'Deferred income (next months)', 'liability', 'other_liability'),
+  acc('381', 'Gider tahakkukları', 'Accrued expenses', 'liability', 'accrued'),
+  acc('391', 'Hesaplanan KDV', 'Calculated VAT (output VAT)', 'liability', 'tax_payable'),
+  acc('500', 'Sermaye', 'Capital', 'equity', 'share_capital'),
+  acc('501', 'Ödenmemiş sermaye (-)', 'Unpaid capital (-)', 'equity', 'share_capital', true),
+  acc('520', 'Hisse senetleri ihraç primleri', 'Share premium', 'equity', 'paid_in_capital'),
+  acc('540', 'Yasal yedekler', 'Legal reserves', 'equity', 'retained_earnings'),
+  acc('542', 'Olağanüstü yedekler', 'Extraordinary reserves', 'equity', 'retained_earnings'),
+  acc('570', 'Geçmiş yıllar kârları', 'Retained earnings (prior years)', 'equity', 'retained_earnings'),
+  acc('580', 'Geçmiş yıllar zararları (-)', 'Accumulated losses (prior years) (-)', 'equity', 'retained_earnings', true),
+  acc('600', 'Yurtiçi satışlar', 'Domestic sales', 'income', 'sales'),
+  acc('601', 'Yurtdışı satışlar', 'Export sales', 'income', 'sales'),
+  acc('602', 'Diğer gelirler', 'Other sales income', 'income', 'sales'),
+  acc('610', 'Satıştan iadeler (-)', 'Sales returns (-)', 'income', 'contra_revenue', true),
+  acc('611', 'Satış iskontoları (-)', 'Sales discounts (-)', 'income', 'contra_revenue', true),
+  acc('612', 'Diğer indirimler (-)', 'Other deductions (-)', 'income', 'contra_revenue', true),
+  acc('620', 'Satılan mamuller maliyeti (-)', 'Cost of finished goods sold (-)', 'expense', 'cost_of_sales'),
+  acc('621', 'Satılan ticari mallar maliyeti (-)', 'Cost of merchandise sold (-)', 'expense', 'cost_of_sales'),
+  acc('622', 'Satılan hizmet maliyeti (-)', 'Cost of services sold (-)', 'expense', 'cost_of_sales'),
+  acc('623', 'Diğer satışların maliyeti (-)', 'Cost of other sales (-)', 'expense', 'cost_of_sales'),
+  acc('630', 'Araştırma ve geliştirme giderleri (-)', 'Research and development expenses (-)', 'expense', 'research'),
+  acc('631', 'Pazarlama, satış ve dağıtım giderleri (-)', 'Marketing, selling and distribution expenses (-)', 'expense', 'marketing'),
+  acc('632', 'Genel yönetim giderleri (-)', 'General administrative expenses (-)', 'expense', 'admin'),
+  acc('640', 'İştiraklerden temettü gelirleri', 'Dividend income from affiliates', 'income', 'other_income'),
+  acc('642', 'Faiz gelirleri', 'Interest income', 'income', 'other_income'),
+  acc('644', 'Konusu kalmayan karşılıklar', 'Provisions no longer required', 'income', 'other_income'),
+  acc('649', 'Faaliyetle ilgili diğer gelir ve kârlar', 'Other operating income and gains', 'income', 'other_income'),
+  acc('653', 'Komisyon giderleri (-)', 'Commission expenses (-)', 'expense', 'bank_fees'),
+  acc('654', 'Karşılık giderleri (-)', 'Provision expenses (-)', 'expense', 'other_expense'),
+  acc('659', 'Diğer gider ve zararlar (-)', 'Other expenses and losses (-)', 'expense', 'other_expense'),
+  acc('660', 'Kısa vadeli borçlanma giderleri (-)', 'Short-term borrowing costs (-)', 'expense', 'other_expense'),
+  acc('661', 'Uzun vadeli borçlanma giderleri (-)', 'Long-term borrowing costs (-)', 'expense', 'other_expense'),
+  acc('740', 'Hizmet üretim maliyeti', 'Cost of service production', 'expense', 'cost_of_sales'),
+  acc('750', 'Araştırma ve geliştirme giderleri', 'Research and development expenses', 'expense', 'research'),
+  acc('760', 'Pazarlama satış ve dağıtım giderleri', 'Marketing, selling and distribution expenses', 'expense', 'marketing'),
+  acc('770', 'Genel yönetim giderleri', 'General administrative expenses', 'expense', 'admin'),
+  acc('780', 'Finansman giderleri', 'Finance expenses', 'expense', 'other_expense'),
+].map((a) => ({ ...a, note: THP_NOTE }));
+
+export const trPack: CountryPack = {
+  id: 'tr',
+  country: 'TR',
+  name: { tr: 'Türkiye', en: 'Türkiye' },
+  officialHostSuffixes: ['.gov.tr'],
+  versions: [
+    {
+      version: '2026.12.1',
+      releasedAt: '2026-12-07',
+      changes: [{ tr: 'İlk sürüm.', en: 'First version.' }],
+      sources,
+      items: [
+        {
+          kind: 'tax_rate', id: 'vat-general', name: { tr: 'KDV %20 (genel oran)', en: 'VAT 20% (general rate)' }, taxKind: 'vat', rate: '20',
+          scope: { tr: 'Karar ekindeki (I) ve (II) sayılı listelerde yer almayan vergiye tabi işlemler (2007/13033 md. 1/1-a; 7346 ile %18 → %20).',
+            en: 'Taxable supplies not in lists (I) and (II) annexed to the decree (2007/13033 art. 1/1-a; raised from 18% to 20% by 7346).' },
+          sourceId: 'cbk-7346', validFrom: '2023-07-10', validTo: null,
+        },
+        {
+          kind: 'tax_rate', id: 'vat-reduced-10', name: { tr: 'KDV %10 (indirimli, II sayılı liste)', en: 'VAT 10% (reduced, list II)' }, taxKind: 'vat', rate: '10',
+          scope: { tr: 'Karar ekindeki (II) sayılı listedeki teslim ve hizmetler (2007/13033 md. 1/1-c; 7346 ile %8 → %10).',
+            en: 'Supplies in list (II) annexed to the decree (2007/13033 art. 1/1-c; raised from 8% to 10% by 7346).' },
+          sourceId: 'cbk-7346', validFrom: '2023-07-10', validTo: null,
+        },
+        {
+          kind: 'tax_rate', id: 'vat-reduced-1', name: { tr: 'KDV %1 (indirimli, I sayılı liste)', en: 'VAT 1% (reduced, list I)' }, taxKind: 'vat', rate: '1',
+          scope: { tr: 'Karar ekindeki (I) sayılı listedeki teslim ve hizmetler (2007/13033 md. 1/1-b; 7346 bu bende değişiklik yapmadı).',
+            en: 'Supplies in list (I) annexed to the decree (2007/13033 art. 1/1-b; not changed by 7346).' },
+          sourceId: 'bkk-2007-13033', validFrom: '2007-12-31', validTo: null,
+        },
+        {
+          kind: 'tax_rate', id: 'vat-general-2007', name: { tr: 'KDV %18 (eski genel oran)', en: 'VAT 18% (former general rate)' }, taxKind: 'vat', rate: '18',
+          scope: { tr: 'Genel oran; 10.07.2023\'ten itibaren %20 (7346). Yalnız eski tarihli belgeler için bilgi.',
+            en: 'General rate; 20% from 10 July 2023 (7346). Information for older documents only.' },
+          sourceId: 'bkk-2007-13033', validFrom: '2007-12-31', validTo: '2023-07-09',
+        },
+        {
+          kind: 'tax_rate', id: 'vat-reduced-8-2007', name: { tr: 'KDV %8 (eski indirimli oran)', en: 'VAT 8% (former reduced rate)' }, taxKind: 'vat', rate: '8',
+          scope: { tr: '(II) sayılı liste; 10.07.2023\'ten itibaren %10 (7346). Yalnız eski tarihli belgeler için bilgi.',
+            en: 'List (II); 10% from 10 July 2023 (7346). Information for older documents only.' },
+          sourceId: 'bkk-2007-13033', validFrom: '2007-12-31', validTo: '2023-07-09',
+        },
+        ...accounts,
+        {
+          kind: 'setting', id: 'currency-try', setting: 'base_currency', value: 'TRY',
+          name: { tr: 'Para birimi: Türk lirası (1 lira = 100 kuruş)', en: 'Currency: Turkish lira (1 lira = 100 kuruş)' },
+          note: { tr: 'Kanun para birimini ve kuruşu tanımlar; "TRY" kodu ISO 4217 kodudur. "Yeni" ibaresi 01.01.2009\'da kaldırıldı (BKK 2007/11963).',
+            en: 'The law defines the currency and the kuruş; "TRY" is the ISO 4217 code. The word "New" was dropped on 1 January 2009 (Decree 2007/11963).' },
+          sourceId: 'kanun-5083', validFrom: '2005-01-01', validTo: null,
+        },
+      ],
+      notFound: [
+        { item: { tr: 'KDV oranlarında 10.07.2023 sonrası değişiklikler', en: 'VAT rate changes after 10 July 2023' },
+          reason: { tr: 'Sonraki kararların taraması yapılamadı (mevzuat arama hizmetine erişilemedi). Oranları mali müşavirinizle doğrulayın.',
+            en: 'Later decrees could not be searched (the legislation search service was not reachable). Check the rates with your accountant.' } },
+        { item: { tr: 'Hesap planının güncel (değişikliklerle birleştirilmiş) metni ve Sıra No: 2 ve sonraki tebliğler', en: 'Consolidated current chart of accounts and amending communiqués (No. 2 onwards)' },
+          reason: { tr: 'Resmî kaynakta bulunamadı; hesaplar 1992 tarihli asıl metinden alındı.', en: 'Not found in an official source; accounts are taken from the original 1992 text.' } },
+        { item: { tr: '190 Devreden KDV, 195 İş avansları, 336, 645, 646 Kambiyo kârları, 655, 656 Kambiyo zararları, 657 hesapları', en: 'Accounts 190 (VAT carried forward), 195, 336, 645, 646 (FX gains), 655, 656 (FX losses), 657' },
+          reason: { tr: 'Sıra No: 1 asıl metninde bu kodlar boş; ekleyen tebliğ resmî kaynaktan doğrulanamadı.', en: 'These codes are empty in the original text; the amending communiqué could not be verified from an official source.' } },
+        { item: { tr: '7/A–7/B maliyet hesapları seçimi, yansıtma ve dönem sonu kapanış hesapları (590, 591, 690–692)', en: 'Cost account option 7/A–7/B, transfer and year-end closing accounts (590, 591, 690–692)' },
+          reason: { tr: 'Accrora bu kapanış kayıtlarını üretmez; hangi seçeneğin uygun olduğunu mali müşavirinize sorun.', en: 'Accrora does not produce these closing entries; ask your accountant which option applies.' } },
+        { item: { tr: 'Saat dilimi önerisi (Europe/Istanbul)', en: 'Time zone suggestion (Europe/Istanbul)' },
+          reason: { tr: 'Kalıcı yaz saati kararı (BKK 2016/9154) UTC farkını yazmıyor; öneri organizasyon ayarlarındaki saat dilimi veritabanından gelir.',
+            en: 'The permanent summer time decree (2016/9154) does not state the UTC offset; the suggestion comes from the time zone database in organization settings.' } },
+        { item: { tr: 'Sayı biçimi (ondalık virgül, binlik nokta) için standart', en: 'Standard for number format (decimal comma, thousands dot)' },
+          reason: { tr: 'Resmî standart bulunamadı; biçim dil seçiminden gelir.', en: 'No official standard found; the format follows the language setting.' } },
+        { item: { tr: 'e-Fatura, e-Defter, beyanname', en: 'e-Invoice, e-Ledger, tax returns' },
+          reason: { tr: 'Kapsam dışı: Accrora GİB\'e veri göndermez ve beyanname üretmez.', en: 'Out of scope: Accrora does not send data to the Revenue Administration and does not produce returns.' } },
+      ],
+    },
+  ],
+};

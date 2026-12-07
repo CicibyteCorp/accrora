@@ -82,6 +82,8 @@ export const EXPORTED_TABLES: readonly ExportedTable[] = [
   // G3 (K178): vergi oranları ve sürümleri (fatura satırı ve belge sürüm kimliğiyle bağlanır).
   { table: 'public.tax_rate', file: 'tax_rate', key: 'tenant_id' },
   { table: 'public.tax_rate_version', file: 'tax_rate_version', key: 'tenant_id' },
+  // Ülke paketi (K192): benimsenen öğelerin kaydı (paket, sürüm, öğe, hedef hesap/oran, kaynak adresi).
+  { table: 'public.country_pack_adoption', file: 'country_pack_adoption', key: 'tenant_id' },
 ];
 
 /** Kiracıya bağlı ama dışa aktarılmayan tablolar ve gerekçesi (K122). Katalog testi listeyi zorlar. */

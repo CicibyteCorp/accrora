@@ -332,7 +332,7 @@ Dal: `support` (2026-11-29, `platform-admin` `b5ee456` üzerine). Kurucu onayı:
 - [x] Hız sınırları (kullanıcı + adres), ekler mevcut tarama/boyut yolundan, talep başına 10 dosya/25 MiB (K120)
 - [x] "Bu kural yanlış mı?" bağlantısı: `/<dil>/support/new?type=correction&ref=rule:<kimlik>` (sıkı desen) (K116)
 - [x] Gizlilik metni (TR/EN): destek verisi, amaç, kimin gördüğü, saklama süresinin henüz belirlenmediği
-- [ ] Ülke paketlerinde "Bu kural yanlış mı?" bağlantısının kullanılması (paketler gelince)
+- [x] Ülke paketlerinde "Bu kural yanlış mı?" bağlantısının kullanılması (TR paketi, dal `country-tr`, K193)
 - [ ] Saklama süresi (kurucu kararı); kullanıcının kendi talebini kapatması (gerekirse)
 
 ## Android uygulaması (dal `mobile-app`)
@@ -576,3 +576,18 @@ Kararlar K179–K186, kurallar A33–A37, migrasyon `0034_multi_currency`. Defte
 - [x] Doğrulama: önce-başarısız commit `c45ab0e` (API 15/15 ve çekirdek fx dosyası 1/1 başarısız — dosya yüklenemedi; Playwright 4/4 başarısız). Tam koşu (SMOKE+E2E, `a1e01b6`): core 78, i18n 6, api-client 9, web 132, api 801 — hepsi geçti; duman ve site duman (4396) geçti; Playwright 159 geçti, 5 atlandı; axe 0, 375 px yatay kaydırma yok. Mutasyon 5/5 yakalandı (yarım çifte yuvarlama, ödemede faturayı yeniden çevirme, kapanışta kalan yok, kur farkı satırının işareti, eskimiş taşıma denetimi yok)
 - [ ] Kurucu kararı bekleyenler: yabancı para hesabının açılış bakiyesi (elle yevmiyede yabancı para satırı); dönem sonu yeniden değerleme kaydı; site SSS/"bugün olmayanlar" metni ve rehber (taslak raporda)
 - [ ] `main`'e birleştirme (kurucu onayı; önce G3)
+
+## Türkiye ülke paketi (dal `country-tr`, `g4-multicurrency` `e1f52c3` üzerine; birleştirilmedi)
+
+Kararlar K187–K193, kurallar A38–A41, migrasyon `0035_country_pack`. Paket öneridir: kaynaksız kural yok, sessiz sürüm geçişi
+yok, mevcut kayıt değişmez. e-Fatura, e-Defter, beyanname ve GİB'e veri gönderimi kapsam dışı.
+
+- [x] Çekirdek: paket biçimi ve doğrulayıcı (`packages/core/src/country-pack.ts`; her öğe resmî `.gov.tr` kaynağına bağlı, tarihli, kontrol tarihli); API açılışta doğrular (K191)
+- [x] TR paketi `2026.12.1` (`packages/core/src/country-packs/tr.ts`): THP'den seçilmiş 73 hesap, KDV %20/%10/%1 (yürürlük tarihli) ve bilgi için eski %18/%8, TRY önerisi; kaynağı bulunamayanlar ekranda listelenir (K187)
+- [x] Açık kabul (`app.set_country_pack`, yalnız en yeni sürüm, iyimser denetim, denetim kaydı) ve benimseme (yeni hesap / yeni oran; aynı kodlu hesap ve mevcut oranlar değişmez) (K188, K189)
+- [x] Yeni sürüm değişiklik listesiyle önerilir, kendiliğinden uygulanmaz (K190); benimseme kaydı yalnız eklenir, dışa aktarılır (K192)
+- [x] Arayüz TR/EN: `/<dil>/organizations/<id>/country-pack`, defter ayarlarında giriş kartı, organizasyon ayarlarında paket notu; her öğede kaynak ve "Bu kural yanlış mı?" (K193)
+- [ ] Kurucu kararı bekleyenler: uyarı metni taslakları (`pack.notice`, `org.countryPack.active`), hesap alt kümesi ve tür eşlemesi, 7/A–7/B, eski ve yeni oranın tek oranın sürümleri olarak benimsenmesi, rehber ve site metinleri
+- [ ] Mali müşavir denetimi (paket içeriği) ve 2023 sonrası KDV kararlarının taranması
+- [ ] `main`'e birleştirme (kurucu onayı; önce G3 ve G4)
+
