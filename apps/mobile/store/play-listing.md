@@ -1,6 +1,6 @@
 # Google Play — hazırlık dosyası (TASLAK, yayımlanmadı)
 
-Mağaza metni, gizlilik/hesap silme metinleri ve beyanlar **kurucu onayı ister** (PROJECT.md §19). Hesap: CiciByte Technology, Inc. (kurumsal). Uygulama Play Console'da **henüz oluşturulmadı**.
+Mağaza metni, gizlilik/hesap silme metinleri ve beyanlar **kurucu onayı ister** (PROJECT.md §19). Hesap: CiciByte Technology, Inc. (kurumsal). Uygulama Play Console'da oluşturuldu (2026-12-07); mağaza girişi taslak olarak girildi, **incelemeye hiçbir şey gönderilmedi**.
 
 ## Uygulama oluşturma (hesap sahibi yapar)
 

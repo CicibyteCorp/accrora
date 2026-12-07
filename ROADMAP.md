@@ -347,7 +347,9 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [ ] Figma tasarım dosyası oluşturulmadı
 - [ ] K153'ün üretime alınması (olmadan uygulama giriş yapamaz)
 - [ ] Gerçek telefonda deneme
-- [ ] Play Console'da uygulama (hesap sahibi oluşturur), hesap silme sayfası, gizlilik cümleleri, metin onayı (kurucu, §19), inceleyici hesabı, yükleme ve inceleme
+- [x] İmzalı AAB (`accrora-1.aab`, targetSdk 36, yükleme anahtarı `~/accrora/secrets/android/`)
+- [x] Play Console (2026-12-07, kurucu onayıyla): gizlilik adresi, reklam, resmi kurum, finans, sağlık, reklam kimliği, kategori İş, iletişim; TR/EN mağaza girişi **taslak**; veri güvenliği **taslak**
+- [ ] Hesap silme sayfası (veri güvenliği formu bunsuz bitmiyor), gizlilik mobil cümleleri, inceleyici hesabı, içerik derecelendirme, hedef kitle, tüccar durumu, AAB yükleme, incelemeye gönderme
 
 Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. Duman testi ve Playwright bu dalda koşulmadı.
 
