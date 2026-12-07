@@ -140,7 +140,11 @@ describe('cross-tenant access', () => {
         .replace(':paymentId', ledgerIds.payment)
         // İçe aktarma partisi (K134): üye olmayana var olup olmadığı fark etmeksizin 404.
         .replace(':batchId', '00000000-0000-4000-8000-000000000001')
-        .replace(':rateId', '00000000-0000-4000-8000-000000000002');
+        .replace(':rateId', '00000000-0000-4000-8000-000000000002')
+        // M5 banka (K201–K208): satır, eşleşme ve mutabakat kimlikleri; üye olmayana her durumda 404.
+        .replace(':lineId', '00000000-0000-4000-8000-000000000003')
+        .replace(':matchId', '00000000-0000-4000-8000-000000000004')
+        .replace(':reconciliationId', '00000000-0000-4000-8000-000000000005');
       assert.ok(!url.includes('/:'), `unreplaced parameter in ${url}`);
       const payload = route.method === 'GET' || route.method === 'DELETE'
         ? undefined
@@ -273,7 +277,8 @@ describe('unauthenticated access', () => {
         .replace(':documentId', ledgerIds.document)
         .replace(':attachmentId', ledgerIds.attachment)
         .replace(':invoiceId', ledgerIds.invoice)
-        .replace(':paymentId', ledgerIds.payment);
+        .replace(':paymentId', ledgerIds.payment)
+        .replace(':lineId', 'x').replace(':matchId', 'x').replace(':reconciliationId', 'x');
       const r = await anon.request({ method: route.method, url, ...(['POST', 'PATCH', 'PUT'].includes(route.method) ? { payload: {} } : {}) });
       assert.equal(r.statusCode, 401, `${route.method} ${route.url}`);
     }
