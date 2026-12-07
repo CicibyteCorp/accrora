@@ -38,6 +38,7 @@ async function signInWith2fa(email: string, secret: string): Promise<Session> {
 
 const profile = { kind: 'accountant', displayName: 'Sahte Müşavir', country: 'TR', city: 'Bursa', languages: ['tr'], email: 'fake@dir.test' };
 const listed = async () => ((await new Session(t, nextIp()).get('/v1/directory')).json().items as { id: string }[]).some((e) => e.id === profileId);
+const listedName = async (name: string) => ((await new Session(t, nextIp()).get('/v1/directory')).json().items as { displayName: string }[]).some((e) => e.displayName === name);
 const audit = async (actor: string) => (await db.owner.query(
   `select action, metadata from app.platform_audit_log where actor_user_id = $1 and action like 'platform.directory.%' order by id`, [actor])).rows as { action: string; metadata: Record<string, unknown> }[];
 
@@ -133,12 +134,14 @@ describe('lock and unlock (K164–K166)', () => {
   test('the database refuses republishing as accrora_app and the app role cannot write the lock fields', async () => {
     await assert.rejects(asApp(db.app, { userId: ownerId }, (c) => c.query(`update app.directory_profile set published = true where id = $1`, [profileId])),
       /directory_profile_lock|check constraint|locked/i);
+    // Kilit kullanıcıya bağlı ayrı kayıtta (K169); uygulama rolü yalnız kendi kaydını okur, yazamaz.
+    assert.equal((await asApp(db.app, { userId: ownerId }, (c) => c.query(`select count(*)::int as n from app.directory_lock where unlocked_at is null`))).rows[0].n, 1);
     for (const q of [
-      `update app.directory_profile set locked_at = null where id = $1`,
-      `update app.directory_profile set locked_reason = null where id = $1`,
-      `update app.directory_profile set locked_by = null where id = $1`,
+      `update app.directory_lock set unlocked_at = now() where user_id = $1`,
+      `delete from app.directory_lock where user_id = $1`,
+      `insert into app.directory_lock (user_id, profile_id, locked_by, reason) values ($1, gen_random_uuid(), $1, 'r')`,
     ]) {
-      await assert.rejects(asApp(db.app, { userId: ownerId }, (c) => c.query(q, [profileId])), /permission denied/i, q);
+      await assert.rejects(asApp(db.app, { userId: ownerId }, (c) => c.query(q, [ownerId])), /permission denied/i, q);
     }
     await assert.rejects(asApp(db.app, { userId: ownerId }, (c) => c.query(`select app.platform_directory_set_lock('x', null, null, $1::uuid, true, 'r')`, [profileId])),
       /platform_forbidden|does not exist|permission denied/i);
@@ -150,9 +153,32 @@ describe('lock and unlock (K164–K166)', () => {
     const other = await baseSignUp(t, 'dirother@example.test');
     const otherId = await idOf('dirother@example.test');
     await assert.rejects(asApp(db.app, { userId: otherId }, (c) => c.query(
-      `insert into app.directory_profile (user_id, kind, display_name, country, city, languages, contact_email, locked_at, locked_reason)
-       values ($1, 'advisor', 'x', 'TR', 'x', '{tr}', 'a@b.test', now(), 'r')`, [otherId])), /permission denied/i);
+      `insert into app.directory_lock (user_id, profile_id, locked_by, reason) values ($1, gen_random_uuid(), $1, 'r')`, [otherId])), /permission denied/i);
     void other;
+  });
+
+  test('deleting does not bypass the lock (K169): the lock stays on the user; recreate + publish is refused (API and DB)', async () => {
+    const del = await owner.delete('/v1/directory/me');
+    assert.equal(del.statusCode, 200, del.body);
+    const me = (await owner.get('/v1/directory/me')).json();
+    assert.equal(me.profile, null);
+    assert.equal(me.locked, true, 'the owner still sees the lock without a profile');
+    assert.equal((await db.owner.query(`select count(*)::int as n from app.directory_lock where user_id = $1 and unlocked_at is null`, [ownerId])).rows[0].n, 1);
+    const again = await owner.put('/v1/directory/me', { ...profile, displayName: 'Yeni Ad' });
+    assert.equal(again.statusCode, 200, again.body);
+    assert.notEqual(again.json().id, profileId);
+    assert.equal(again.json().locked, true);
+    const pub = await owner.post('/v1/directory/me/publish', {});
+    assert.equal(pub.statusCode, 409);
+    assert.equal(pub.json().error.code, 'directory_profile_locked');
+    await assert.rejects(asApp(db.app, { userId: ownerId }, (c) => c.query(`update app.directory_profile set published = true where user_id = $1`, [ownerId])), /directory_profile_locked/);
+    assert.equal(await listedName('Yeni Ad'), false);
+    // Yönetici eski profil kimliğinden (talepteki directory:<kimlik>) hâlâ görür ve kilidi açabilir.
+    const view = await admin.s.get(`/v1/platform/directory/${profileId}`);
+    assert.equal(view.statusCode, 200, view.body);
+    assert.equal(view.json().deleted, true);
+    assert.notEqual(view.json().locked, null);
+    assert.equal(view.json().owner.id, ownerId);
   });
 
   test('unlock needs a reason, is audited, keeps the profile unpublished; the owner may publish again', async () => {
@@ -161,17 +187,17 @@ describe('lock and unlock (K164–K166)', () => {
     assert.equal(r.statusCode, 200, r.body);
     assert.equal(r.json().locked, null);
     assert.equal(r.json().published, false);
-    assert.equal(await listed(), false, 'unlock does not republish');
+    assert.equal(await listedName('Yeni Ad'), false, 'unlock does not republish');
     const last = (await audit(admin.userId)).at(-1)!;
     assert.deepEqual([last.action, last.metadata.reason], ['platform.directory.unlock', 'Kimlik doğrulandı']);
     assert.equal((await admin.s.post(`/v1/platform/directory/${profileId}/unlock`, { reason: 'again' })).statusCode, 409, 'not locked');
     assert.equal((await owner.get('/v1/directory/me')).json().profile.locked, false);
     assert.equal((await owner.post('/v1/directory/me/publish', {})).statusCode, 200);
-    assert.equal(await listed(), true);
+    assert.equal(await listedName('Yeni Ad'), true);
   });
 
-  test('there is no delete: no admin delete route and the row stays', async () => {
+  test('there is no admin delete: no admin delete route and the owner row stays', async () => {
     assert.equal((await admin.s.request({ method: 'DELETE', url: `/v1/platform/directory/${profileId}`, headers: { origin: PUBLIC_WEB_URL } })).statusCode, 404);
-    assert.equal((await db.owner.query('select count(*)::int as n from app.directory_profile where id = $1', [profileId])).rows[0].n, 1);
+    assert.equal((await db.owner.query(`select count(*)::int as n from app.directory_profile where user_id = $1`, [ownerId])).rows[0].n, 1);
   });
 });

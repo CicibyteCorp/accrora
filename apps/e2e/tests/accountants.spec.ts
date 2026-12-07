@@ -145,6 +145,17 @@ test('client panel, profile edit, publish, public directory with filters, unpubl
   await expect(visitor.locator('[data-directory-entry]').filter({ hasText: `Ayşe ${stamp}` })).toHaveCount(0);
   await anon.close();
 
+  // Sahibi profilini siler (onay penceresiyle, K168).
+  await page.locator('[data-directory-delete]').click();
+  const confirm = page.getByRole('dialog');
+  await expect(confirm).toBeVisible();
+  await axe(page, found);
+  await confirm.locator('[data-directory-delete-confirm]').click();
+  await expect(page.locator('[data-directory-deleted]')).toBeVisible();
+  await expect(page.locator('[data-directory-status]')).toHaveCount(0);
+  expect((await (await page.request.get('/api/v1/directory/me')).json()).profile).toBeNull();
+  await noOverflow(page);
+
   expect(found, found.join('\n')).toEqual([]);
   expect([...violations, ...vv], [...violations, ...vv].join('\n')).toEqual([]);
 });

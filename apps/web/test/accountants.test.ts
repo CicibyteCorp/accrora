@@ -73,3 +73,46 @@ test('directory moderation (K164–K167): admin page and support link, owner loc
   assert.match(page, /platformGate/);
   assert.match(page, /NotEligible/);
 });
+
+test('privacy policy: the directory section, founder-approved (2026-12-07), verbatim with the two changes', async () => {
+  const { siteContent } = await import('../lib/site/content.ts');
+  const expected = {
+    tr: {
+      heading: 'Muhasebeci ve mali müşavir rehberi',
+      lead: 'Muhasebeci veya mali müşavirseniz rehberde kendi profilinizi yayımlayabilirsiniz. Profil yalnız sizin seçiminizle görünür: kaydetmek yayımlamaz, "Yayınla" düğmesine basana dek kimse göremez.',
+      withdraw: 'Rızanın geri alınması: "Yayından kaldır" profili hemen listeden kaldırır. Bilgiler hesabınızda kalır ve yeniden yayımlayabilirsiniz. Profilinizi uygulamadan silebilirsiniz. Yanlış veya yanıltıcı profilleri yayından kaldırıp yeniden yayımlanmasını engelleyebiliriz.',
+      old: 'Uygulamada profili silme yolu henüz yoktur',
+    },
+    en: {
+      heading: 'Accountant and advisor directory',
+      lead: 'If you are an accountant or financial advisor, you can publish your own profile in the directory. The profile appears only by your choice: saving does not publish it, and no one can see it until you select "Publish".',
+      withdraw: 'Withdrawing consent: "Unpublish" removes the profile from the listing immediately. The details stay in your account and you can publish again. You can delete your profile in the app. We may unpublish wrong or misleading profiles and prevent them from being published again.',
+      old: 'There is no way to delete the profile in the app yet',
+    },
+  } as const;
+  for (const l of ['tr', 'en'] as const) {
+    const privacy = siteContent[l].privacy;
+    assert.equal(privacy.updated, '2026-12-07', l);
+    const section = privacy.sections.find((s) => s.id === 'directory');
+    assert.ok(section, `${l} directory section`);
+    assert.equal(section.heading, expected[l].heading);
+    const text = JSON.stringify(section.body);
+    assert.equal(section.body[0], expected[l].lead);
+    const list = (section.body[1] as { list: string[] }).list;
+    assert.equal(list.length, 5, l);
+    assert.equal(list[3], expected[l].withdraw);
+    assert.ok(!text.includes(expected[l].old), `${l}: old sentence removed`);
+    const ids = privacy.sections.map((s) => s.id);
+    assert.equal(ids.indexOf('directory'), ids.indexOf('support') + 1, 'right after support requests');
+  }
+});
+
+test('the owner can delete their own directory profile behind a confirmation dialog (K168)', async () => {
+  const editor = await readFile(new URL('../components/account-profile.tsx', import.meta.url), 'utf8');
+  assert.match(editor, /data-directory-delete\b/);
+  assert.match(editor, /<Dialog\b/);
+  assert.match(editor, /deleteDirectoryProfile/);
+  for (const k of ['directory.delete', 'directory.deleteConfirmTitle', 'directory.deleteConfirm', 'directory.deleted'] as const) {
+    for (const l of ['tr', 'en'] as const) assert.ok((catalogs[l] as Record<string, string>)[k], `${l} ${k}`);
+  }
+});

@@ -269,9 +269,34 @@ describe('directory (K158–K161)', () => {
     assert.equal((await anon.get('/v1/directory')).json().items.some((e: { id: string }) => e.id === entryId), true);
   });
 
-  test('there is no delete route (deletion is an open data decision)', async () => {
-    const r = await pro.delete('/v1/directory/me');
-    assert.equal(r.statusCode, 404);
+  test('the owner deletes only their own profile (K168): API and RLS; an audit entry without the profile contents', async () => {
+    const victim = await signUpAs('victim@g2.test', 'advisor');
+    const v = await victim.put('/v1/directory/me', profile({ kind: 'advisor', displayName: 'Kurban Profil', email: 'victim@v.test' }));
+    assert.equal(v.statusCode, 200);
+    const victimProfile = v.json().id as string;
+    // Başkası silemez: API yalnız kendi satırını hedefler; doğrudan veritabanında da RLS satırı göstermez.
+    assert.equal((await lonely.delete('/v1/directory/me')).statusCode, 409, 'no own profile');
+    await asApp(db.app, { userId: await meId(outsider) }, (c) => c.query('delete from app.directory_profile where id = $1', [victimProfile]));
+    assert.equal((await db.owner.query('select count(*)::int as n from app.directory_profile where id = $1', [victimProfile])).rows[0].n, 1);
+    // Köken ve oturum.
+    assert.equal((await victim.request({ method: 'DELETE', url: '/v1/directory/me', headers: { origin: `${PUBLIC_WEB_URL}.evil.test` } })).statusCode, 403);
+    assert.equal((await new Session(t, nextIp()).delete('/v1/directory/me')).statusCode, 401);
+    // Sahibi siler.
+    const r = await victim.delete('/v1/directory/me');
+    assert.equal(r.statusCode, 200, r.body);
+    assert.equal((await victim.get('/v1/directory/me')).json().profile, null);
+    assert.equal((await db.owner.query('select count(*)::int as n from app.directory_profile where id = $1', [victimProfile])).rows[0].n, 0);
+    const victimId = await meId(victim);
+    const audit = (await db.owner.query(`select * from app.directory_audit_log where user_id = $1`, [victimId])).rows;
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].action, 'directory.profile.deleted');
+    assert.equal(audit[0].profile_id, victimProfile);
+    const text = JSON.stringify(audit);
+    for (const leak of ['Kurban Profil', 'victim@v.test', 'İzmir', 'defter.test', '+90']) assert.ok(!text.includes(leak), leak);
+    // Uygulama rolü denetim kaydını okuyamaz/değiştiremez.
+    await assert.rejects(asApp(db.app, { userId: victimId }, (c) => c.query('select * from app.directory_audit_log')), /permission denied/);
+    await assert.rejects(db.owner.query(`update app.directory_audit_log set action = 'x'`), /append-only|not allowed|denied/i);
+    assert.equal((await victim.delete('/v1/directory/me')).statusCode, 409, 'nothing left to delete');
   });
 
   test('a profile belongs only to its user; RLS hides unpublished profiles of others', async () => {
