@@ -345,13 +345,15 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [x] Mağaza görselleri ve metin taslağı (yayımlanmadı)
 - [ ] Bileşen testleri ve resmi erişilebilirlik denetimi (TalkBack) yapılmadı; İngilizce arayüz emülatörde gezilmedi
 - [ ] Figma tasarım dosyası oluşturulmadı
-- [ ] K153'ün üretime alınması (olmadan uygulama giriş yapamaz)
+- [x] K153 doğrulandı ve yayına alınıyor (2026-12-07, kurucu onayı)
 - [ ] Gerçek telefonda deneme
 - [x] İmzalı AAB (`accrora-1.aab`, targetSdk 36, yükleme anahtarı `~/accrora/secrets/android/`)
 - [x] Play Console (2026-12-07, kurucu onayıyla): gizlilik adresi, reklam, resmi kurum, finans, sağlık, reklam kimliği, kategori İş, iletişim; TR/EN mağaza girişi **taslak**; veri güvenliği **taslak**
 - [ ] Hesap silme sayfası (veri güvenliği formu bunsuz bitmiyor), gizlilik mobil cümleleri, inceleyici hesabı, içerik derecelendirme, hedef kitle, tüccar durumu, AAB yükleme, incelemeye gönderme
 
-Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. Duman testi ve Playwright bu dalda koşulmadı.
+Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. 
+
+Yayın öncesi koşu (2026-12-07, `0a75120`, `origin/main` `9c9c763` birleşik): core 63, i18n 6, api-client 9, web 124, api 707 — hepsi geçti; tip denetimi, `next build`, duman testi ve site duman testi (4056) geçti; Playwright 139 geçti, 5 atlandı; günlüklerde belirteç yok; mobil 24/24.
 
 ## M5 — Banka aktarımı ve mutabakat
 
