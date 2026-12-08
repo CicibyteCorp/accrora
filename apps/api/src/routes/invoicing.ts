@@ -41,11 +41,12 @@ import { MAX_ATTACHMENTS_PER_DOCUMENT, MAX_DOCUMENT_BYTES } from './bookkeeping.
 import type { registerLedger } from './ledger.ts';
 import { isStale, resolveTaxRate, taxVersionInfo } from './tax.ts';
 import { normalRate, rateText, resolveFx, toBase, type FxContext } from '../fx.ts';
+import type { PlanGuard } from '../entitlements.ts';
 
 type InTenant = <T>(
   request: FastifyRequest,
   permission: Permission,
-  fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role }) => Promise<T>,
+  fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role; plan: PlanGuard }) => Promise<T>,
 ) => Promise<T>;
 
 export interface InvoicingOptions {
@@ -503,6 +504,9 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       if (existing) return { status: 200, view: await invoiceView(tx, ctx.tenantId, existing) };
       const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
       const fx = resolveFx(baseCurrency, body.currency, body.exchangeRate);
+      // Plan hakları (K211): yabancı para yeni belgede çoklu para birimi; satış faturası aylık sınırda (tekrar isteği sayılmaz).
+      if (fx.rate !== null) await ctx.plan.requireFeature('multiCurrency');
+      if (body.kind === 'sales') await ctx.plan.requireCapacity('salesInvoicesPerMonth');
       const currency = fx.currency;
       const expanded = await expandTaxLines(tx, ctx.tenantId, body.lines, currency, body.issueDate);
       const total = expanded.total;

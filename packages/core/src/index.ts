@@ -15,5 +15,6 @@ export * from './tax.ts';
 export * from './fx.ts';
 export * from './country-pack.ts';
 export * from './bank.ts';
+export * from './plans.ts';
 export { trPack } from './country-packs/tr.ts';
 export { usPack } from './country-packs/us.ts';

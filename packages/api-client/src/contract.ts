@@ -393,6 +393,19 @@ export const LedgerSettings = z.object({
 });
 export type LedgerSettings = z.infer<typeof LedgerSettings>;
 
+/** M6 (K209–K214): ayarlardaki plan ve kullanım kartı. Fiyat içermez. Sınır null = sınırsız. */
+const UsageLimit = z.object({ limit: z.number().int().nullable(), used: z.number().int() });
+export const OrganizationSubscription = z.object({
+  plan: z.object({ id: z.string(), name: z.string(), legacy: z.boolean() }),
+  status: z.enum(['trialing', 'active', 'past_due', 'canceled']),
+  trial: z.object({ startedAt: z.string(), endsAt: z.string(), daysLeft: z.number().int(), expired: z.boolean() }).nullable(),
+  enforced: z.boolean(),
+  features: z.object({ bankReconciliation: z.boolean(), multiCurrency: z.boolean(), approvals: z.boolean() }),
+  limits: z.object({ members: UsageLimit, salesInvoicesPerMonth: UsageLimit }),
+  over: z.array(z.enum(['members', 'salesInvoicesPerMonth'])),
+});
+export type OrganizationSubscription = z.infer<typeof OrganizationSubscription>;
+
 export const UpdateLedgerSettingsBody = z
   .object({
     requireApproval: z.boolean().optional(),

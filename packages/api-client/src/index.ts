@@ -90,6 +90,7 @@ import {
   type CreateOrganizationBody,
   type UpdateOrganizationBody,
   OrganizationSettings,
+  OrganizationSubscription,
   type UpdateOrganizationSettingsBody,
   type Role,
 } from './contract.ts';
@@ -282,6 +283,8 @@ export function createClient(options: ClientOptions) {
     setExportPermission: (id: string, userId: string, allowed: boolean) =>
       call(ExportGrant, 'PUT', `${org(id)}/export/permissions/${encodeURIComponent(userId)}`, { allowed }),
     ledgerSettings: (id: string) => call(LedgerSettings, 'GET', `${org(id)}/ledger/settings`),
+    /** M6 (K211): plan, deneme, haklar ve kullanım; yalnız sahip/yönetici (öteki rollere 403). */
+    subscription: (id: string) => call(OrganizationSubscription, 'GET', `${org(id)}/subscription`),
     setRequireApproval: (id: string, requireApproval: boolean) =>
       call(LedgerSettings, 'PATCH', `${org(id)}/ledger/settings`, { requireApproval }),
     /** G4 (K183): gerçekleşen kur farkı hesabı. */

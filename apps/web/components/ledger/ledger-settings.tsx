@@ -13,6 +13,7 @@ import { TaxRatesEntryCard } from './tax-rates.tsx';
 import { CountryPackEntryCard } from './country-pack.tsx';
 import { OrganizationLogoPanel } from '../organization-logo.tsx';
 import { OrganizationSettingsPanel } from '../organization-settings.tsx';
+import { PlanUsageCard } from './plan-usage.tsx';
 
 export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: string }) {
   const [settings, setSettings] = useState<LedgerSettings | null>(null);
@@ -61,6 +62,7 @@ export function LedgerSettingsScreen({ locale, id }: { locale: Locale; id: strin
       <PageHead title={t(locale, 'ledger.settings.title')} meta={<p className="za-meta">{t(locale, 'ledger.settings.baseCurrency', { currency: settings.baseCurrency })}</p>} />
       <OrganizationSettingsPanel locale={locale} id={id} />
       <OrganizationLogoPanel locale={locale} id={id} />
+      <PlanUsageCard locale={locale} id={id} />
       <label className="check card stack">
         <input type="checkbox" checked={settings.requireApproval}
           onChange={(e) => void run(() => api.setRequireApproval(id, e.target.checked))} />

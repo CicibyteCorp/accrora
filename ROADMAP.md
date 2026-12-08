@@ -380,7 +380,7 @@ Yayın öncesi koşu (2026-12-07, `0a75120`, `origin/main` `9c9c763` birleşik):
 
 ## M6 — SaaS katmanı
 
-- [ ] Planlar ve haklar (yapılandırmadan), deneme süresi
+- [x] Planlar ve haklar (yapılandırmadan), deneme süresi — dal `m6-plans` (K209–K214, migrasyon `0037_plans`); ayrıntı aşağıda
 - [ ] Stripe **test modu**: ödeme sayfası, müşteri portalı, imzalı ve idempotent webhook
 - [ ] Veri dışa aktarma, silme talebi
 - [ ] Platform yönetim paneli, izleme, hata takibi
@@ -627,3 +627,16 @@ sessiz sürüm geçişi yok, mevcut kayıt değişmez. Yerel oranlar, nexus, mua
 - [ ] TR: 2023-07 sonrası KDV kararı değişiklikleri taranamadı. US: 12 eyalet; diğerleri ve yerel oranlar yok
 - [ ] Banka mutabakatı rehberi ve özellik listesi güncellenmedi
 - [ ] Gerçek hesapla canlıda ülke paketi ve banka akışı denenmedi
+
+## M6 — Planlar ve haklar, deneme süresi (dal `m6-plans`, K209–K214, migrasyon `0037_plans`)
+
+- [x] Plan ve haklar `packages/core/src/plans.ts`'te (kurucu değerleri 2026-12-08: Starter / Pro / Business, fiyat sent cinsinden `bigint`, Stripe ürün kimliği + `lookup_key` eşlemesi, anahtar yok); veritabanında fiyat yok; sitede ve uygulamada fiyat yayımlanmadı
+- [x] `app.organization_subscription` (plan, `trialing`/`active`/`past_due`/`canceled`, deneme başlangıç/bitiş); mevcut organizasyonlar `legacy` (sınırsız), yeni organizasyon 14 günlük Pro denemesi
+- [x] Hak denetimi tek yerde (`apps/api/src/entitlements.ts`), `ACCRORA_ENTITLEMENTS_ENFORCE` varsayılan kapalı (yalnız ölçer); açıkken 402 `plan_limit_reached` / `plan_feature_unavailable`
+- [x] Plan değişikliği yalnız platform yöneticisi (`/v1/platform/organizations/:id/subscription`, K110–K113 kapısı, platform denetim kaydı); sahip/yönetici ayarlarda "Plan ve kullanım" kartını görür
+- [ ] Kurucu kararları: deneme bitince ne olacağı (taslak: aşağıda), belirsiz özelliklerin plan eşlemesi (K211), zorlamanın üretimde açılması, koşullar metnine ücret/abonelik bölümü
+- [ ] Sonraki dallar: Stripe test modu, platform panelinde plan ekranı, dışa aktarma/silme talebi
+- [ ] `main`'e birleştirme (kurucu onayı)
+
+Deneme bitişi davranışı — taslak (uygulanmadı): deneme bitince organizasyon Starter haklarına düşer; sınırın üzerindeki mevcut veri ve üyeler silinmez, kısıtlanmaz; yalnız yeni üye/davet, yeni satış faturası (ayda 20'nin üzeri), yeni yabancı paralı belge ve banka yazma işleri 402 alır. Okuma, raporlar ve dışa aktarma her durumda açık. `past_due` için 7 günlük tolerans, sonra aynı Starter davranışı; `canceled` → salt okunur + dışa aktarma (PROJECT.md §16). Bitişten 3 gün önce ve bitişte sahibe e-posta (yalnız bağlantı).
+

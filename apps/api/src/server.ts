@@ -4,6 +4,7 @@ import { googleFromEnv } from './google.ts';
 import { mailerFromEnv } from './mail.ts';
 import { scannerFromEnv } from './malware.ts';
 import { parsePlatformAdminIds } from './platform.ts';
+import { parseEntitlementsEnforce } from './entitlements.ts';
 
 function required(name: string): string {
   const value = process.env[name];
@@ -26,6 +27,9 @@ const platformAdminIds = Object.freeze(parsePlatformAdminIds(process.env.ACCRORA
 // Yayın etiketi (compose: imaj etiketi = commit kısa özeti); biçim dışıysa gösterilmez.
 const release = /^[0-9a-f]{7,40}$/.test(process.env.ACCRORA_RELEASE ?? '') ? process.env.ACCRORA_RELEASE! : null;
 
+// Plan hakları (K212): yalnız açıkça 1/true ise zorlanır; varsayılan kapalı (yalnız ölçülür). Başka değer başlatmaz.
+const entitlementsEnforce = parseEntitlementsEnforce(process.env.ACCRORA_ENTITLEMENTS_ENFORCE);
+
 let app: Awaited<ReturnType<typeof buildApp>> | undefined;
 // E-posta: SMTP ayarları tam → SMTP; kısmi → başlamaz; yok → production dışında gönderim kapalı (K24).
 // ACCRORA_MAIL_OUTBOX_DIR yalnız geliştirme/uçtan uca test içindir; üretimde FileOutboxMailer kurulmaz (K49).
@@ -42,6 +46,7 @@ app = await buildApp({
   google,
   platformAdminIds,
   release,
+  entitlementsEnforce,
   ...(trustProxy ? { trustProxy } : {}),
 });
 await app.listen({ port, host });

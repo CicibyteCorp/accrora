@@ -4,10 +4,13 @@ import type { z } from 'zod';
 export class HttpError extends Error {
   readonly status: number;
   readonly code: string;
-  constructor(status: number, code: string, message: string) {
+  /** Hata gövdesine eklenen ek alanlar (ör. plan hakkı: `entitlement`, `limit`, `feature`; K213). Kod ve ileti ezilmez. */
+  readonly details: Readonly<Record<string, string | number | null>> | undefined;
+  constructor(status: number, code: string, message: string, details?: Record<string, string | number | null>) {
     super(message);
     this.status = status;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -24,8 +27,8 @@ export function parse<T>(schema: z.ZodType<T>, value: unknown): T {
   return result.data;
 }
 
-export function sendError(reply: FastifyReply, status: number, code: string, message: string) {
-  return reply.status(status).send({ error: { code, message } });
+export function sendError(reply: FastifyReply, status: number, code: string, message: string, details?: Readonly<Record<string, unknown>>) {
+  return reply.status(status).send({ error: { ...details, code, message } });
 }
 
 /**

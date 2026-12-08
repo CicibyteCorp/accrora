@@ -67,6 +67,8 @@ export function OrganizationTeam({ locale, id }: { locale: Locale; id: string })
       await load();
     } catch (e) {
       if (e instanceof ApiError && e.status === 429) setNotice(t(locale, 'org.invite.limited'));
+      // Plan sınırı (K213; yalnız zorlama açıkken): sayfa yerinde kalır, ileti planı değiştirmeyi söyler.
+      else if (e instanceof ApiError && e.status === 402) setNotice(t(locale, 'ledger.error.plan_limit_reached'));
       else setError(t(locale, 'error.generic'));
     }
   }

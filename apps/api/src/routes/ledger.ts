@@ -37,11 +37,12 @@ import { withContext, type Db, type Tx } from '../db/client.ts';
 import { account, invoice, journalEntry, journalLine, ledgerDocument, ledgerSettings, organization, payment } from '../db/schema.ts';
 import { HttpError, notFound, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
+import type { PlanGuard } from '../entitlements.ts';
 
 export type InTenant = <T>(
   request: FastifyRequest,
   permission: Permission,
-  fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role }) => Promise<T>,
+  fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role; plan: PlanGuard }) => Promise<T>,
 ) => Promise<T>;
 
 export interface LedgerOptions {
@@ -213,6 +214,8 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
   app.post(`${base}/accounts`, async (request, reply) => {
     const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
       const body = parse(CreateAccountBody, request.body);
+      // Plan hakkı (K211): para birimli hesap (veritabanına göre her zaman ana para biriminden farklı) çoklu para birimi ister.
+      if (body.currency) await ctx.plan.requireFeature('multiCurrency');
       const [row] = await tx.insert(account).values({
         tenantId: ctx.tenantId, code: body.code, name: body.name, type: body.type, subtype: body.subtype,
         isContra: body.isContra ?? false, description: body.description ?? null, currency: body.currency ?? null,
@@ -256,6 +259,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
       if (body.description !== undefined) changes.description = body.description;
       // G4: hesap para birimi (veritabanı: yalnız kasa/banka ve kredi kartı, ana para biriminden farklı, kullanılmamış hesapta).
       if (body.currency !== undefined) changes.currency = body.currency;
+      if (body.currency && body.currency !== current.currency) await ctx.plan.requireFeature('multiCurrency');
       const [row] = await tx.update(account).set(changes).where(and(eq(account.tenantId, ctx.tenantId), eq(account.id, accountId))).returning();
       await audit(tx, { tenantId: ctx.tenantId, actorUserId: ctx.userId, action: 'account.updated', targetType: 'account', targetId: accountId, metadata: { fields: Object.keys(changes) }, ...meta(request) });
       return accountView(row!);
@@ -322,6 +326,11 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
       const body = parse(UpdateLedgerSettingsBody, request.body);
       const changes: Partial<typeof ledgerSettings.$inferInsert> = {};
       if (body.requireApproval !== undefined) changes.requireApproval = body.requireApproval;
+      // Plan hakkı (K211): dört göz onayını AÇMAK onay akışı ister; kapatmak ve zaten açık olanı korumak her planda serbest.
+      if (body.requireApproval === true) {
+        const [now] = await tx.select({ on: ledgerSettings.requireApproval }).from(ledgerSettings).where(eq(ledgerSettings.tenantId, ctx.tenantId));
+        if (!now?.on) await ctx.plan.requireFeature('approvals');
+      }
       if (body.fiscalYearStartMonth !== undefined) changes.fiscalYearStartMonth = body.fiscalYearStartMonth;
       if (body.fxAccountId !== undefined) {
         // G4 (K183): kur farkı hesabı diğer gelir veya diğer gider, etkin (veritabanı da denetler).

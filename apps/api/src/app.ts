@@ -1,4 +1,4 @@
-import { assertValidCountryPacks, countryPacks, safeRedirectPath, type CountryPack } from '@accrora/core';
+import { assertValidCountryPacks, assertValidPlans, countryPacks, safeRedirectPath, type CountryPack } from '@accrora/core';
 import { negotiateLocale } from '@accrora/i18n';
 import Fastify, { type FastifyInstance, type FastifyReply, type FastifyRequest } from 'fastify';
 import helmet from '@fastify/helmet';
@@ -22,6 +22,7 @@ import type { DirectoryLimits } from './directory.ts';
 import { userTypes } from '@accrora/api-client/contract';
 import { pgError, referenceError } from './db-errors.ts';
 import { registerPlatform, type PlatformLimits } from './platform.ts';
+import { registerPlatformSubscription } from './subscription.ts';
 import { AttachmentStore, QuarantineStore } from './storage.ts';
 import type { SupportLimits } from './support.ts';
 import { MAX_VERIFY_TOKEN_LENGTH, verificationTokenEmail } from './verify-email.ts';
@@ -68,6 +69,8 @@ export interface AppOptions {
   countryPacks?: Readonly<Record<string, CountryPack>>;
   /** Yayın etiketi (üretimde imaj etiketi, commit kısa özeti); sistem sağlığı ekranında gösterilir. */
   release?: string | null;
+  /** Plan haklarının zorlanması (server.ts: ACCRORA_ENTITLEMENTS_ENFORCE); varsayılan KAPALI: yalnız ölçülür (K212). */
+  entitlementsEnforce?: boolean;
 }
 
 export interface RouteInfo {
@@ -333,6 +336,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // A38: paket kaydı geçerli değilse (kaynaksız öğe, resmî olmayan adres, tarihsiz öğe) API başlamaz.
   const packs = options.countryPacks ?? countryPacks;
   assertValidCountryPacks(packs);
+  // K209: plan yapılandırması tutarsızsa (bilinmeyen deneme planı, negatif sınır, fiyatsız satıştaki plan) API başlamaz.
+  assertValidPlans();
   const publicWebUrl = options.publicWebUrl.replace(/\/+$/, '');
   const redact = ['req.headers.cookie', 'req.headers.authorization', 'res.headers["set-cookie"]'];
   // İstek günlüğünde adres maskeli (doğrulama/sıfırlama belirteçleri, /auth/* sorgu değerleri).
@@ -503,7 +508,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   });
 
   app.setErrorHandler((error, _request, reply) => {
-    if (error instanceof HttpError) return sendError(reply, error.status, error.code, error.message);
+    if (error instanceof HttpError) return sendError(reply, error.status, error.code, error.message, error.details);
     const dbError = pgError(error);
     // Başkasının (veya olmayan) destek talebi: eksik kaynakla aynı 404 (varlık sızmaz).
     if (dbError?.code === 'P0001' && dbError.message === 'support_not_found') return sendError(reply, 404, 'not_found', 'not found');
@@ -847,6 +852,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     ...(options.importLimits ? { importLimits: options.importLimits } : {}),
     ...(options.directoryLimits ? { directoryLimits: options.directoryLimits } : {}),
     countryPacks: packs,
+    entitlementsEnforce: options.entitlementsEnforce === true,
   });
+  registerPlatformSubscription(app, { db, gate: platformGate });
   return app;
 }

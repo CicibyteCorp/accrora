@@ -19,6 +19,9 @@ export const permissionMatrix = {
   'import.manage': managers,
   // M5 (K206): banka ekstresi aktarımı, eşleştirme, satırdan kayıt, mutabakat kilidi ve kilit açma. Muhasebeci açılmadı (kurucu sorusu).
   'bank.manage': managers,
+  // M6 (K211): plan, deneme ve kullanım kartı yalnız sahip ve yöneticiye; değiştirmek kiracıda hiç kimseye açık değil
+  // (yalnız platform yöneticisi).
+  'subscription.read': managers,
 } as const satisfies Record<string, readonly Role[]>;
 
 export type Permission = keyof typeof permissionMatrix;

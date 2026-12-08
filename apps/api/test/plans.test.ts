@@ -136,13 +136,15 @@ describe('plan configuration (founder values, 2026-12-08)', () => {
     assert.ok(Array.isArray(planFeatures) && !planFeatures.some((f) => /export/i.test(f)), 'export is not a plan feature');
   });
 
-  test('trial is 14 days and only on Pro; the default plan for organizations without a subscription is legacy; Stripe price ids are empty', async () => {
-    const { plans, planSettings, assertValidPlans } = await core() as { plans: Record<string, { trial: boolean; stripePriceIds: Record<string, string | null> }>; planSettings: { trialDays: number; trialPlan: string; defaultPlan: string }; assertValidPlans: () => void };
+  test('trial is 14 days and only on Pro; the default plan for organizations without a subscription is legacy; Starter has no Stripe mapping', async () => {
+    const { plans, planSettings, assertValidPlans } = await core() as { plans: Record<string, { trial: boolean; stripe: unknown }>; planSettings: { trialDays: number; trialPlan: string; defaultPlan: string }; assertValidPlans: () => void };
     assert.equal(planSettings.trialDays, 14);
     assert.equal(planSettings.trialPlan, 'pro');
     assert.equal(planSettings.defaultPlan, 'legacy');
     assert.deepEqual(Object.entries(plans).filter(([, p]) => p.trial).map(([k]) => k), ['pro']);
-    for (const p of Object.values(plans)) assert.deepEqual(p.stripePriceIds, { monthly: null, yearly: null });
+    // Stripe eşlemesi lookup_key ile (ayrıntı ve tutar denetimi packages/core/test/plans.test.ts); Starter ve legacy'de yok.
+    assert.equal(plans.starter!.stripe, null);
+    assert.equal(plans.legacy!.stripe, null);
     assertValidPlans();
   });
 
@@ -210,11 +212,10 @@ describe('defaults: existing organizations keep full access, new ones start a Pr
       await runMigrations(url('accrora_owner', ownerPassword), old);
       await ownerPool.query(`insert into auth_user (id, name, email, email_verified) values ('u36', 'U36', 'u36@u.test', true)`);
       const c = await appPool.connect();
-      let ids: string[];
+      const ids: string[] = [];
       try {
         await c.query('begin');
         await c.query(`select set_config('app.user_id', 'u36', true)`);
-        ids = [];
         for (const n of ['A', 'B']) ids.push((await c.query(`select app.create_organization($1, null, 'USD', 'en', 'UTC', null) as id`, [n])).rows[0].id);
         await c.query('commit');
       } finally { c.release(); }
@@ -234,7 +235,7 @@ describe('defaults: existing organizations keep full access, new ones start a Pr
 describe('who sees the plan; tenant isolation', () => {
   test('owner and admin see it; accountant, member and viewer get 403; a non-member 404; no session 401', async () => {
     for (const role of ['admin', 'accountant', 'member', 'viewer']) {
-      const email = `${role}@plans.test`;
+      const email = `${role}-member@plans.test`;
       const s = await signUp(t, email);
       await addMember(db, ownerId, orgNew, await idOf(email), email, role);
       const r = await sub(s, orgNew);
@@ -346,15 +347,15 @@ describe('enforcement on: 402 with a clear code; role checks first; legacy and e
   test('Starter: the 21st sales invoice this month is refused; supplier bills do not count', async () => {
     const o = await freshOrg('Starter Invoices');
     await setPlan(o.id, 'starter');
+    const vendor = (await owner.post(`${base(o.id)}/contacts`, { kind: 'vendor', name: 'Cloud' })).json().id as string;
     await asApp(db.app, { userId: ownerId, tenantId: o.id }, async (c) => {
       for (let i = 0; i < 20; i++) await insertInvoice(c, o.id, { contact: o.contact, control: o.a['1200']!, lines: [[o.a['4000']!, 1, 100]] });
-      await insertInvoice(c, o.id, { kind: 'bill', contact: o.contact, control: o.a['2000']!, lines: [[o.a['6000']!, 1, 100]] });
+      await insertInvoice(c, o.id, { kind: 'bill', contact: vendor, control: o.a['2000']!, lines: [[o.a['6000']!, 1, 100]] });
     });
     const r = await on(owner).post(`${base(o.id)}/invoices`, salesBody(o.contact, o.a['4000']!));
     assert.equal(r.statusCode, 402, r.body);
     assert.equal(r.json().error.code, 'plan_limit_reached');
     assert.equal(r.json().error.entitlement, 'salesInvoicesPerMonth');
-    const vendor = (await owner.post(`${base(o.id)}/contacts`, { kind: 'vendor', name: 'Cloud' })).json().id;
     const bill = await on(owner).post(`${base(o.id)}/invoices`, { kind: 'bill', supplierReference: 'B-9', contactId: vendor, issueDate: '2026-12-01', dueDate: '2026-12-31', lines: [{ accountId: o.a['6000'], unitPrice: '5.00' }] });
     assert.equal(bill.statusCode, 201, bill.body);
     assert.deepEqual((await sub(owner, o.id)).json().limits.salesInvoicesPerMonth, { limit: 20, used: 20 });
@@ -392,7 +393,7 @@ describe('enforcement on: 402 with a clear code; role checks first; legacy and e
     assert.equal(doc.statusCode, 402, doc.body);
     const account = await s.post(`${base(o.id)}/accounts`, { code: '1020', name: 'EUR bank', type: 'asset', subtype: 'cash_bank', currency: 'EUR' });
     assert.equal(account.statusCode, 402, account.body);
-    assert.equal((await s.post(`${base(o.id)}/accounts`, { code: '1021', name: 'USD bank', type: 'asset', subtype: 'cash_bank', currency: 'USD' })).statusCode, 201);
+    assert.equal((await s.post(`${base(o.id)}/accounts`, { code: '1021', name: 'Second bank', type: 'asset', subtype: 'cash_bank' })).statusCode, 201);
     assert.equal((await s.post(`${base(o.id)}/invoices`, salesBody(o.contact, o.a['4000']!))).statusCode, 201);
     assert.equal((await s.post(`${base(o.id)}/documents`, { kind: 'expense', date: '2026-12-01', amount: '10.00', categoryAccountId: o.a['6000'], paymentAccountId: o.a['1010'] })).statusCode, 201);
   });

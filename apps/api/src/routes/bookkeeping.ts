@@ -30,11 +30,12 @@ import { rateText, resolveFx, toBase, toBaseOrZero, type FxContext } from '../fx
 import { fromNodeHeaders } from 'better-auth/node';
 import type { Auth } from '../auth.ts';
 import { can } from '../permissions.ts';
+import type { PlanGuard } from '../entitlements.ts';
 
 type InTenant = <T>(
   request: FastifyRequest,
   permission: Permission,
-  fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role }) => Promise<T>,
+  fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role; plan: PlanGuard }) => Promise<T>,
 ) => Promise<T>;
 
 export interface BookkeepingOptions {
@@ -285,7 +286,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
    * Belge oluşturmanın tek yolu (K38): uç nokta ve banka satırından kayıt (M5, K205) bunu çağırır. `body` doğrulanmış
    * CreateDocumentBody'dir; `post` verilirse aynı işlemde kesinleştirilir (dört göz açıksa veritabanı reddeder).
    */
-  async function createDocumentInTx(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string }, body: z.output<typeof CreateDocumentBody>,
+  async function createDocumentInTx(tx: Tx, request: FastifyRequest, ctx: { tenantId: string; userId: string; plan: PlanGuard }, body: z.output<typeof CreateDocumentBody>,
     key: string | undefined, hash: string): Promise<{ status: number; view: Awaited<ReturnType<typeof documentView>>; documentId: string; entryId: string }> {
         if (key) {
           const [existing] = await tx.select({ id: ledgerDocument.id, hash: ledgerDocument.requestHash }).from(ledgerDocument)
@@ -298,6 +299,8 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
         }
         const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
         const fx = resolveFx(baseCurrency, body.currency, body.exchangeRate);
+        // Plan hakkı (K211): yeni yabancı para belgesi çoklu para birimi ister (mevcut belgeler düzenlenebilir).
+        if (fx.rate !== null) await ctx.plan.requireFeature('multiCurrency');
         const currency = fx.currency;
         const taxed = await documentTax(tx, ctx.tenantId, {
           rateId: body.taxRateId ?? null, taxAmount: body.taxAmount, mode: body.taxMode, amountMinor: positiveMinor(body.amount, currency), date: body.date, currency,

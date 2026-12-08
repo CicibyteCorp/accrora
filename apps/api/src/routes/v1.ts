@@ -20,7 +20,7 @@ import {
   type Role,
 } from '@accrora/api-client/contract';
 import { isLocale } from '@accrora/i18n';
-import type { CountryPack } from '@accrora/core';
+import { planSettings, type CountryPack } from '@accrora/core';
 import type { Auth } from '../auth.ts';
 import { audit } from '../audit.ts';
 import { setTenant, withContext, type Db, type Tx } from '../db/client.ts';
@@ -50,6 +50,8 @@ import { registerSupport, type SupportLimits } from '../support.ts';
 import { registerExport, type ExportLimits } from '../export.ts';
 import { registerImport, type ImportLimits } from '../import.ts';
 import { registerDirectory, type DirectoryLimits } from '../directory.ts';
+import { featureForRequest, PlanGuard } from '../entitlements.ts';
+import { registerSubscription } from '../subscription.ts';
 
 export interface V1Options {
   db: Db;
@@ -74,6 +76,8 @@ export interface V1Options {
   exportDb: Db;
   /** Ülke paketleri (K187; app.ts açılışta doğrular). */
   countryPacks: Readonly<Record<string, CountryPack>>;
+  /** Plan hakları zorlanıyor mu (K212; varsayılan kapalı: yalnız ölçülür). */
+  entitlementsEnforce: boolean;
 }
 
 interface SessionUser {
@@ -166,11 +170,14 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
     userAgent: request.headers['user-agent'] ?? null,
   });
 
-  /** Kiracı uç noktalarının tek girişi. */
+  /**
+   * Kiracı uç noktalarının tek girişi. Rol denetiminden (403) SONRA plan bekçisi kurulur (K212): izne bağlı özellik
+   * burada, sayısal sınır ve isteğe bağlı özellik rotada `ctx.plan` ile; karar entitlements.ts'te.
+   */
   async function inTenant<T>(
     request: FastifyRequest,
     permission: Permission,
-    fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role }) => Promise<T>,
+    fn: (tx: Tx, ctx: { userId: string; tenantId: string; role: Role; plan: PlanGuard }) => Promise<T>,
   ): Promise<T> {
     const me = user(request);
     const tenantId = param(request, 'id');
@@ -180,7 +187,10 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
       const role = r.rows[0]?.role;
       if (!role) throw notFound();
       if (!can(role, permission)) throw new HttpError(403, 'forbidden', 'not allowed for your role');
-      return fn(tx, { userId: me.id, tenantId: tenantId!, role });
+      const plan = new PlanGuard(tx, tenantId!, options.entitlementsEnforce, request.log);
+      const feature = featureForRequest(permission, request.method);
+      if (feature) await plan.requireFeature(feature);
+      return fn(tx, { userId: me.id, tenantId: tenantId!, role, plan });
     });
   }
 
@@ -315,6 +325,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         ${body.displayName}, ${body.legalName ?? null}, ${body.baseCurrency}, ${body.locale}, ${body.timezone}, ${body.country ?? null}) as id`);
       const id = r.rows[0]!.id;
       await setTenant(tx, id);
+      // Yeni organizasyon denemeyle başlar (K210): plan ve gün yapılandırmadan; aynı işlemde, satır yokken bir kez.
+      await tx.execute(sql`select app.subscription_start_trial(${id}::uuid, ${planSettings.trialPlan}, ${planSettings.trialDays}::integer)`);
       if (body.address) {
         await tx.update(organization).set(addressColumns(body.address)).where(eq(organization.id, id));
       }
@@ -584,6 +596,8 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         .innerJoin(authUser, eq(authUser.id, membership.userId))
         .where(and(eq(membership.tenantId, ctx.tenantId), sql`lower(${authUser.email}) = ${email}`));
       if (existing.length) throw new HttpError(409, 'already_member', 'this person is already a member');
+      // Kullanıcı sınırı (K211): üyeler + bekleyen davetler; zorlama kapalıyken yalnız ölçülür.
+      await ctx.plan.requireCapacity('members');
 
       // Süresi dolmuş bekleyen davet aynı adrese yeni daveti engellemesin: silinmez, iptal edilmiş olarak kapatılır.
       const closed = await tx.update(invitation)
@@ -797,6 +811,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   const invoicing = await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
   registerTax(app, { inTenant, meta });
   registerCountryPack(app, { inTenant, meta, packs: options.countryPacks });
+  registerSubscription(app, { inTenant, enforced: options.entitlementsEnforce });
   registerOverview(app, { inTenant, settingsView: ledger.settingsView, aging: invoicing.aging, ...reports });
   registerExport(app, {
     db, exportDb: options.exportDb, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,

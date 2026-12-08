@@ -365,6 +365,8 @@ export function registerImport(app: FastifyInstance, options: ImportOptions) {
     if (!Buffer.isBuffer(body)) throw new HttpError(415, 'unsupported_media_type', 'send the file as application/octet-stream');
     if (body.length > limits.maxBytes) throw new HttpError(413, 'file_too_large', 'the file is too large');
     const who = await inTenant(request, 'import.manage', async (tx, ctx) => {
+      // Plan hakkı (K211): banka ekstresi aktarımı banka mutabakatının parçasıdır; hesap planı/kişi aktarımı her planda açık.
+      if (bankAccountId) await ctx.plan.requireFeature('bankReconciliation');
       if (bankAccountId) await assertBankAccount(tx, ctx.tenantId, bankAccountId, invalidAccount);
       return ctx;
     });
