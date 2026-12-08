@@ -229,7 +229,7 @@ export const guidesEn: GuideContent = {
         steps: [
           'Press {{import.preview.button}}. Rows with errors are listed with their row number and reason; records that already exist are skipped and not changed.',
           'If there are no errors, import everything in one step with {{import.apply.button}}: if a single row fails, nothing is imported.',
-          'If needed, undo it from {{import.history.title}} with {{import.undo.button}}. Accounts with activity are archived instead of deleted; contacts are archived.',
+          'If needed, undo it from {{import.history.title}} with {{import.undo.button}}. Matched or locked bank statement lines cannot be undone. Accounts with activity are archived instead of deleted; contacts are archived.',
         ],
         note: 'The same file cannot be imported twice unless the import was undone. Opening balances and past invoices cannot be imported yet.',
       },

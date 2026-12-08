@@ -92,7 +92,7 @@ test('privacy policy: the directory section, founder-approved (2026-12-07), verb
   } as const;
   for (const l of ['tr', 'en'] as const) {
     const privacy = siteContent[l].privacy;
-    assert.equal(privacy.updated, '2026-12-07', l);
+    assert.equal(privacy.updated, '2026-12-08', l);
     const section = privacy.sections.find((s) => s.id === 'directory');
     assert.ok(section, `${l} directory section`);
     assert.equal(section.heading, expected[l].heading);

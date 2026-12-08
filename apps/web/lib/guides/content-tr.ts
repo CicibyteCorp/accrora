@@ -229,7 +229,7 @@ export const guidesTr: GuideContent = {
         steps: [
           '{{import.preview.button}} düğmesine basın. Hatalı satırlar satır numarası ve nedeniyle listelenir; zaten var olan kayıtlar atlanır ve değiştirilmez.',
           'Hata yoksa {{import.apply.button}} düğmesiyle hepsini tek adımda aktarın: bir satır bile hatalıysa hiçbiri aktarılmaz.',
-          'Gerekirse {{import.history.title}} listesinden {{import.undo.button}} ile geri alın. Hareket görmüş hesaplar silinmez, arşivlenir; kişiler arşivlenir.',
+          'Gerekirse {{import.history.title}} listesinden {{import.undo.button}} ile geri alın. Eşleştirilmiş veya kilitlenmiş banka satırları geri alınamaz. Hareket görmüş hesaplar silinmez, arşivlenir; kişiler arşivlenir.',
         ],
         note: 'Aynı dosya, geri alınmadıkça ikinci kez aktarılamaz. Açılış bakiyeleri ve geçmiş faturalar henüz içe aktarılamaz.',
       },
