@@ -79,6 +79,8 @@ export interface TestAppOptions {
   directoryLimits?: AppOptions['directoryLimits'];
   /** Ülke paketi kaydı (varsayılan: çekirdekteki paketler; testler sürüm geçişini sahte paketle sınar). */
   countryPacks?: AppOptions['countryPacks'];
+  /** Plan haklarının zorlanması (ACCRORA_ENTITLEMENTS_ENFORCE yerine; varsayılan kapalı, K212). */
+  entitlementsEnforce?: boolean;
 }
 
 export async function createTestApp(db: TestDatabase, options: TestAppOptions = {}): Promise<TestApp> {
@@ -108,6 +110,7 @@ export async function createTestApp(db: TestDatabase, options: TestAppOptions = 
     ...(options.importLimits ? { importLimits: options.importLimits } : {}),
     ...(options.directoryLimits ? { directoryLimits: options.directoryLimits } : {}),
     ...(options.countryPacks ? { countryPacks: options.countryPacks } : {}),
+    ...(options.entitlementsEnforce !== undefined ? { entitlementsEnforce: options.entitlementsEnforce } : {}),
     ...(options.captureLogs ? { logStream: { write: (line: string) => { logs.push(line); } } } : {}),
   });
   return {
