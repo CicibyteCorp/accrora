@@ -357,6 +357,10 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [x] **Google Play'de yayında** (son yayınlanma 2026-12-07; 2026-12-08 Play Console'da doğrulandı: üretim kanalı etkin, sürüm 1 (1.0.0), mağaza sayfası açılıyor)
 - [ ] Play'in sürüm önerileri: uçtan uca ekranda desteği sonlandırılmış API kullanımı, R8 optimizasyonu
 - [x] Mobilde Google ile giriş (K209, dal `mobile-google`, sürüm 1.0.1): sunucu ucu, Credential Manager modülü, giriş/kayıt ekranında düğme; Google Cloud'da üç Android istemcisi
+- [x] 2026-12-08 koşu (`3a3c02c7` + duman düzeltmesi `99fb9c1`): core 102, i18n 6, api-client 9, web 136, api 867 — hepsi geçti; duman, site duman 4396, Playwright 171 geçti; günlüklerde belirteç yok; mobil 25 birim testi. Bağımsız inceleme (koordinasyon oturumu) geçti
+- [x] Sunucu kuruldu (2026-12-08, main `9d62e3b`, migrasyon yok): canlıda `googleNative: true`, yerel nonce ucu çalışıyor, tarayıcıdan 404, sahte belirteç 401
+- [x] Play servis hesabı `accrora-play-publisher` (yalnız Accrora, anahtar yalnız sunucuda) ve `scripts/mobile/play-upload.mjs`
+- [x] 1.0.1 (versionCode 2, `accrora-2.aab`, googleid 1.1.1) sunucudan Play'e yüklendi, üretim kanalı tam kullanıma sunma, **Google incelemesinde** (2026-12-08)
 - [ ] 1.0.1 telefonda Google ile giriş denemesi (Play'den kurulumdan sonra; emülatörde Google hesabıyla denenemedi)
 - [ ] Gizlilik politikasına mobil cümleleri (kurucu onayı)
 
