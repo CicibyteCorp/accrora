@@ -1,4 +1,4 @@
-// "Google ile devam et" (K157): Android'in kendi hesap seçme penceresi (Credential Manager). Sunucu tek kullanımlık
+// "Google ile devam et" (K209): Android'in kendi hesap seçme penceresi (Credential Manager). Sunucu tek kullanımlık
 // nonce verir, telefon Google'dan id_token alır, sunucu doğrulayıp oturum açar. Belirteçler yalnız bellekte geçer.
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Image, Pressable, View } from 'react-native';

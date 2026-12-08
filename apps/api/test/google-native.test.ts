@@ -1,4 +1,4 @@
-// Mobil uygulamada Google ile giriş (DECISIONS K157). Android Credential Manager bir id_token verir: alıcı (aud)
+// Mobil uygulamada Google ile giriş (DECISIONS K209). Android Credential Manager bir id_token verir: alıcı (aud)
 // sunucunun web istemcisi, yetkili taraf (azp) Android istemcisi. Sunucu tek kullanımlık nonce'u kendisi verir,
 // id_token'ı web akışındaki denetimlerle doğrular ve yalnız yerel istemciye imzalı oturum belirteci verir.
 // Hesap bağlama, e-posta doğrulama ve 2FA kuralları web'deki Google girişiyle aynıdır (K86–K93).

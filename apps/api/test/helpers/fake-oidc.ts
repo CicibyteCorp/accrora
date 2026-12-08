@@ -55,7 +55,7 @@ export interface FakeOidc {
   /** Belirteç ucuna gelen istek sayısı (çift kod kullanımı denetimi için). */
   tokenCalls(): number;
   /**
-   * Android Credential Manager'ın verdiği türde id_token (K157): alıcı (aud) sunucu (web) istemcisi, yetkili taraf
+   * Android Credential Manager'ın verdiği türde id_token (K209): alıcı (aud) sunucu (web) istemcisi, yetkili taraf
    * (azp) Android istemcisi. Talepler `claims` ile değiştirilir; `wrongKey` başka bir anahtarla imzalar.
    */
   mintIdToken(claims: Record<string, unknown>, options?: { wrongKey?: boolean; alg?: string }): string;

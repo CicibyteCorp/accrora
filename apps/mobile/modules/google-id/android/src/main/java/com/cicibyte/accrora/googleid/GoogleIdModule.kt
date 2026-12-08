@@ -14,7 +14,7 @@ import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
 import expo.modules.kotlin.modules.ModuleDefinition
 
-// "Google ile oturum aç" (K157): Android Credential Manager'ın hesap seçme penceresi bir Google id_token verir.
+// "Google ile oturum aç" (K209): Android Credential Manager'ın hesap seçme penceresi bir Google id_token verir.
 // id_token'ın alıcısı sunucunun web istemcisidir (serverClientId) ve sunucunun verdiği tek kullanımlık nonce'u taşır;
 // doğrulama yalnız sunucuda yapılır. Belirteç saklanmaz, günlüğe yazılmaz; yalnız JS'e döner.
 class GoogleIdModule : Module() {

@@ -95,7 +95,7 @@ export function createAuthApi(options: HttpOptions) {
       const { response, json } = await post('/sign-in/email', { email, password });
       return signInResult(response, json);
     },
-    /** Sunucu mobilde Google ile girişe açık mı (K157)? Ulaşılamazsa false: düğme gösterilmez. */
+    /** Sunucu mobilde Google ile girişe açık mı (K209)? Ulaşılamazsa false: düğme gösterilmez. */
     async googleAvailable(): Promise<boolean> {
       try {
         const response = await doFetch(`${options.baseUrl}/v1/auth/providers`, { headers: { accept: 'application/json' } });

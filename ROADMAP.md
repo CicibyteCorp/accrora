@@ -353,7 +353,11 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [x] Play Console (2026-12-07, kurucu onayıyla): mağaza girişi kaydedildi, içerik derecelendirme (IARC), tacir beyanı + koşullar adresi, üretimde 178 ülke/bölge, sürüm notu; veri güvenliği yanıtları girildi (**taslak**, hedef kitle bekliyor)
 - [x] AAB yüklendi (kurucu), sürüm notları TR/EN, üretim sürümü kaydedildi (2026-12-07); yayın özetinde 11 değişiklik bekliyor
 - [x] İnceleyici demo hesabı (`scripts/mobile/demo-account.ps1`; parola depoda ve günlükte yok), oturum açma bilgileri, hedef kitle 18+, veri güvenliği kaydedildi
-- [x] 2026-12-07: 13 değişiklik Google incelemesine gönderildi (üretim, 1.0.0, 178 ülke/bölge; yönetilen yayınlama kapalı: onaylanınca kendiliğinden yayına çıkar). Onay ve yayın **henüz yok**
+- [x] 2026-12-07: 13 değişiklik Google incelemesine gönderildi (üretim, 1.0.0, 178 ülke/bölge)
+- [x] **Google Play'de yayında** (son yayınlanma 2026-12-07; 2026-12-08 Play Console'da doğrulandı: üretim kanalı etkin, sürüm 1 (1.0.0), mağaza sayfası açılıyor)
+- [ ] Play'in sürüm önerileri: uçtan uca ekranda desteği sonlandırılmış API kullanımı, R8 optimizasyonu
+- [x] Mobilde Google ile giriş (K209, dal `mobile-google`, sürüm 1.0.1): sunucu ucu, Credential Manager modülü, giriş/kayıt ekranında düğme; Google Cloud'da üç Android istemcisi
+- [ ] 1.0.1 telefonda Google ile giriş denemesi (Play'den kurulumdan sonra; emülatörde Google hesabıyla denenemedi)
 - [ ] Gizlilik politikasına mobil cümleleri (kurucu onayı)
 
 Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. 

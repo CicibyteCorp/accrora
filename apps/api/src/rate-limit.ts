@@ -170,7 +170,7 @@ export class RateLimiter {
       // Google ile kayıt da yeni hesap açar; kayıt kovasından ayrı tutulur, e-posta göndermez (K50 havuzlarına dokunmaz).
       case '/sign-in/social':
         return ipOk(await this.takeIp('google-start', ip, l.googleStartPerIpHour, l.googleStartPerIpDay));
-      // Mobil Google nonce'u (K157): girişten ayrı kova, aynı sınırlar.
+      // Mobil Google nonce'u (K209): girişten ayrı kova, aynı sınırlar.
       case '/google/nonce':
         return ipOk(await this.takeIp('google-nonce', ip, l.googleStartPerIpHour, l.googleStartPerIpDay));
       case '/callback/google':

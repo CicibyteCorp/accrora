@@ -101,16 +101,16 @@ async function markSecondFactor(db: Db, sessionId: string, ctx: HookContext | nu
   await db.execute(sql`select app.platform_mark_second_factor(${sessionId}, ${method})`);
 }
 const OAUTH_CALLBACK_PATH = '/callback/:id';
-/** Better Auth'un sosyal giriş yolu; mobilde id_token ile oturum burada açılır (K157). */
+/** Better Auth'un sosyal giriş yolu; mobilde id_token ile oturum burada açılır (K209). */
 const SOCIAL_SIGN_IN_PATH = '/sign-in/social';
 /** Google oturumu açan yollar: web geri dönüşü ve mobil id_token girişi. */
 const GOOGLE_SESSION_PATHS: ReadonlySet<string> = new Set([OAUTH_CALLBACK_PATH, SOCIAL_SIGN_IN_PATH]);
 
-/** Mobil Google nonce'unun ömrü: Credential Manager penceresi için yeter, sonra işe yaramaz (K157). */
+/** Mobil Google nonce'unun ömrü: Credential Manager penceresi için yeter, sonra işe yaramaz (K209). */
 export const GOOGLE_NONCE_TTL_SECONDS = 10 * 60;
 const nonceIdentifier = (nonce: string) => `google-nonce:${createHash('sha256').update(nonce).digest('base64url')}`;
 
-/** Tek kullanımlık nonce verir; veritabanında yalnız özeti durur (K157). */
+/** Tek kullanımlık nonce verir; veritabanında yalnız özeti durur (K209). */
 export async function issueGoogleNonce(db: Db): Promise<string> {
   const nonce = randomBytes(32).toString('base64url');
   await db.execute(sql`insert into auth_verification (id, identifier, value, expires_at, created_at, updated_at)

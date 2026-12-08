@@ -465,7 +465,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     };
   }
   const google = options.google ?? null;
-  /** Mobilde Google ile giriş: yalnız Android istemcisi yapılandırılmışsa (K157). */
+  /** Mobilde Google ile giriş: yalnız Android istemcisi yapılandırılmışsa (K209). */
   const googleNative = (google?.androidClientIds?.length ?? 0) > 0;
   const auth = createAuth({
     db, mail, log: app.log, publicWebUrl, secret: options.authSecret, google,
@@ -653,7 +653,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       // Google kapalıyken sosyal uçlar yoktur; açıkken geri dönüş yalnız GET /callback/google.
       if ((isSocial || isCallback) && !google) return sendError(reply, 404, 'not_found', 'not found');
       if (isCallback && (request.method !== 'GET' || authEndpoint !== '/callback/google')) return sendError(reply, 404, 'not_found', 'not found');
-      // Mobil Google girişi (K157): tek kullanımlık nonce yalnız yerel istemciye ve yalnız Android istemcisi varken.
+      // Mobil Google girişi (K209): tek kullanımlık nonce yalnız yerel istemciye ve yalnız Android istemcisi varken.
       // Yanıtta web istemci kimliği de döner (herkese açık değer; Credential Manager'ın sunucu istemcisi).
       if (authEndpoint === '/google/nonce') {
         if (!request.native || request.method !== 'POST' || !googleNative || !google) return sendError(reply, 404, 'not_found', 'not found');
@@ -709,7 +709,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         }
         return verifyEmailWithPassword(request.ip, body, url.search !== '', reply);
       }
-      // Mobil Google girişi (K157): yalnız { provider: 'google', idToken: { token, nonce } }; yönlendirme akışı,
+      // Mobil Google girişi (K209): yalnız { provider: 'google', idToken: { token, nonce } }; yönlendirme akışı,
       // kapsam, erişim belirteci veya kullanıcı bilgisi kabul edilmez. Web bu biçimi hiç kullanamaz (aşağıda 400).
       if (isSocial && request.native) {
         if (!googleNative) return sendError(reply, 404, 'not_found', 'not found');
@@ -796,7 +796,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       // Aynı Google durumuyla (state) eşzamanlı ikinci geri dönüş beklemeden reddedilir: kod bir kez değiş tokuş
       // edilir, en çok bir oturum açılır (K90). Sıradaki tekrar, durum kaydı silindiği için Better Auth'ta düşer.
       const googleState: GoogleRequestState = { releases: [] };
-      // Mobil Google girişi de oturumu kullanıcının parola kilidi tutularak açar (K90, K157).
+      // Mobil Google girişi de oturumu kullanıcının parola kilidi tutularak açar (K90, K209).
       const googleFlow = isCallback || (isSocial && request.native);
       if (isSocial && request.native) {
         const locks = await openLockSession();

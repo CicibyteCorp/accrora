@@ -31,7 +31,7 @@ export interface GoogleSignInConfig {
   clientId: string;
   clientSecret: string;
   /**
-   * Mobil uygulamanın Android OAuth istemcileri (K157). Android Credential Manager'ın id_token'ında alıcı (aud) web
+   * Mobil uygulamanın Android OAuth istemcileri (K209). Android Credential Manager'ın id_token'ında alıcı (aud) web
    * istemcisi, yetkili taraf (azp) bunlardan biridir. Yoksa mobilde Google ile giriş kapalıdır.
    */
   androidClientIds?: string[];
@@ -50,7 +50,7 @@ function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T>
 
 type Env = Readonly<Record<string, string | undefined>>;
 const VARS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] as const;
-/** Sunucunun verdiği tek kullanımlık nonce: 32 rastgele bayt, base64url (K157). */
+/** Sunucunun verdiği tek kullanımlık nonce: 32 rastgele bayt, base64url (K209). */
 export const NATIVE_NONCE = /^[A-Za-z0-9_-]{43}$/;
 /** Yazdırılabilir ASCII, boşluk ve satır sonu yok. */
 const TOKEN_LIKE = /^[\x21-\x7e]{1,512}$/;
@@ -169,7 +169,7 @@ function decodePart(part: string): Record<string, unknown> | null {
  */
 export async function verifyIdToken(token: string, options: {
   clientId: string; issuers: readonly string[]; nonce: string; keyFor(kid: string): Promise<KeyObject | undefined>;
-  /** Mobil (K157): azp zorunlu ve bu listede; aud yine web istemcisi. Verilmezse web kuralı (azp yok ya da istemci). */
+  /** Mobil (K209): azp zorunlu ve bu listede; aud yine web istemcisi. Verilmezse web kuralı (azp yok ya da istemci). */
   authorizedParties?: readonly string[];
 }): Promise<GoogleClaims | null> {
   if (typeof token !== 'string' || token.length > 8192) return null;
@@ -219,7 +219,7 @@ export interface GoogleUserInfoHook {
   (claims: GoogleClaims): void;
 }
 
-/** Mobil giriş (K157): sunucunun verdiği nonce'u tüketir; yalnız var, süresi geçmemiş ve ilk kullanımsa true. */
+/** Mobil giriş (K209): sunucunun verdiği nonce'u tüketir; yalnız var, süresi geçmemiş ve ilk kullanımsa true. */
 export type ConsumeNonce = (nonce: string) => Promise<boolean>;
 
 /** Doğrulanmış taleplerden Better Auth kullanıcı bilgisi; e-posta yoksa null. */
@@ -244,7 +244,7 @@ function userInfoFrom(claims: GoogleClaims, onUserInfo?: GoogleUserInfoHook) {
 
 /**
  * Better Auth sosyal sağlayıcısı (kimliği `google`, geri dönüş `/api/auth/callback/google`). Belirteç yenileme yok.
- * id_token ile doğrudan giriş yalnız mobil içindir ve yalnız Android istemcisi yapılandırılmışsa vardır (K157):
+ * id_token ile doğrudan giriş yalnız mobil içindir ve yalnız Android istemcisi yapılandırılmışsa vardır (K209):
  * aud web istemcisi, azp Android istemcisi, nonce sunucunun verdiği tek kullanımlık değer (`consumeNonce`).
  * Hangi isteğin bu yolu kullanabileceğini app.ts belirler (yalnız yerel istemci).
  */

@@ -252,11 +252,12 @@ describe('role permissions inside a tenant', () => {
 describe('unauthenticated access', () => {
   test('is refused everywhere under /v1 except health and the sign-in providers list', async () => {
     const anon = new Session(t, nextIp());
-    // Oturumsuz yalnız iki uç: sağlık ve hangi giriş yöntemlerinin açık olduğu (K86; yalnız { google: boolean }); ayrıca
-    // davet önizlemesi (K151, aşağıda).
+    // Oturumsuz yalnız iki uç: sağlık ve hangi giriş yöntemlerinin açık olduğu (K86, K209; yalnız
+    // { google: boolean, googleNative: boolean }); ayrıca davet önizlemesi (K151, aşağıda).
     const providers = await anon.get('/v1/auth/providers');
     assert.equal(providers.statusCode, 200);
-    assert.deepEqual(Object.keys(providers.json()), ['google']);
+    assert.deepEqual(Object.keys(providers.json()), ['google', 'googleNative']);
+    assert.ok(Object.values(providers.json() as Record<string, unknown>).every((v) => typeof v === 'boolean'));
     // Davet önizlemesi (K151) bilerek oturumsuzdur: yalnız geçerli belirteçle bir şey söyler; bilinmeyen belirteç 404,
     // belirteçsiz gövde 400. Ayrıntılı kurallar test/pro-invite.test.ts'te.
     const previewRoutes = ['/v1/invitations/preview', '/v1/invitations/preview/logo', '/v1/invitations/hold'];

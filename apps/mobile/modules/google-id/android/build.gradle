@@ -14,7 +14,7 @@ android {
   }
 }
 
-// Android Credential Manager ile "Google ile oturum aç" (K157). Sürümler kararlı sürümlere sabittir.
+// Android Credential Manager ile "Google ile oturum aç" (K209). Sürümler kararlı sürümlere sabittir.
 dependencies {
   implementation 'androidx.credentials:credentials:1.6.0'
   implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'

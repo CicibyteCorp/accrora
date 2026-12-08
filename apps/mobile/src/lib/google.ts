@@ -1,4 +1,4 @@
-// Mobil Google girişinin hata metinleri (K157): sunucu yanıtı web'deki Google girişiyle aynı anlamdadır.
+// Mobil Google girişinin hata metinleri (K209): sunucu yanıtı web'deki Google girişiyle aynı anlamdadır.
 import { ApiError } from '../api/http.ts';
 
 export type GoogleErrorKey =

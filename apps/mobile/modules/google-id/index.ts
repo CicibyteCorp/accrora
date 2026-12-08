@@ -1,4 +1,4 @@
-// Android Credential Manager ile Google id_token (K157). Modül yalnız Android derlemesinde vardır; yoksa (Expo Go,
+// Android Credential Manager ile Google id_token (K209). Modül yalnız Android derlemesinde vardır; yoksa (Expo Go,
 // web, iOS) `googleIdAvailable` false olur ve düğme gösterilmez.
 import { requireOptionalNativeModule } from 'expo';
 

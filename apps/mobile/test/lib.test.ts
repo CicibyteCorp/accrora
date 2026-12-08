@@ -57,7 +57,7 @@ test('UI role gates match the server permission table', () => {
   }
 });
 
-test('Google sign-in errors read like the web (K157); closing the sheet shows nothing', async () => {
+test('Google sign-in errors read like the web (K209); closing the sheet shows nothing', async () => {
   const { googleErrorKey } = await import('../src/lib/google.ts');
   const { ApiError } = await import('../src/api/http.ts');
   assert.equal(googleErrorKey(new Error('x'), 'canceled'), null);
