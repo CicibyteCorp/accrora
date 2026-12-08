@@ -1,4 +1,4 @@
-// M6 plan yapılandırması (K209): Stripe eşlemesi (test modu, USD; yalnız ürün kimliği ve lookup_key — anahtar veya sır
+// M6 plan yapılandırması (K210): Stripe eşlemesi (test modu, USD; yalnız ürün kimliği ve lookup_key — anahtar veya sır
 // yok) ve sent cinsinden tutarların kurucunun verdiği değerlerle birebir aynı olması.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';

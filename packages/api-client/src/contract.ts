@@ -393,7 +393,7 @@ export const LedgerSettings = z.object({
 });
 export type LedgerSettings = z.infer<typeof LedgerSettings>;
 
-/** M6 (K209–K214): ayarlardaki plan ve kullanım kartı. Fiyat içermez. Sınır null = sınırsız. */
+/** M6 (K210–K215): ayarlardaki plan ve kullanım kartı. Fiyat içermez. Sınır null = sınırsız. */
 const UsageLimit = z.object({ limit: z.number().int().nullable(), used: z.number().int() });
 export const OrganizationSubscription = z.object({
   plan: z.object({ id: z.string(), name: z.string(), legacy: z.boolean() }),

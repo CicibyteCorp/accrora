@@ -1,4 +1,4 @@
-// Plan hakları (DECISIONS K209–K214): denetimin TEK yeri. Plan, haklar ve deneme süresi yapılandırmadan
+// Plan hakları (DECISIONS K210–K215): denetimin TEK yeri. Plan, haklar ve deneme süresi yapılandırmadan
 // (@accrora/core plans.ts); organizasyonun planı ve abonelik durumu app.organization_subscription'dan (0037).
 //
 // Her kiracı isteği inTenant'tan geçer; inTenant rol denetiminden SONRA bu dosyadaki bekçiyi kurar (rol reddi 403 önce

@@ -24,6 +24,9 @@ export const NATIVE_AUTH_ENDPOINTS: ReadonlySet<string> = new Set([
   'POST /two-factor/verify-totp',
   'POST /two-factor/verify-backup-code',
   'GET /get-session',
+  // Google ile giriş (K209): app.ts yalnız id_token biçimini ve Android istemcisi yapılandırılmışsa geçirir.
+  'POST /google/nonce',
+  'POST /sign-in/social',
 ]);
 
 /** İkinci adım çerez değerinde izin verilen karakterler (Cookie başlığına başka çerez eklenemez). */

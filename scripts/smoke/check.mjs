@@ -61,7 +61,7 @@ const expected = {
   'page forgot-password': 200,
   'page reset-password': 200,
   'encoded v1 path anon': 401,
-  providers: '{"google":false}',
+  providers: '{"google":false,"googleNative":false}',
   'google start off': 404,
   'google callback off': 404,
   'google button off': false,

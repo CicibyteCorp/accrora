@@ -4,7 +4,7 @@ import type { z } from 'zod';
 export class HttpError extends Error {
   readonly status: number;
   readonly code: string;
-  /** Hata gövdesine eklenen ek alanlar (ör. plan hakkı: `entitlement`, `limit`, `feature`; K213). Kod ve ileti ezilmez. */
+  /** Hata gövdesine eklenen ek alanlar (ör. plan hakkı: `entitlement`, `limit`, `feature`; K214). Kod ve ileti ezilmez. */
   readonly details: Readonly<Record<string, string | number | null>> | undefined;
   constructor(status: number, code: string, message: string, details?: Record<string, string | number | null>) {
     super(message);

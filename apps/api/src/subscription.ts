@@ -1,4 +1,4 @@
-// Organizasyon aboneliği uçları (DECISIONS K209–K214).
+// Organizasyon aboneliği uçları (DECISIONS K210–K215).
 //  * Kiracı: GET /v1/organizations/:id/subscription — plan, durum, deneme, haklar, kullanım ve zorlamanın açık olup
 //    olmadığı. Yalnız sahip ve yönetici (`subscription.read`). Yazma ucu YOK: organizasyon sahibi planı değiştiremez.
 //  * Platform yöneticisi: GET/POST /v1/platform/organizations/:organizationId/subscription — K110–K113 kapısı (listedeki
@@ -82,7 +82,7 @@ export function registerPlatformSubscription(app: FastifyInstance, options: { db
     if (!who) throw notFound();
     const id = organizationParam(request);
     const b = parse(SetSubscriptionBody, request.body);
-    // Deneme süresi verilmezse yapılandırmadaki tek sayı (K210).
+    // Deneme süresi verilmezse yapılandırmadaki tek sayı (K211).
     const days = b.status === 'trialing' ? b.trialDays ?? planSettings.trialDays : null;
     const m = gate.meta(request);
     const r = await gate.call(reply, () => db.execute<{ r: Row | null }>(sql`select app.platform_subscription_set(${who.sessionId}, ${m.ip}::inet, ${m.userAgent},

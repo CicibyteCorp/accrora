@@ -99,7 +99,7 @@ export const EXCLUDED_TENANT_TABLES: Readonly<Record<string, string>> = Object.f
   'app.support_ticket': 'support conversation with the platform team; personal, not organization accounting data',
   'public.organization_logo': 'company logo record (K150): branding image metadata, not accounting data; the active logo file itself is exported as logo/<name>.<ext> with manifest.logo (K152), hidden logos stay stored and are not exported',
   'app.import_batch': 'import bookkeeping (file hash, counts, short-lived preview rows); the imported records themselves are exported with import_batch_id',
-  'app.organization_subscription': 'platform billing state (plan id, subscription status, trial dates; K209); not organization accounting data',
+  'app.organization_subscription': 'platform billing state (plan id, subscription status, trial dates; K210); not organization accounting data',
 });
 
 const NUMERIC = new Set(['numeric', 'integer', 'bigint', 'smallint']);

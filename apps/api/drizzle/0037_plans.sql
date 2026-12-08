@@ -1,4 +1,4 @@
--- M6 planlar ve haklar, deneme süresi (DECISIONS K209–K214). 0000–0036 değiştirilmez.
+-- M6 planlar ve haklar, deneme süresi (DECISIONS K210–K215). 0000–0036 değiştirilmez.
 --  * Plan adları, fiyatlar, haklar ve deneme süresi veritabanında DEĞİL, yapılandırmadadır (@accrora/core plans.ts).
 --    Burada yalnız organizasyonun plan kimliği ve abonelik durumu durur (Stripe'a hazırlık; Stripe sütunu/kodu yok).
 --  * `organization.status` (kiracı yaşam döngüsü, 0000) ayrı bir kavramdır ve değişmez.

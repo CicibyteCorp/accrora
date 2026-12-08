@@ -76,7 +76,7 @@ export interface V1Options {
   exportDb: Db;
   /** Ülke paketleri (K187; app.ts açılışta doğrular). */
   countryPacks: Readonly<Record<string, CountryPack>>;
-  /** Plan hakları zorlanıyor mu (K212; varsayılan kapalı: yalnız ölçülür). */
+  /** Plan hakları zorlanıyor mu (K213; varsayılan kapalı: yalnız ölçülür). */
   entitlementsEnforce: boolean;
 }
 
@@ -171,7 +171,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   });
 
   /**
-   * Kiracı uç noktalarının tek girişi. Rol denetiminden (403) SONRA plan bekçisi kurulur (K212): izne bağlı özellik
+   * Kiracı uç noktalarının tek girişi. Rol denetiminden (403) SONRA plan bekçisi kurulur (K213): izne bağlı özellik
    * burada, sayısal sınır ve isteğe bağlı özellik rotada `ctx.plan` ile; karar entitlements.ts'te.
    */
   async function inTenant<T>(
@@ -325,7 +325,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         ${body.displayName}, ${body.legalName ?? null}, ${body.baseCurrency}, ${body.locale}, ${body.timezone}, ${body.country ?? null}) as id`);
       const id = r.rows[0]!.id;
       await setTenant(tx, id);
-      // Yeni organizasyon denemeyle başlar (K210): plan ve gün yapılandırmadan; aynı işlemde, satır yokken bir kez.
+      // Yeni organizasyon denemeyle başlar (K211): plan ve gün yapılandırmadan; aynı işlemde, satır yokken bir kez.
       await tx.execute(sql`select app.subscription_start_trial(${id}::uuid, ${planSettings.trialPlan}, ${planSettings.trialDays}::integer)`);
       if (body.address) {
         await tx.update(organization).set(addressColumns(body.address)).where(eq(organization.id, id));
@@ -596,7 +596,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
         .innerJoin(authUser, eq(authUser.id, membership.userId))
         .where(and(eq(membership.tenantId, ctx.tenantId), sql`lower(${authUser.email}) = ${email}`));
       if (existing.length) throw new HttpError(409, 'already_member', 'this person is already a member');
-      // Kullanıcı sınırı (K211): üyeler + bekleyen davetler; zorlama kapalıyken yalnız ölçülür.
+      // Kullanıcı sınırı (K212): üyeler + bekleyen davetler; zorlama kapalıyken yalnız ölçülür.
       await ctx.plan.requireCapacity('members');
 
       // Süresi dolmuş bekleyen davet aynı adrese yeni daveti engellemesin: silinmez, iptal edilmiş olarak kapatılır.

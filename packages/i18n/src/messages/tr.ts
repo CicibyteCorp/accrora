@@ -1350,7 +1350,7 @@ export const tr = {
   "audit.action.bank.document_created": "Banka satırından kayıt oluşturuldu",
   "audit.action.bank.reconciliation_locked": "Banka mutabakatı kilitlendi",
   "audit.action.bank.reconciliation_unlocked": "Banka mutabakatının kilidi açıldı",
-  // M6 planlar ve haklar (K209–K214)
+  // M6 planlar ve haklar (K210–K215)
   "plan.title": "Plan ve kullanım",
   "plan.current": "Plan",
   "plan.legacy": "Sınırsız (mevcut hesap)",

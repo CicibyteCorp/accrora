@@ -353,7 +353,11 @@ Kapsam ve dışarıda kalanlar: DECISIONS K153–K155, `docs/mobile.md`, `apps/m
 - [x] Play Console (2026-12-07, kurucu onayıyla): mağaza girişi kaydedildi, içerik derecelendirme (IARC), tacir beyanı + koşullar adresi, üretimde 178 ülke/bölge, sürüm notu; veri güvenliği yanıtları girildi (**taslak**, hedef kitle bekliyor)
 - [x] AAB yüklendi (kurucu), sürüm notları TR/EN, üretim sürümü kaydedildi (2026-12-07); yayın özetinde 11 değişiklik bekliyor
 - [x] İnceleyici demo hesabı (`scripts/mobile/demo-account.ps1`; parola depoda ve günlükte yok), oturum açma bilgileri, hedef kitle 18+, veri güvenliği kaydedildi
-- [x] 2026-12-07: 13 değişiklik Google incelemesine gönderildi (üretim, 1.0.0, 178 ülke/bölge; yönetilen yayınlama kapalı: onaylanınca kendiliğinden yayına çıkar). Onay ve yayın **henüz yok**
+- [x] 2026-12-07: 13 değişiklik Google incelemesine gönderildi (üretim, 1.0.0, 178 ülke/bölge)
+- [x] **Google Play'de yayında** (son yayınlanma 2026-12-07; 2026-12-08 Play Console'da doğrulandı: üretim kanalı etkin, sürüm 1 (1.0.0), mağaza sayfası açılıyor)
+- [ ] Play'in sürüm önerileri: uçtan uca ekranda desteği sonlandırılmış API kullanımı, R8 optimizasyonu
+- [x] Mobilde Google ile giriş (K209, dal `mobile-google`, sürüm 1.0.1): sunucu ucu, Credential Manager modülü, giriş/kayıt ekranında düğme; Google Cloud'da üç Android istemcisi
+- [ ] 1.0.1 telefonda Google ile giriş denemesi (Play'den kurulumdan sonra; emülatörde Google hesabıyla denenemedi)
 - [ ] Gizlilik politikasına mobil cümleleri (kurucu onayı)
 
 Son koşu (2026-12-07): core 63, i18n 6, api-client 9, web 118, api 694 — hepsi geçti; tip denetimi ve `next build` başarılı; mobil 24/24. 
@@ -380,7 +384,7 @@ Yayın öncesi koşu (2026-12-07, `0a75120`, `origin/main` `9c9c763` birleşik):
 
 ## M6 — SaaS katmanı
 
-- [x] Planlar ve haklar (yapılandırmadan), deneme süresi — dal `m6-plans` (K209–K214, migrasyon `0037_plans`); ayrıntı aşağıda
+- [x] Planlar ve haklar (yapılandırmadan), deneme süresi — dal `m6-plans` (K210–K215, migrasyon `0037_plans`); ayrıntı aşağıda
 - [ ] Stripe **test modu**: ödeme sayfası, müşteri portalı, imzalı ve idempotent webhook
 - [ ] Veri dışa aktarma, silme talebi
 - [ ] Platform yönetim paneli, izleme, hata takibi
@@ -628,13 +632,13 @@ sessiz sürüm geçişi yok, mevcut kayıt değişmez. Yerel oranlar, nexus, mua
 - [ ] Banka mutabakatı rehberi ve özellik listesi güncellenmedi
 - [ ] Gerçek hesapla canlıda ülke paketi ve banka akışı denenmedi
 
-## M6 — Planlar ve haklar, deneme süresi (dal `m6-plans`, K209–K214, migrasyon `0037_plans`)
+## M6 — Planlar ve haklar, deneme süresi (dal `m6-plans`, K210–K215, migrasyon `0037_plans`)
 
 - [x] Plan ve haklar `packages/core/src/plans.ts`'te (kurucu değerleri 2026-12-08: Starter / Pro / Business, fiyat sent cinsinden `bigint`, Stripe ürün kimliği + `lookup_key` eşlemesi, anahtar yok); veritabanında fiyat yok; sitede ve uygulamada fiyat yayımlanmadı
 - [x] `app.organization_subscription` (plan, `trialing`/`active`/`past_due`/`canceled`, deneme başlangıç/bitiş); mevcut organizasyonlar `legacy` (sınırsız), yeni organizasyon 14 günlük Pro denemesi
 - [x] Hak denetimi tek yerde (`apps/api/src/entitlements.ts`), `ACCRORA_ENTITLEMENTS_ENFORCE` varsayılan kapalı (yalnız ölçer); açıkken 402 `plan_limit_reached` / `plan_feature_unavailable`
 - [x] Plan değişikliği yalnız platform yöneticisi (`/v1/platform/organizations/:id/subscription`, K110–K113 kapısı, platform denetim kaydı); sahip/yönetici ayarlarda "Plan ve kullanım" kartını görür
-- [ ] Kurucu kararları: deneme bitince ne olacağı (taslak: aşağıda), belirsiz özelliklerin plan eşlemesi (K211), zorlamanın üretimde açılması, koşullar metnine ücret/abonelik bölümü
+- [ ] Kurucu kararları: deneme bitince ne olacağı (taslak: aşağıda), belirsiz özelliklerin plan eşlemesi (K212), zorlamanın üretimde açılması, koşullar metnine ücret/abonelik bölümü
 - [ ] Sonraki dallar: Stripe test modu, platform panelinde plan ekranı, dışa aktarma/silme talebi
 - [ ] `main`'e birleştirme (kurucu onayı)
 

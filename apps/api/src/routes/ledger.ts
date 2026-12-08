@@ -214,7 +214,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
   app.post(`${base}/accounts`, async (request, reply) => {
     const created = await inTenant(request, 'ledger.write', async (tx, ctx) => {
       const body = parse(CreateAccountBody, request.body);
-      // Plan hakkı (K211): para birimli hesap (veritabanına göre her zaman ana para biriminden farklı) çoklu para birimi ister.
+      // Plan hakkı (K212): para birimli hesap (veritabanına göre her zaman ana para biriminden farklı) çoklu para birimi ister.
       if (body.currency) await ctx.plan.requireFeature('multiCurrency');
       const [row] = await tx.insert(account).values({
         tenantId: ctx.tenantId, code: body.code, name: body.name, type: body.type, subtype: body.subtype,
@@ -326,7 +326,7 @@ export async function registerLedger(app: FastifyInstance, options: LedgerOption
       const body = parse(UpdateLedgerSettingsBody, request.body);
       const changes: Partial<typeof ledgerSettings.$inferInsert> = {};
       if (body.requireApproval !== undefined) changes.requireApproval = body.requireApproval;
-      // Plan hakkı (K211): dört göz onayını AÇMAK onay akışı ister; kapatmak ve zaten açık olanı korumak her planda serbest.
+      // Plan hakkı (K212): dört göz onayını AÇMAK onay akışı ister; kapatmak ve zaten açık olanı korumak her planda serbest.
       if (body.requireApproval === true) {
         const [now] = await tx.select({ on: ledgerSettings.requireApproval }).from(ledgerSettings).where(eq(ledgerSettings.tenantId, ctx.tenantId));
         if (!now?.on) await ctx.plan.requireFeature('approvals');

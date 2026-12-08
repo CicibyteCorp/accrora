@@ -27,7 +27,7 @@ const platformAdminIds = Object.freeze(parsePlatformAdminIds(process.env.ACCRORA
 // Yayın etiketi (compose: imaj etiketi = commit kısa özeti); biçim dışıysa gösterilmez.
 const release = /^[0-9a-f]{7,40}$/.test(process.env.ACCRORA_RELEASE ?? '') ? process.env.ACCRORA_RELEASE! : null;
 
-// Plan hakları (K212): yalnız açıkça 1/true ise zorlanır; varsayılan kapalı (yalnız ölçülür). Başka değer başlatmaz.
+// Plan hakları (K213): yalnız açıkça 1/true ise zorlanır; varsayılan kapalı (yalnız ölçülür). Başka değer başlatmaz.
 const entitlementsEnforce = parseEntitlementsEnforce(process.env.ACCRORA_ENTITLEMENTS_ENFORCE);
 
 let app: Awaited<ReturnType<typeof buildApp>> | undefined;

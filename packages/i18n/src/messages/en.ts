@@ -1350,7 +1350,7 @@ export const en = {
   "audit.action.bank.document_created": "Entry created from a bank line",
   "audit.action.bank.reconciliation_locked": "Bank reconciliation locked",
   "audit.action.bank.reconciliation_unlocked": "Bank reconciliation unlocked",
-  // M6 planlar ve haklar (K209–K214)
+  // M6 planlar ve haklar (K210–K215)
   "plan.title": "Plan and usage",
   "plan.current": "Plan",
   "plan.legacy": "Unlimited (existing account)",

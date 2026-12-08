@@ -1,5 +1,5 @@
 'use client';
-// M6 planlar ve haklar (K209–K214): ayarlardaki "Plan ve kullanım" kartı. Yalnız sahip ve yönetici görür (API öteki
+// M6 planlar ve haklar (K210–K215): ayarlardaki "Plan ve kullanım" kartı. Yalnız sahip ve yönetici görür (API öteki
 // rollere 403 verir; kart o zaman hiç görünmez). Fiyat gösterilmez. Zorlama kapalıysa bunu açıkça söyler.
 import { useEffect, useState } from 'react';
 import type { OrganizationSubscription } from '@accrora/api-client';

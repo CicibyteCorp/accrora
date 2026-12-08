@@ -1,4 +1,4 @@
-// M6 planlar ve haklar (DECISIONS K209–K214). Plan adları, fiyatlar, deneme süresi ve haklar YALNIZ burada, tipli
+// M6 planlar ve haklar (DECISIONS K210–K215). Plan adları, fiyatlar, deneme süresi ve haklar YALNIZ burada, tipli
 // yapılandırma olarak durur; veritabanına fiyat yazılmaz (yalnız organizasyonun plan kimliği ve abonelik durumu).
 // Değerler kurucu kararıdır (2026-12-08). Sitede ve pazarlama sayfalarında yayımlanmaz; uygulama içinde de fiyat
 // gösterilmez (yalnız plan adı, haklar ve kullanım). Stripe eşlemesi ürün kimliği + lookup_key (sır değildir).

@@ -79,7 +79,7 @@ export interface TestAppOptions {
   directoryLimits?: AppOptions['directoryLimits'];
   /** Ülke paketi kaydı (varsayılan: çekirdekteki paketler; testler sürüm geçişini sahte paketle sınar). */
   countryPacks?: AppOptions['countryPacks'];
-  /** Plan haklarının zorlanması (ACCRORA_ENTITLEMENTS_ENFORCE yerine; varsayılan kapalı, K212). */
+  /** Plan haklarının zorlanması (ACCRORA_ENTITLEMENTS_ENFORCE yerine; varsayılan kapalı, K213). */
   entitlementsEnforce?: boolean;
 }
 

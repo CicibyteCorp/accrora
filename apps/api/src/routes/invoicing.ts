@@ -504,7 +504,7 @@ export async function registerInvoicing(app: FastifyInstance, options: Invoicing
       if (existing) return { status: 200, view: await invoiceView(tx, ctx.tenantId, existing) };
       const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
       const fx = resolveFx(baseCurrency, body.currency, body.exchangeRate);
-      // Plan hakları (K211): yabancı para yeni belgede çoklu para birimi; satış faturası aylık sınırda (tekrar isteği sayılmaz).
+      // Plan hakları (K212): yabancı para yeni belgede çoklu para birimi; satış faturası aylık sınırda (tekrar isteği sayılmaz).
       if (fx.rate !== null) await ctx.plan.requireFeature('multiCurrency');
       if (body.kind === 'sales') await ctx.plan.requireCapacity('salesInvoicesPerMonth');
       const currency = fx.currency;

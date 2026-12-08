@@ -299,7 +299,7 @@ export async function registerBookkeeping(app: FastifyInstance, options: Bookkee
         }
         const { currency: baseCurrency } = await ledger.baseCurrency(tx, ctx.tenantId);
         const fx = resolveFx(baseCurrency, body.currency, body.exchangeRate);
-        // Plan hakkı (K211): yeni yabancı para belgesi çoklu para birimi ister (mevcut belgeler düzenlenebilir).
+        // Plan hakkı (K212): yeni yabancı para belgesi çoklu para birimi ister (mevcut belgeler düzenlenebilir).
         if (fx.rate !== null) await ctx.plan.requireFeature('multiCurrency');
         const currency = fx.currency;
         const taxed = await documentTax(tx, ctx.tenantId, {

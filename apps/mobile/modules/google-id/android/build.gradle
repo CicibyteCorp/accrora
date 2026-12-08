@@ -1,0 +1,23 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+group = 'com.cicibyte.accrora.googleid'
+version = '1.0.0'
+
+android {
+  namespace "com.cicibyte.accrora.googleid"
+  defaultConfig {
+    versionCode 1
+    versionName "1.0.0"
+  }
+}
+
+// Android Credential Manager ile "Google ile oturum aç" (K209). Sürümler kararlı sürümlere sabittir.
+dependencies {
+  implementation 'androidx.credentials:credentials:1.6.0'
+  implementation 'androidx.credentials:credentials-play-services-auth:1.6.0'
+  // 1.2.x Kotlin 2.4 meta verisiyle derlenmiş; Expo SDK 58'in Kotlin 2.2 derleyicisi okuyamıyor.
+  implementation 'com.google.android.libraries.identity.googleid:googleid:1.1.1'
+}

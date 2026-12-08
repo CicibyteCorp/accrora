@@ -1,4 +1,4 @@
-// M6 planlar ve haklar (DECISIONS K209–K214): plan ve haklar yapılandırmadan (@accrora/core plans.ts; kurucu değerleri
+// M6 planlar ve haklar (DECISIONS K210–K215): plan ve haklar yapılandırmadan (@accrora/core plans.ts; kurucu değerleri
 // 2026-12-08), organizasyon başına abonelik durumu (app.organization_subscription, 0037), deneme süresi (yalnız Pro,
 // 14 gün; yeni organizasyon denemeyle başlar), mevcut organizasyonlar `legacy` (sınırsız; erişim kısıtlanmaz).
 // Hak denetimi tek yerde (src/entitlements.ts, inTenant'ın verdiği plan bekçisi). Zorlama ACCRORA_ENTITLEMENTS_ENFORCE ile,

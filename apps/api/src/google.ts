@@ -30,6 +30,11 @@ export const GOOGLE_SCOPES = Object.freeze(['openid', 'email', 'profile']);
 export interface GoogleSignInConfig {
   clientId: string;
   clientSecret: string;
+  /**
+   * Mobil uygulamanın Android OAuth istemcileri (K209). Android Credential Manager'ın id_token'ında alıcı (aud) web
+   * istemcisi, yetkili taraf (azp) bunlardan biridir. Yoksa mobilde Google ile giriş kapalıdır.
+   */
+  androidClientIds?: string[];
   /** Yalnız testler (sahte OIDC sağlayıcısı); yoksa gerçek Google. */
   endpoints?: GoogleEndpoints;
   /** Belirteç değişimi ve JWKS isteğinin üst süresi (ms; varsayılan 10 sn). Aşılırsa giriş hata ile biter (K90). */
@@ -45,6 +50,8 @@ function withTimeout<T>(work: Promise<T>, ms: number, label: string): Promise<T>
 
 type Env = Readonly<Record<string, string | undefined>>;
 const VARS = ['GOOGLE_CLIENT_ID', 'GOOGLE_CLIENT_SECRET'] as const;
+/** Sunucunun verdiği tek kullanımlık nonce: 32 rastgele bayt, base64url (K209). */
+export const NATIVE_NONCE = /^[A-Za-z0-9_-]{43}$/;
 /** Yazdırılabilir ASCII, boşluk ve satır sonu yok. */
 const TOKEN_LIKE = /^[\x21-\x7e]{1,512}$/;
 const LOOPBACK_ISSUER = /^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}$/;
@@ -67,7 +74,11 @@ export function googleFromEnv(env: Env): GoogleSignInConfig | null {
     if (!LOOPBACK_ISSUER.test(testIssuer)) throw new Error('ACCRORA_GOOGLE_TEST_ISSUER must be http://127.0.0.1:<port> or http://localhost:<port>');
     if (present.length !== VARS.length) throw new Error('ACCRORA_GOOGLE_TEST_ISSUER needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET');
   }
-  if (present.length === 0) return null;
+  const android = (env.GOOGLE_ANDROID_CLIENT_IDS ?? '').split(',').map((v) => v.trim()).filter(Boolean);
+  if (present.length === 0) {
+    if (android.length) throw new Error('GOOGLE_ANDROID_CLIENT_IDS needs GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET');
+    return null;
+  }
   const missing = VARS.filter((name) => !env[name]);
   if (missing.length) throw new Error(`incomplete Google sign-in settings, missing: ${missing.join(', ')} (set both or neither)`);
   const clientId = env.GOOGLE_CLIENT_ID!;
@@ -77,13 +88,22 @@ export function googleFromEnv(env: Env): GoogleSignInConfig | null {
   if (env.NODE_ENV === 'production' && !clientId.endsWith('.apps.googleusercontent.com')) {
     throw new Error('GOOGLE_CLIENT_ID must be a Google OAuth client ID (*.apps.googleusercontent.com)');
   }
+  if (android.length > 5) throw new Error('GOOGLE_ANDROID_CLIENT_IDS lists too many clients');
+  for (const id of android) {
+    if (!TOKEN_LIKE.test(id)) throw new Error('GOOGLE_ANDROID_CLIENT_IDS is malformed');
+    if (id === clientId) throw new Error('GOOGLE_ANDROID_CLIENT_IDS must not contain the web client');
+    if (env.NODE_ENV === 'production' && !id.endsWith('.apps.googleusercontent.com')) {
+      throw new Error('GOOGLE_ANDROID_CLIENT_IDS must be Google OAuth client IDs (*.apps.googleusercontent.com)');
+    }
+  }
+  const native = android.length ? { androidClientIds: android } : {};
   if (testIssuer) {
     return {
-      clientId, clientSecret,
+      clientId, clientSecret, ...native,
       endpoints: { issuers: [testIssuer], authorizationEndpoint: `${testIssuer}/authorize`, tokenEndpoint: `${testIssuer}/token`, jwksUri: `${testIssuer}/jwks` },
     };
   }
-  return { clientId, clientSecret };
+  return { clientId, clientSecret, ...native };
 }
 
 // ---------------------------------------------------------------- id_token doğrulaması
@@ -147,7 +167,11 @@ function decodePart(part: string): Record<string, unknown> | null {
  * (dizi ise içerir ve azp istemci), azp varsa istemci, exp gelecekte, iat en çok 1 saat önce ve en çok 5 dk
  * ileride, nonce bu akışın nonce'u, sub 1–255 yazdırılabilir ASCII.
  */
-export async function verifyIdToken(token: string, options: { clientId: string; issuers: readonly string[]; nonce: string; keyFor(kid: string): Promise<KeyObject | undefined> }): Promise<GoogleClaims | null> {
+export async function verifyIdToken(token: string, options: {
+  clientId: string; issuers: readonly string[]; nonce: string; keyFor(kid: string): Promise<KeyObject | undefined>;
+  /** Mobil (K209): azp zorunlu ve bu listede; aud yine web istemcisi. Verilmezse web kuralı (azp yok ya da istemci). */
+  authorizedParties?: readonly string[];
+}): Promise<GoogleClaims | null> {
   if (typeof token !== 'string' || token.length > 8192) return null;
   const parts = token.split('.');
   if (parts.length !== 3 || !parts[2]) return null;
@@ -167,8 +191,13 @@ export async function verifyIdToken(token: string, options: { clientId: string; 
   const now = Math.floor(Date.now() / 1000);
   const { iss, aud, azp, exp, iat, nonce, sub } = claims;
   if (typeof iss !== 'string' || !options.issuers.includes(iss)) return null;
-  if (Array.isArray(aud) ? !(aud.includes(options.clientId) && azp === options.clientId) : aud !== options.clientId) return null;
-  if (azp !== undefined && azp !== options.clientId) return null;
+  if (options.authorizedParties) {
+    if (typeof azp !== 'string' || !options.authorizedParties.includes(azp)) return null;
+    if (Array.isArray(aud) ? !aud.includes(options.clientId) : aud !== options.clientId) return null;
+  } else {
+    if (Array.isArray(aud) ? !(aud.includes(options.clientId) && azp === options.clientId) : aud !== options.clientId) return null;
+    if (azp !== undefined && azp !== options.clientId) return null;
+  }
   if (typeof exp !== 'number' || exp <= now) return null;
   if (typeof iat !== 'number' || iat > now + 300 || now - iat > 3600) return null;
   if (typeof nonce !== 'string' || nonce.length === 0 || nonce !== options.nonce) return null;
@@ -190,15 +219,57 @@ export interface GoogleUserInfoHook {
   (claims: GoogleClaims): void;
 }
 
+/** Mobil giriş (K209): sunucunun verdiği nonce'u tüketir; yalnız var, süresi geçmemiş ve ilk kullanımsa true. */
+export type ConsumeNonce = (nonce: string) => Promise<boolean>;
+
+/** Doğrulanmış taleplerden Better Auth kullanıcı bilgisi; e-posta yoksa null. */
+function userInfoFrom(claims: GoogleClaims, onUserInfo?: GoogleUserInfoHook) {
+  if (typeof claims.email !== 'string' || claims.email.length === 0 || claims.email.length > 320) return null;
+  onUserInfo?.(claims);
+  // Yalnız `true` (boolean) veya Google'ın eski "true" dizesi doğrulanmış sayılır.
+  const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
+  return {
+    user: {
+      id: claims.sub,
+      name: cleanName(claims.name, claims.email),
+      email: claims.email,
+      emailVerified,
+      // Profil fotoğrafı adresi saklanmaz (K87).
+      image: undefined,
+    },
+    // Hesap anahtarı (sub) ve denetim için en az veri.
+    data: { sub: claims.sub, email: claims.email, email_verified: emailVerified },
+  };
+}
+
 /**
- * Better Auth sosyal sağlayıcısı (kimliği `google`, geri dönüş `/api/auth/callback/google`). id_token ile doğrudan
- * giriş (`verifyIdToken`) ve belirteç yenileme bilinçli olarak yok.
+ * Better Auth sosyal sağlayıcısı (kimliği `google`, geri dönüş `/api/auth/callback/google`). Belirteç yenileme yok.
+ * id_token ile doğrudan giriş yalnız mobil içindir ve yalnız Android istemcisi yapılandırılmışsa vardır (K209):
+ * aud web istemcisi, azp Android istemcisi, nonce sunucunun verdiği tek kullanımlık değer (`consumeNonce`).
+ * Hangi isteğin bu yolu kullanabileceğini app.ts belirler (yalnız yerel istemci).
  */
-export function googleProvider(config: GoogleSignInConfig, onUserInfo?: GoogleUserInfoHook) {
+export function googleProvider(config: GoogleSignInConfig, onUserInfo?: GoogleUserInfoHook, consumeNonce?: ConsumeNonce) {
   const endpoints = config.endpoints ?? GOOGLE_ENDPOINTS;
   const timeoutMs = config.httpTimeoutMs ?? 10_000;
   const jwks = new JwksCache(endpoints.jwksUri, timeoutMs);
-  const options = { clientId: config.clientId, clientSecret: config.clientSecret };
+  const android = config.androidClientIds ?? [];
+  /** Az önce doğrulanmış id_token'ların talepleri: getUserInfoFromIdToken yalnız bunları okur (bir kez). */
+  const verified = new Map<string, { claims: GoogleClaims; at: number }>();
+  const nativeOptions = android.length && consumeNonce ? {
+    async verifyIdToken(token: string, nonce?: string) {
+      if (typeof token !== 'string' || typeof nonce !== 'string' || !NATIVE_NONCE.test(nonce)) return false;
+      const claims = await verifyIdToken(token, {
+        clientId: config.clientId, issuers: endpoints.issuers, nonce, authorizedParties: android, keyFor: (kid) => jwks.key(kid),
+      });
+      // Nonce yalnız imzası ve talepleri doğru belirteçle tüketilir: sahte istek nonce'u yakamaz.
+      if (!claims || !(await consumeNonce(nonce))) return false;
+      const now = Date.now();
+      for (const [k, v] of verified) if (now - v.at > 60_000) verified.delete(k);
+      verified.set(token, { claims, at: now });
+      return true;
+    },
+  } : {};
+  const options = { clientId: config.clientId, clientSecret: config.clientSecret, ...nativeOptions };
   return {
     id: 'google' as const,
     name: 'Google',
@@ -231,22 +302,13 @@ export function googleProvider(config: GoogleSignInConfig, onUserInfo?: GoogleUs
       const claims = await verifyIdToken(tokens.idToken, {
         clientId: config.clientId, issuers: endpoints.issuers, nonce: tokens.expectedIdTokenNonce, keyFor: (kid) => jwks.key(kid),
       });
-      if (!claims || typeof claims.email !== 'string' || claims.email.length === 0 || claims.email.length > 320) return null;
-      onUserInfo?.(claims);
-      // Yalnız `true` (boolean) veya Google'ın eski "true" dizesi doğrulanmış sayılır.
-      const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
-      return {
-        user: {
-          id: claims.sub,
-          name: cleanName(claims.name, claims.email),
-          email: claims.email,
-          emailVerified,
-          // Profil fotoğrafı adresi saklanmaz (K87).
-          image: undefined,
-        },
-        // Hesap anahtarı (sub) ve denetim için en az veri.
-        data: { sub: claims.sub, email: claims.email, email_verified: emailVerified },
-      };
+      return claims ? userInfoFrom(claims, onUserInfo) : null;
+    },
+    /** Mobil yol: yalnız aynı istekte `verifyIdToken`'dan geçmiş belirtecin talepleri (yeniden çözülmez). */
+    async getUserInfoFromIdToken(token: string) {
+      const entry = verified.get(token);
+      verified.delete(token);
+      return entry ? userInfoFrom(entry.claims, onUserInfo) : null;
     },
   };
 }

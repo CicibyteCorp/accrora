@@ -1,4 +1,4 @@
-// M6 planlar ve haklar (K209–K214): defter ayarlarındaki "Plan ve kullanım" kartı. Yeni organizasyon Pro denemesiyle
+// M6 planlar ve haklar (K210–K215): defter ayarlarındaki "Plan ve kullanım" kartı. Yeni organizasyon Pro denemesiyle
 // başlar (14 gün); kart planı, deneme süresini, hakları ve kullanımı gösterir ve zorlamanın kapalı olduğunu söyler (uçtan
 // uca API varsayılanla, zorlama kapalı çalışır). Fiyat gösterilmez. TR ve EN; axe-core (WCAG 2.0/2.1 A ve AA) 0 ihlal;
 // 375 px'te yatay kaydırma yok; CSP ihlali yok. Ekran görüntüleri (E2E_SHOTS_DIR): plans-card-* (TR masaüstü, EN mobil).
