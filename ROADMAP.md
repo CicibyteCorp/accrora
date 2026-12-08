@@ -618,3 +618,12 @@ sessiz sürüm geçişi yok, mevcut kayıt değişmez. Yerel oranlar, nexus, mua
 - [ ] Kurucu kararı bekleyenler: ABD uyarı ve başlık taslakları (`us.ts` `labels`, `scopeNotes`), yürürlük tarihi bulunamayan 18 eyaletin durumu, Kaliforniya %7,25 / %6, TPT/GET/GRT, Schedule C dışındaki formlar
 - [ ] Vergi danışmanı (CPA) denetimi (paket içeriği)
 - [ ] `main`'e birleştirme (kurucu onayı)
+
+## Ülke paketleri (tr, us) ve M5 banka mutabakatı — yayın (2026-12-08)
+
+- [x] Bağımsız doğrulama `aad6f4b`, `0965153`, `1ea6f6d`: eşzamanlı benimseme, aktarım ve eşleştirme kayıt çoğaltmaz; kilitli dönem değişmez; son tam koşu (API 848, web 136, Playwright 171/5 atlandı). Migrasyon 0035–0036
+- [x] Paket metinleri, gizlilik cümlesi ve rehber cümlesi kurucu onayıyla yayımlandı
+- [ ] Paket içerikleri mali müşavir / vergi danışmanı denetiminden geçmedi; yasal kaynaklar bağımsız denetlenmedi
+- [ ] TR: 2023-07 sonrası KDV kararı değişiklikleri taranamadı. US: 12 eyalet; diğerleri ve yerel oranlar yok
+- [ ] Banka mutabakatı rehberi ve özellik listesi güncellenmedi
+- [ ] Gerçek hesapla canlıda ülke paketi ve banka akışı denenmedi
