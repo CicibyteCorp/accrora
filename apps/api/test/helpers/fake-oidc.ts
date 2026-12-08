@@ -54,8 +54,16 @@ export interface FakeOidc {
   tokenRequests: TokenRecord[];
   /** Belirteç ucuna gelen istek sayısı (çift kod kullanımı denetimi için). */
   tokenCalls(): number;
+  /**
+   * Android Credential Manager'ın verdiği türde id_token (K157): alıcı (aud) sunucu (web) istemcisi, yetkili taraf
+   * (azp) Android istemcisi. Talepler `claims` ile değiştirilir; `wrongKey` başka bir anahtarla imzalar.
+   */
+  mintIdToken(claims: Record<string, unknown>, options?: { wrongKey?: boolean; alg?: string }): string;
   close(): Promise<void>;
 }
+
+/** Testlerdeki Android OAuth istemcisi (yetkili taraf). */
+export const FAKE_ANDROID_CLIENT_ID = 'accrora-test-android.apps.googleusercontent.com';
 
 const b64url = (b: Buffer | string) => Buffer.from(b).toString('base64url');
 
@@ -221,6 +229,11 @@ export async function startFakeOidc(options: { port?: number; clientId?: string;
     authorizeRequests,
     tokenRequests,
     tokenCalls: () => tokenCalls,
+    mintIdToken(claims, opts = {}) {
+      const now = Math.floor(Date.now() / 1000);
+      const payload = { iss: issuer, aud: clientId, azp: FAKE_ANDROID_CLIENT_ID, iat: now, exp: now + 3600, email_verified: true, ...claims };
+      return sign(payload, opts.wrongKey ? other.privateKey : privateKey, kid, opts.alg ?? 'RS256');
+    },
     close: () => new Promise<void>((resolve) => { server.closeAllConnections(); server.close(() => resolve()); }),
   };
 }

@@ -109,7 +109,7 @@ describe('enablement', () => {
     const off = await createTestApp(db);
     try {
       const s = new Session(off, nextIp());
-      assert.deepEqual((await s.get('/v1/auth/providers')).json(), { google: false });
+      assert.deepEqual((await s.get('/v1/auth/providers')).json(), { google: false, googleNative: false });
       assert.equal((await s.post('/auth/sign-in/social', START)).statusCode, 404);
       assert.equal((await s.get('/auth/callback/google?code=x&state=y')).statusCode, 404);
     } finally {
@@ -118,7 +118,7 @@ describe('enablement', () => {
     const s = new Session(t, nextIp());
     const r = await s.get('/v1/auth/providers');
     assert.equal(r.statusCode, 200);
-    assert.deepEqual(r.json(), { google: true });
+    assert.deepEqual(r.json(), { google: true, googleNative: false });
   });
 
   // K98: web sunucusunun bütün sunucu tarafı istekleri tek adresten gelir; genel sınır (300/dk) dolunca sağlayıcı
@@ -131,7 +131,7 @@ describe('enablement', () => {
     for (let i = 0; i < 20; i++) {
       const r = await s.get('/v1/auth/providers');
       assert.equal(r.statusCode, 200, `providers request ${i + 1}`);
-      assert.deepEqual(r.json(), { google: true });
+      assert.deepEqual(r.json(), { google: true, googleNative: false });
     }
     // Liste isteği genel kovayı da tüketmez: başka bir uç hâlâ 429, liste hâlâ 200.
     assert.equal((await s.get('/v1/health')).statusCode, 429);
