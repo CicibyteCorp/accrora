@@ -39,7 +39,10 @@ class Native {
   token = '';
   twoFactor = '';
   readonly ip = nextIp();
-  constructor(readonly app: TestApp = t) {}
+  readonly app: TestApp;
+  constructor(app: TestApp = t) {
+    this.app = app;
+  }
 
   async request(options: InjectOptions & { method: string; url: string }) {
     const headers: Record<string, string> = { 'x-accrora-client': 'android', ...(options.headers as Record<string, string>) };
