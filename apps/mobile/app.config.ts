@@ -11,7 +11,7 @@ const config: ExpoConfig = {
   name: env === 'production' ? 'Accrora' : 'Accrora Dev',
   slug: 'accrora',
   scheme: 'accrora',
-  version: '1.0.0',
+  version: '1.0.1',
   orientation: 'default',
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',

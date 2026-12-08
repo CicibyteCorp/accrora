@@ -56,3 +56,18 @@ test('UI role gates match the server permission table', () => {
     assert.equal(canManage(role), can(role, 'members.manage'), `${role} manage`);
   }
 });
+
+test('Google sign-in errors read like the web (K157); closing the sheet shows nothing', async () => {
+  const { googleErrorKey } = await import('../src/lib/google.ts');
+  const { ApiError } = await import('../src/api/http.ts');
+  assert.equal(googleErrorKey(new Error('x'), 'canceled'), null);
+  assert.equal(googleErrorKey(new Error('x'), 'no-account'), 'm.auth.googleNoAccount');
+  assert.equal(googleErrorKey(new Error('x'), 'failed'), 'auth.google.error.generic');
+  assert.equal(googleErrorKey(new ApiError(0, 'network', 'x')), 'm.error.network');
+  assert.equal(googleErrorKey(new ApiError(429, 'rate_limited', 'x')), 'auth.error.rateLimited');
+  assert.equal(googleErrorKey(new ApiError(409, 'concurrent_change', 'x')), 'auth.google.error.busy');
+  assert.equal(googleErrorKey(new ApiError(403, 'EMAIL_NOT_VERIFIED', 'x')), 'auth.google.error.unverified');
+  assert.equal(googleErrorKey(new ApiError(401, 'OAUTH_LINK_ERROR', 'account not linked')), 'auth.google.error.linkRefused');
+  assert.equal(googleErrorKey(new ApiError(401, 'OAUTH_LINK_ERROR', 'invalid_email')), 'auth.google.error.invalidEmail');
+  assert.equal(googleErrorKey(new ApiError(401, 'INVALID_TOKEN', 'invalid token')), 'auth.google.error.generic');
+});
