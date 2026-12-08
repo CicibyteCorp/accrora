@@ -79,16 +79,41 @@ export function createAuthApi(options: HttpOptions) {
     options.tokens.set(token);
   }
 
+  /** Giriş yanıtı: ya ikinci adım durumu ya da oturum belirteci. */
+  function signInResult(response: Response, json: Record<string, unknown>): SignInResult {
+    if (json.twoFactorRedirect === true) {
+      const challenge = response.headers.get('x-accrora-2fa');
+      if (!challenge) throw new ApiError(response.status, 'invalid_response', 'no two-factor challenge');
+      return { kind: 'two-factor', challenge };
+    }
+    requireToken(response);
+    return { kind: 'signed-in' };
+  }
+
   return {
     async signIn(email: string, password: string): Promise<SignInResult> {
       const { response, json } = await post('/sign-in/email', { email, password });
-      if (json.twoFactorRedirect === true) {
-        const challenge = response.headers.get('x-accrora-2fa');
-        if (!challenge) throw new ApiError(response.status, 'invalid_response', 'no two-factor challenge');
-        return { kind: 'two-factor', challenge };
+      return signInResult(response, json);
+    },
+    /** Sunucu mobilde Google ile girişe açık mı (K157)? Ulaşılamazsa false: düğme gösterilmez. */
+    async googleAvailable(): Promise<boolean> {
+      try {
+        const response = await doFetch(`${options.baseUrl}/v1/auth/providers`, { headers: { accept: 'application/json' } });
+        if (!response.ok) return false;
+        return ((await response.json()) as { googleNative?: unknown }).googleNative === true;
+      } catch {
+        return false;
       }
-      requireToken(response);
-      return { kind: 'signed-in' };
+    },
+    /** Tek kullanımlık nonce ve Credential Manager'a verilecek sunucu (web) istemci kimliği. */
+    async googleNonce(): Promise<{ nonce: string; clientId: string }> {
+      const { response, json } = await post('/google/nonce', {});
+      if (typeof json.nonce !== 'string' || typeof json.clientId !== 'string') throw new ApiError(response.status, 'invalid_response', 'no nonce');
+      return { nonce: json.nonce, clientId: json.clientId };
+    },
+    async signInWithGoogle(idToken: string, nonce: string): Promise<SignInResult> {
+      const { response, json } = await post('/sign-in/social', { provider: 'google', idToken: { token: idToken, nonce } });
+      return signInResult(response, json);
     },
     async verifySecondFactor(challenge: string, code: string, backup: boolean): Promise<void> {
       const { response } = await post(backup ? '/two-factor/verify-backup-code' : '/two-factor/verify-totp', { code }, { 'x-accrora-2fa': challenge });

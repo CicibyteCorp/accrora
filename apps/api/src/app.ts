@@ -5,8 +5,8 @@ import helmet from '@fastify/helmet';
 import rateLimit from '@fastify/rate-limit';
 import pg from 'pg';
 import { fromNodeHeaders } from 'better-auth/node';
-import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, googleRequest, invalidateResetTokens, type GoogleRequestState } from './auth.ts';
-import type { GoogleSignInConfig } from './google.ts';
+import { AUTH_BASE_PATH, CLIENT_IP_HEADER, MAIL_LOCALE_HEADER, MAIL_SUPPRESS_HEADER, PUBLIC_API_PREFIX, createAuth, googleRequest, invalidateResetTokens, issueGoogleNonce, type GoogleRequestState } from './auth.ts';
+import { NATIVE_NONCE, type GoogleSignInConfig } from './google.ts';
 import { createDb, endPool } from './db/client.ts';
 import { HttpError, sendError, withNoTransform } from './http.ts';
 import { challengeFrom, cookieValue, NATIVE_AUTH_ENDPOINTS, NATIVE_CLIENT_HEADER, registerNativeClient, TWO_FACTOR_HEADER } from './native.ts';
@@ -465,6 +465,8 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
     };
   }
   const google = options.google ?? null;
+  /** Mobilde Google ile giriş: yalnız Android istemcisi yapılandırılmışsa (K157). */
+  const googleNative = (google?.androidClientIds?.length ?? 0) > 0;
   const auth = createAuth({
     db, mail, log: app.log, publicWebUrl, secret: options.authSecret, google,
     tryUserLock: async (userId) => {
@@ -585,7 +587,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
   // Oturumsuz: web giriş/kayıt sayfaları ve yasal metinler Google bölümünü buna göre gösterir (K86).
   // Web sunucusunun bütün sunucu tarafı istekleri tek adresten gelir: liste genel sınırın (300/dk) kovasını
   // kullanmaz, kendi daha yüksek IP başına sınırı vardır (yalnız yapılandırmadan okunan ucuz yanıt; K98).
-  app.get('/v1/auth/providers', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async () => ({ google: google !== null }));
+  app.get('/v1/auth/providers', { config: { rateLimit: { max: 600, timeWindow: '1 minute' } } }, async () => ({ google: google !== null, googleNative: googleNative }));
 
   /**
    * Doğrulama: belirteç (Better Auth imzalı, süreli) + kayıtta seçilen parola (K114). Yanlış parola giriş sınırı
@@ -651,6 +653,14 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       // Google kapalıyken sosyal uçlar yoktur; açıkken geri dönüş yalnız GET /callback/google.
       if ((isSocial || isCallback) && !google) return sendError(reply, 404, 'not_found', 'not found');
       if (isCallback && (request.method !== 'GET' || authEndpoint !== '/callback/google')) return sendError(reply, 404, 'not_found', 'not found');
+      // Mobil Google girişi (K157): tek kullanımlık nonce yalnız yerel istemciye ve yalnız Android istemcisi varken.
+      // Yanıtta web istemci kimliği de döner (herkese açık değer; Credential Manager'ın sunucu istemcisi).
+      if (authEndpoint === '/google/nonce') {
+        if (!request.native || request.method !== 'POST' || !googleNative || !google) return sendError(reply, 404, 'not_found', 'not found');
+        if ((await limiter.beforeAuth(authEndpoint, request.ip, undefined)) === 'limited') return sendError(reply, 429, 'rate_limited', 'too many requests');
+        const nonce = await issueGoogleNonce(db);
+        return reply.status(200).header('cache-control', 'no-store').send({ nonce, clientId: google.clientId });
+      }
       // Köken (K45): durum değiştiren her kimlik isteği yalnız web kökeninden; kardeş alt alan adı da reddedilir.
       // Better Auth çerezsiz isteklerde kökeni denetlemediği için (ör. parola sıfırlama isteği) burada zorlanır.
       if (!request.native && request.method !== 'GET' && request.headers.origin !== allowedOrigin) {
@@ -699,8 +709,19 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
         }
         return verifyEmailWithPassword(request.ip, body, url.search !== '', reply);
       }
+      // Mobil Google girişi (K157): yalnız { provider: 'google', idToken: { token, nonce } }; yönlendirme akışı,
+      // kapsam, erişim belirteci veya kullanıcı bilgisi kabul edilmez. Web bu biçimi hiç kullanamaz (aşağıda 400).
+      if (isSocial && request.native) {
+        if (!googleNative) return sendError(reply, 404, 'not_found', 'not found');
+        const idToken = body?.idToken as Record<string, unknown> | null | undefined;
+        const ok = !url.search && body !== undefined && Object.keys(body).length === 2 && body.provider === 'google'
+          && idToken !== null && typeof idToken === 'object' && !Array.isArray(idToken)
+          && Object.keys(idToken).length === 2 && typeof idToken.token === 'string' && idToken.token.length > 0 && idToken.token.length <= 8192
+          && typeof idToken.nonce === 'string' && NATIVE_NONCE.test(idToken.nonce);
+        if (!ok) return sendError(reply, 400, 'invalid_request', 'invalid request');
+      }
       // Google girişini başlatma: yalnız sabit alanlar, sorgu dizesi yok (kapsam/parametre/id_token enjeksiyonu yok).
-      if (isSocial) {
+      else if (isSocial) {
         const fields = body ? Object.keys(body) : [];
         if (url.search || !body || fields.some((f) => !SOCIAL_FIELDS.has(f)) || body.provider !== 'google'
           || ('disableRedirect' in body && typeof body.disableRedirect !== 'boolean')) {
@@ -775,6 +796,13 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       // Aynı Google durumuyla (state) eşzamanlı ikinci geri dönüş beklemeden reddedilir: kod bir kez değiş tokuş
       // edilir, en çok bir oturum açılır (K90). Sıradaki tekrar, durum kaydı silindiği için Better Auth'ta düşer.
       const googleState: GoogleRequestState = { releases: [] };
+      // Mobil Google girişi de oturumu kullanıcının parola kilidi tutularak açar (K90, K157).
+      const googleFlow = isCallback || (isSocial && request.native);
+      if (isSocial && request.native) {
+        const locks = await openLockSession();
+        if (!locks) return sendError(reply, 409, 'concurrent_change', 'another password change is in progress; retry');
+        googleState.locks = locks;
+      }
       if (isCallback) {
         const busy = () => reply.status(302)
           .header('location', `${publicWebUrl}/${negotiateLocale(request.headers['accept-language'])}/sign-in?google=error&error=concurrent_change`).send();
@@ -799,7 +827,7 @@ export async function buildApp(options: AppOptions): Promise<FastifyInstance> {
       });
       let response: Awaited<ReturnType<typeof run>>;
       try {
-        response = isCallback ? await googleRequest.run(googleState, run) : await run();
+        response = googleFlow ? await googleRequest.run(googleState, run) : await run();
       } finally {
         // Geri dönüşte oturum açılırken alınan kullanıcı kilitleri ve durum kilidi yanıt hazır olunca bırakılır.
         for (const release of googleState.releases) await release();

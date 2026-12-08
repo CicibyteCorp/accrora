@@ -1,6 +1,7 @@
 // Kimlik doğrulama: Better Auth (kendi sunucumuzda, kendi veritabanımızda).
 // Organizasyon/üyelik/rol Better Auth eklentisiyle değil, kendi modülümüzle yönetilir (DECISIONS.md K20).
 import { AsyncLocalStorage } from 'node:async_hooks';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { betterAuth, type BetterAuthPlugin } from 'better-auth';
 import { APIError, createAuthMiddleware } from 'better-auth/api';
 import { deleteSessionCookie } from 'better-auth/cookies';
@@ -100,6 +101,29 @@ async function markSecondFactor(db: Db, sessionId: string, ctx: HookContext | nu
   await db.execute(sql`select app.platform_mark_second_factor(${sessionId}, ${method})`);
 }
 const OAUTH_CALLBACK_PATH = '/callback/:id';
+/** Better Auth'un sosyal giriş yolu; mobilde id_token ile oturum burada açılır (K157). */
+const SOCIAL_SIGN_IN_PATH = '/sign-in/social';
+/** Google oturumu açan yollar: web geri dönüşü ve mobil id_token girişi. */
+const GOOGLE_SESSION_PATHS: ReadonlySet<string> = new Set([OAUTH_CALLBACK_PATH, SOCIAL_SIGN_IN_PATH]);
+
+/** Mobil Google nonce'unun ömrü: Credential Manager penceresi için yeter, sonra işe yaramaz (K157). */
+export const GOOGLE_NONCE_TTL_SECONDS = 10 * 60;
+const nonceIdentifier = (nonce: string) => `google-nonce:${createHash('sha256').update(nonce).digest('base64url')}`;
+
+/** Tek kullanımlık nonce verir; veritabanında yalnız özeti durur (K157). */
+export async function issueGoogleNonce(db: Db): Promise<string> {
+  const nonce = randomBytes(32).toString('base64url');
+  await db.execute(sql`insert into auth_verification (id, identifier, value, expires_at, created_at, updated_at)
+    values (${randomUUID()}, ${nonceIdentifier(nonce)}, 'google-native', now() + make_interval(secs => ${GOOGLE_NONCE_TTL_SECONDS}), now(), now())`);
+  return nonce;
+}
+
+/** Nonce'u atomik tüketir: yalnız var, süresi geçmemiş ve ilk kullanımsa true. */
+async function consumeGoogleNonce(db: Db, nonce: string): Promise<boolean> {
+  const r = await db.execute(sql`delete from auth_verification
+    where identifier = ${nonceIdentifier(nonce)} and value = 'google-native' and expires_at > now() returning id`);
+  return r.rows.length === 1;
+}
 
 /** Better Auth'un yönlendirme hatasındaki (APIError FOUND) Location değeri. */
 function locationOf(returned: unknown): string | undefined {
@@ -123,7 +147,7 @@ function googlePlugin(options: { db: Db; publicWebUrl: string; google: GoogleSig
   const provider = googleProvider(options.google, (claims: GoogleClaims) => {
     const state = googleRequest.getStore();
     if (state && typeof claims.email === 'string') state.email = claims.email.toLowerCase();
-  });
+  }, (nonce) => consumeGoogleNonce(db, nonce));
   return {
     id: 'accrora-google',
     init() {
@@ -131,14 +155,17 @@ function googlePlugin(options: { db: Db; publicWebUrl: string; google: GoogleSig
     },
     hooks: {
       after: [{
-        matcher: (ctx) => ctx.path === OAUTH_CALLBACK_PATH,
+        matcher: (ctx) => GOOGLE_SESSION_PATHS.has(ctx.path ?? ''),
         handler: createAuthMiddleware(async (ctx) => {
           const data = ctx.context.newSession;
-          const location = locationOf(ctx.context.returned);
+          const native = ctx.path === SOCIAL_SIGN_IN_PATH;
+          const location = native ? undefined : locationOf(ctx.context.returned);
           if (!data) {
             const error = location ? new URL(location, publicWebUrl).searchParams.get('error') : null;
+            const returned = ctx.context.returned as { body?: { message?: unknown } } | undefined;
+            const refused = native ? returned instanceof APIError && returned.body?.message === 'account not linked' : error === 'account_not_linked';
             const email = googleRequest.getStore()?.email;
-            if (error === 'account_not_linked' && email) {
+            if (refused && email) {
               const u = await db.execute<{ id: string }>(sql`select id from auth_user where email = ${email}`);
               if (u.rows[0]) {
                 await audit(db, { tenantId: null, actorUserId: null, action: 'auth.google_link_refused', targetType: 'user', targetId: u.rows[0].id, metadata: { reason: 'local_email_unverified' } });
@@ -150,7 +177,7 @@ function googlePlugin(options: { db: Db; publicWebUrl: string; google: GoogleSig
           const twoFactor = user.twoFactorEnabled === true;
           await audit(db, {
             tenantId: null, actorUserId: user.id, action: 'auth.google_signed_in', targetType: 'user', targetId: user.id,
-            metadata: { twoFactor: twoFactor ? 'required' : 'not_enabled' },
+            metadata: { twoFactor: twoFactor ? 'required' : 'not_enabled', ...(native ? { client: 'native' } : {}) },
             ipAddress: data.session.ipAddress ?? null, userAgent: data.session.userAgent ?? null,
           });
           if (!twoFactor) return;
@@ -164,6 +191,8 @@ function googlePlugin(options: { db: Db; publicWebUrl: string; google: GoogleSig
           await ctx.context.internalAdapter.createVerificationValue({ value: user.id, identifier, expiresAt });
           await ctx.context.internalAdapter.createVerificationValue({ value: '0', identifier: `2fa-attempts-${identifier}`, expiresAt });
           await ctx.setSignedCookie(cookie.name, identifier, ctx.context.secret, cookie.attributes);
+          // Mobil: e-posta/parola girişindeki 2FA yanıtının aynısı; durum app.ts'te x-accrora-2fa başlığına çevrilir.
+          if (native) return ctx.json({ twoFactorRedirect: true, twoFactorMethods: ['totp'] });
           // İkinci adımdan sonra gidilecek yer: Better Auth'un yönlendireceği site içi yol.
           let next = '/tr/organizations';
           if (location) {
@@ -379,11 +408,11 @@ export function createAuth(options: AuthOptions) {
       },
       session: {
         create: {
-          // Google geri dönüşünde oturum, kullanıcının parola kilidi tutularak açılır; kilit isteğin sonunda bırakılır
+          // Google geri dönüşünde (ve mobil Google girişinde) oturum, kullanıcının parola kilidi tutularak açılır; kilit isteğin sonunda bırakılır
           // (app.ts). Aynı anda süren bir parola sıfırlaması varsa giriş reddedilir: sıfırlamanın kapattığı
           // oturumların arasından yeni bir oturum sızamaz (K90).
           async before(session, ctx) {
-            if (ctx?.path !== OAUTH_CALLBACK_PATH || !tryUserLock) return;
+            if (!GOOGLE_SESSION_PATHS.has(ctx?.path ?? '') || !tryUserLock) return;
             const state = googleRequest.getStore();
             const release = await tryUserLock(session.userId);
             if (!release) throw new APIError('CONFLICT', { code: 'concurrent_change', message: 'another password change is in progress; retry' });
