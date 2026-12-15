@@ -660,6 +660,9 @@ Kurucunun seçtiği ilk dört özellik (2026-12-15, hepsi):
 - [ ] Türkiye paketi genişletmesi (Tek Düzen Hesap Planı, KDV oranları, kurumlar vergisi, vergi takvimi). Her öğe resmî metinden yürürlük tarihiyle doğrulanmalı.
 - [ ] Çapraz ülke uyarıları: ortağın yaşadığı ülke şirketin ülkesinden farklıysa KVK md. 3 ve 7, çifte vergilendirme anlaşması ve SMMM'ye dışa aktarma.
 
+- [ ] S1 inceleme notları (koordinasyon, 2026-12-15; canlı 48650f8, engelleyici yok): (1) profil PUT oku-değiştir-yaz yapıyor; eşzamanlı iki güncellemede biri ötekini sessizce ezebilir, sürüm/If-Match ile korunmalı; (2) kiracı başına kullanıcı takvim öğesine üst sınır (ör. 200); (3) PATCH ile dueDate/recurrence değişince eski anahtara bağlı durum kayıtları yetim kalır; taşıma ya da bilinçli karar olarak DECISIONS'a yazılmalı.
+- [x] S1 canlıya kuruldu 2026-12-15 (48650f869cf9): doku'da birim testleri, duman + 4396 site denetimi, Playwright 171 geçti / 5 atlandı; migrate 0, API hata satırı 0. CiciByte profil verisi Chrome bağlantısı bekliyor.
+
 Sonra (öncelik sırası kurucuyla belirlenecek): nakit olmayan kredi bakiyeleri (Stripe kredisi), Stripe/banka entegrasyonu (M9), kuruluş gideri ve ortaktan borç sihirbazı, çift ülke vergi notları ve SMMM dışa aktarma, muhasebeci portalı (M9).
 
 Veri girişi (kurucunun 2026-12-15 onayıyla, var olan şirket hesabına):
