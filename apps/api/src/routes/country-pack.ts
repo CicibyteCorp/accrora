@@ -19,7 +19,7 @@ import { AcceptCountryPackBody, AdoptCountryPackBody, type Role } from '@accrora
 import { isLocale } from '@accrora/i18n';
 import { audit } from '../audit.ts';
 import type { Tx } from '../db/client.ts';
-import { account, countryPackAdoption, taxRate, taxRateVersion } from '../db/schema.ts';
+import { account, companyProfile, countryPackAdoption, taxRate, taxRateVersion } from '../db/schema.ts';
 import { HttpError, parse } from '../http.ts';
 import type { Permission } from '../permissions.ts';
 
@@ -65,6 +65,9 @@ export function registerCountryPack(app: FastifyInstance, options: {
 
   async function state(tx: Tx, tenantId: string) {
     const org = await orgRow(tx, tenantId);
+    // Şirket türü (S1 profili): ekran bu türün form grubunu öne alır (K212). Profil yoksa null.
+    const [profile] = await tx.select({ entityType: companyProfile.entityType }).from(companyProfile).where(eq(companyProfile.tenantId, tenantId));
+    const entityType = profile?.entityType ?? null;
     const available = packForCountry(org.country, packs);
     const current = org.pack_id && org.pack_version ? { packId: org.pack_id, version: org.pack_version } : null;
     const pack = current ? (Object.hasOwn(packs, current.packId) ? packs[current.packId]! : null) : available;
@@ -74,7 +77,7 @@ export function registerCountryPack(app: FastifyInstance, options: {
     if (!pack || !shown) {
       return {
         country: org.country, available: summary, current, version: current?.version ?? '', releasedAt: null, preview: !current, update: null,
-        labels: {}, scopeNotes: [], sources: [], items: [], notFound: [],
+        labels: {}, scopeNotes: [], sources: [], items: [], notFound: [], accountGroups: [], entityType,
       };
     }
     const latest = latestPackVersion(pack);
@@ -104,6 +107,7 @@ export function registerCountryPack(app: FastifyInstance, options: {
       country: org.country, available: summary, current, version: shown.version, releasedAt: shown.releasedAt, preview: !current, update,
       labels: { ...pack.labels }, scopeNotes: [...shown.scopeNotes ?? []],
       sources: [...shown.sources], items, notFound: [...shown.notFound],
+      accountGroups: (shown.accountGroups ?? []).map((g) => ({ ...g, entityTypes: [...g.entityTypes] })), entityType,
     };
   }
 

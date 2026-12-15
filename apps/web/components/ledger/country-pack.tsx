@@ -121,12 +121,52 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
   // Pakete özgü başlıklar (K199): ör. ABD "eyalet satış vergisi", TR "KDV"; yoksa genel metin.
   const L = state.labels;
   const taxAccounts = taxRateAccounts(accounts);
-  const openAccounts = accountItems.filter((i) => i.status === 'available').map((i) => i.id);
   const toggle = (itemId: string, on: boolean) => setSelected((s) => {
     const next = new Set(s);
     if (on) next.add(itemId); else next.delete(itemId);
     return next;
   });
+
+  // Form grupları (K212): şirket türüne uyan grup önce, diğerleri katlanır; tür seçilmemişse hepsi açık.
+  const groups = state.accountGroups;
+  const inGroup = (g: (typeof groups)[number]) => accountItems.filter((a) => a.code.startsWith(g.codePrefix));
+  const mine = state.entityType ? groups.filter((g) => g.entityTypes.includes(state.entityType!)) : [];
+  const others = groups.filter((g) => !mine.includes(g));
+  // "Tümünü seç" yalnız şirket türünüze uyan formları seçer (tür bilinmiyorsa bütün öneriler).
+  const openAccounts = (mine.length ? mine.flatMap(inGroup) : accountItems).filter((i) => i.status === 'available').map((i) => i.id);
+  const accountTable = (list: Item<'account'>[], testId: string, label: string) => (
+    <TableScroll label={label}>
+      <table data-testid={testId}>
+        <thead><tr>
+          <th>{t(locale, 'pack.code')}</th><th>{t(locale, 'pack.name')}</th><th>{t(locale, 'pack.type')}</th>
+          <th>{t(locale, 'pack.source')}</th><th>{t(locale, 'pack.status')}</th>
+        </tr></thead>
+        <tbody>
+          {list.map((a) => (
+            <tr key={a.id}>
+              <td>
+                {canAdopt && a.status === 'available'
+                  ? <label className="check"><input type="checkbox" checked={selected.has(a.id)} data-testid={`pack-account-${a.code}`}
+                    onChange={(e) => toggle(a.id, e.currentTarget.checked)} /> {a.code}</label>
+                  : a.code}
+              </td>
+              <td>{a.name[locale]}</td>
+              <td>{t(locale, `ledger.type.${a.type}` as MessageKey)}</td>
+              <td><ItemLinks locale={locale} id={id} item={a} state={state} /></td>
+              <td><Status locale={locale} item={a} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </TableScroll>
+  );
+  const groupSection = (g: (typeof groups)[number], yours: boolean) => (
+    <section key={g.id} className="stack" aria-labelledby={`pack-group-${g.id}`} data-testid={`pack-group-${g.id}`}>
+      <h3 id={`pack-group-${g.id}`}>{g.title[locale]}{yours && <> · <span className="muted">{t(locale, 'pack.group.yours')}</span></>}</h3>
+      {g.help && <p className="muted">{g.help[locale]}</p>}
+      {accountTable(inGroup(g), `pack-accounts-${g.id}`, g.title[locale])}
+    </section>
+  );
 
   return (
     <div className="stack wide">
@@ -229,30 +269,12 @@ export function CountryPackScreen({ locale, id }: { locale: Locale; id: string }
                 onClick={() => void adopt([...selected].map((x) => ({ id: x })))}>{t(locale, 'pack.adoptSelected')}</button>
             </div>
           )}
-          <TableScroll label={state.labels.accounts?.[locale] ?? t(locale, 'pack.accounts')}>
-            <table data-testid="pack-accounts">
-              <thead><tr>
-                <th>{t(locale, 'pack.code')}</th><th>{t(locale, 'pack.name')}</th><th>{t(locale, 'pack.type')}</th>
-                <th>{t(locale, 'pack.source')}</th><th>{t(locale, 'pack.status')}</th>
-              </tr></thead>
-              <tbody>
-                {accountItems.map((a) => (
-                  <tr key={a.id}>
-                    <td>
-                      {canAdopt && a.status === 'available'
-                        ? <label className="check"><input type="checkbox" checked={selected.has(a.id)} data-testid={`pack-account-${a.code}`}
-                          onChange={(e) => toggle(a.id, e.currentTarget.checked)} /> {a.code}</label>
-                        : a.code}
-                    </td>
-                    <td>{a.name[locale]}</td>
-                    <td>{t(locale, `ledger.type.${a.type}` as MessageKey)}</td>
-                    <td><ItemLinks locale={locale} id={id} item={a} state={state} /></td>
-                    <td><Status locale={locale} item={a} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableScroll>
+          {groups.length === 0 && accountTable(accountItems, 'pack-accounts', state.labels.accounts?.[locale] ?? t(locale, 'pack.accounts'))}
+          {groups.length > 0 && !state.entityType && <p className="muted" data-testid="pack-group-pick-type">{t(locale, 'pack.group.pickType')}</p>}
+          {mine.map((g) => groupSection(g, true))}
+          {others.length > 0 && (state.entityType && mine.length > 0
+            ? <details data-testid="pack-group-others"><summary>{t(locale, 'pack.group.others')}</summary>{others.map((g) => groupSection(g, false))}</details>
+            : others.map((g) => groupSection(g, false)))}
         </section>
       )}
 

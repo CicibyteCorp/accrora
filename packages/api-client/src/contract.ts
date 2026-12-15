@@ -1203,6 +1203,12 @@ export const CountryPackState = z.object({
   sources: z.array(CountryPackSource),
   items: z.array(CountryPackItem),
   notFound: z.array(z.object({ item: PackText, reason: PackText })),
+  /** Hesap önerilerinin form grupları (K212): kod önekiyle; entityTypes = bu formu veren şirket türleri. */
+  accountGroups: z.array(z.object({
+    id: z.string(), codePrefix: z.string(), title: PackText, help: PackText.optional(), entityTypes: z.array(z.string()),
+  })),
+  /** Şirket profilindeki tür (yoksa null): ekran uygun form grubunu öne alır. */
+  entityType: z.string().nullable(),
 });
 export type CountryPackState = z.infer<typeof CountryPackState>;
 /** Paketin bir sürümünü kabul et (yalnız en yeni sürüm); expectedVersion şirketin şu an gördüğü sürümdür (iyimser denetim). */

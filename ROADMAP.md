@@ -645,12 +645,12 @@ Kurucunun seçtiği ilk dört özellik (2026-12-15, hepsi):
 - [x] Uyum takvimi (K211, A51–A54): kurallardan hesaplanır — ABD C Corp: Form 1120 (4. ayın 15'i, hafta sonu/federal+DC tatili kaydırması, 7004 uzatma tarihi), Form 5472 (yabancı sahiplikte), Delaware franchise vergisi raporu (1 Mart); registered agent yenilemesi; kullanıcı öğeleri (tek sefer/yıllık); tamamlandı/uygulanmaz/yeniden aç, denetim kaydı; resmî kaynak bağlantıları ve CPA uyarısı. Beyan göndermez (PROJECT.md §2). E-posta/mobil hatırlatma hatırlatma motoruna kaldı. Diğer türler (LLC, S Corp) ve TR kuralları sonra
 - [ ] Belge kasası: kayıtlardan bağımsız şirket belgeleri, kategori ve son kullanma tarihi; mevcut ek güvenliği (tarama, bütünlük, sınırlar K40/K48) aynen
 - [ ] Ortaklık tablosu: yetkili/çıkarılmış hisse, nominal değer, sertifika, vesting (cliff, aylık, hızlandırma), 83(b) tarihi ve takip no; ileride SAFE
-- [ ] Delaware Franchise Tax hesaplayıcı: Authorized Shares ve Assumed Par Value Capital yöntemlerini yan yana gösterir (CiciByte örneği: ~85.165 USD'ye karşı asgari 400 USD)
+- [x] Delaware Franchise Tax hesaplayıcı (K212, A55; kaydetmez, ortaklık tablosu gelince ondan doldurulabilir): Authorized Shares ve Assumed Par Value Capital yöntemlerini yan yana gösterir (CiciByte örneği: ~85.165 USD'ye karşı asgari 400 USD)
 - [ ] İlişkili taraf: kişi/kurum ilişkili taraf işareti, ilgili kayıtların etiketlenmesi, yıl sonu Form 5472 dökümü (raporlanabilir işlemler)
 
 - [ ] Hatırlatma motoru (Stripe Atlas oturumundan iletilen kurucu isteği, 2026-12-15): vergi/beyan, fatura vadeleri, yenilemeler, vesting, aylık mutabakat; 30/14/7/3/1 gün önce + gecikme; e-posta ve mobil bildirim, bildirim merkezi, gönderim günlüğü ve yeniden deneme; "tamamlandı" + kanıt dosyası; son tarih kurumun, bildirim kullanıcının saat diliminde. Uyum takviminin devamı; öncelik kurucuyla
 
-- [ ] ABD paketi düzeltmeleri (Stripe Atlas oturumunun şirket belgelerinden ve resmî kaynaklardan derlediği yanıtlar, 2026-12-15; yeniden doğrulanmadan pakete girmez):
+- [x] ABD paketi düzeltmeleri — paket 2026.12.2 (K212, A55–A56; 2026-12-16, kaynaklar yeniden okundu): şirket türüne göre form grupları (C Corp: Form 1120 sayfa 1 + Schedule L; bireysel: Schedule C), %21, Schedule K soru 7, 5472 cezası, Delaware franchise/yıllık rapor notları, Delaware brüt hasılat düzeltmesi, Franchise Tax hesaplayıcı (Şirket ve uyum sayfası). Yok: 1120-S, 1065, eyalet kurumlar vergisi. İlk istek:
   - Form, şirket türüne göre seçilmeli (Schedule C / 1120 / 1120-S / 1065). C Corp'a Form 1120 satırları önerilmeli; hesaplanan satırlar (3, 11, 27–31) önerilmemeli.
   - Bilanço hesapları için Form 1120 Schedule L satırları kullanılmalı; "bilanço için resmî kaynak yok" ifadesi kaldırılmalı.
   - %21 kurumlar vergisi bilgisi ve Schedule K soru 7 eklenmeli.

@@ -123,3 +123,46 @@ describe('K196–K198 adopting US items', () => {
     assert.equal(n.rows[0].n, 2);
   });
 });
+
+describe('K212 account suggestions by entity type (US pack 2026.12.2)', () => {
+  test('the state carries the form groups and the company profile entity type; Form 1120 and Schedule L lines are adoptable', async () => {
+    const o = (await owner.post('/v1/organizations', { displayName: 'Corp Inc', baseCurrency: 'USD', locale: 'en', timezone: 'America/New_York', country: 'US' })).json().id;
+    let s = await state(o);
+    assert.equal(s.entityType, null);
+    assert.deepEqual(s.accountGroups.map((g) => [g.id, g.codePrefix, g.entityTypes]), [
+      ['f1120', '1120-', ['c_corp']], ['f1120-sch-l', 'L-', ['c_corp']], ['sch-c', 'C-', ['sole_prop']],
+    ]);
+    const put = await owner.put(`${base(o)}/company-profile`, { entityType: 'c_corp', formationJurisdiction: 'US-DE' });
+    assert.equal(put.statusCode, 200, put.body);
+    s = await state(o);
+    assert.equal(s.entityType, 'c_corp');
+    const acc = await owner.post(`${base(o)}/country-pack`, { packId: 'us', version: v(), expectedVersion: null, confirm: true });
+    assert.equal(acc.statusCode, 200, acc.body);
+    const r = await adopt([{ id: 'account-1120-13' }, { id: 'account-l-19' }, { id: 'account-l-27' }], o);
+    assert.equal(r.statusCode, 200, r.body);
+    const list = Account.array().parse((await owner.get(`${base(o)}/accounts`)).json());
+    const by = Object.fromEntries(list.map((a) => [a.code, a]));
+    assert.equal(by['1120-13']?.type, 'expense');
+    assert.equal(by['L-19']?.type, 'liability');
+    assert.equal(by['L-27']?.type, 'equity');
+    assert.equal(by['L-27']?.isContra, true);
+    // Bilgi notları benimsenmez.
+    const info = await adopt([{ id: 'us-corporate-income-tax-rate' }], o);
+    assert.equal(info.statusCode, 400, info.body);
+    assert.equal(info.json().error.code, 'pack_item_not_adoptable');
+  });
+
+  test('a company that accepted 2026.12.1 keeps seeing exactly that version and is offered 2026.12.2 as an update', async () => {
+    const o = (await owner.post('/v1/organizations', { displayName: 'Old Pack Inc', baseCurrency: 'USD', locale: 'en', timezone: 'America/Chicago', country: 'US' })).json().id;
+    // Eski sürümü kabul etmiş şirket (o zamanki tek yol en yeni sürümdü): durum doğrudan kurulur.
+    await db.owner.query(`update organization set country_pack_id = 'us', country_pack_version = '2026.12.1' where id = $1`, [o]);
+    const s = await state(o);
+    assert.equal(s.version, '2026.12.1');
+    assert.equal(s.accountGroups.length, 0);
+    assert.ok(s.items.every((i) => i.kind !== 'account' || i.code.startsWith('C-')));
+    assert.equal(s.update?.version, '2026.12.2');
+    assert.ok(s.update?.diff.added.includes('account-l-19'));
+    assert.ok(s.update?.diff.changed.includes('no-sales-tax-de'));
+    assert.deepEqual(s.update?.diff.removed, []);
+  });
+});

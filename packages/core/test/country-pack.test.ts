@@ -19,7 +19,8 @@ import {
 } from '../src/country-pack.ts';
 import { trPack } from '../src/country-packs/tr.ts';
 
-const TODAY = '2026-12-07';
+// Paketteki en son kaynak kontrol günü (US 2026.12.2); "gelecek tarih" denetimi buna göre.
+const TODAY = '2026-12-16';
 const clone = <T>(v: T): T => structuredClone(v);
 /** Testte paket nesnesini bozmak için salt okunur olmayan kopya türü. */
 type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;

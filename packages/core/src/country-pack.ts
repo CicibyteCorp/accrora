@@ -4,6 +4,7 @@
 // Her öğe bir kaynağa bağlıdır: resmî alan adında https adresi, başlık, yayın bilgisi, yürürlük ve kontrol tarihi.
 // Kaynağı bulunamayan öğe pakete girmez, sürümün `notFound` listesinde açıkça yazılır.
 import { accountSubtypes, isAccountType, type AccountType } from './chart.ts';
+import { entityTypes } from './compliance.ts';
 import { isSupportRef } from './support.ts';
 import { parseTaxRate } from './tax.ts';
 import { trPack } from './country-packs/tr.ts';
@@ -88,6 +89,19 @@ export interface PackLabels {
 export const COMPLIANCE_CLAIM =
   /uyumlu(dur|luk sağla)|uyumluluğu (garanti|sağla)|yasal uyumluluk sağlanır|\bcompliant\b|ensures? compliance|compliance is ensured|guarantees? (compliance|accuracy|correctness)/i;
 
+/**
+ * Hesap önerilerinin form grubu (K212): ör. ABD'de Schedule C (bireysel işletme), Form 1120 ve Schedule L (C Corp).
+ * Grup kod önekiyle belirlenir (öğe değişmeden eski sürümle karşılaştırılabilir); her hesap öğesi tam olarak bir gruba girer.
+ * `entityTypes`: bu formu veren şirket türleri (şirket profilindeki tür; ekran uygun grubu öne alır).
+ */
+export interface PackAccountGroup {
+  readonly id: string;
+  readonly codePrefix: string;
+  readonly title: PackText;
+  readonly help?: PackText;
+  readonly entityTypes: readonly (typeof entityTypes)[number][];
+}
+
 export interface CountryPackVersion {
   readonly version: string;
   readonly releasedAt: string;
@@ -99,6 +113,8 @@ export interface CountryPackVersion {
   readonly notFound: readonly { readonly item: PackText; readonly reason: PackText }[];
   /** Kapsam notları: ekranın başında gösterilir (ör. ABD: yerel oranlar kapsam dışı; K199). */
   readonly scopeNotes?: readonly PackText[];
+  /** Hesap önerilerinin form grupları (yoksa tek liste). */
+  readonly accountGroups?: readonly PackAccountGroup[];
 }
 
 export interface CountryPack {
@@ -184,6 +200,16 @@ export function validateCountryPack(pack: CountryPack, today: string = new Date(
       if (!isDate(s.effectiveFrom)) err(w, 'missing effective date');
       if (!isDate(s.checkedAt) || s.checkedAt > today) err(w, 'missing or future checked date');
     }
+    const groups = v.accountGroups ?? [];
+    const groupIds = new Set<string>();
+    for (const g of groups) {
+      const w = `${at}/group ${g.id}`;
+      if (!ITEM_ID.test(g.id) || groupIds.has(g.id)) err(w, 'missing, malformed or duplicate group id');
+      groupIds.add(g.id);
+      if (!ACCOUNT_CODE.test(g.codePrefix)) err(w, 'invalid group code prefix');
+      if (!hasPackText(g.title) || claims(g.title) || (g.help !== undefined && (!hasPackText(g.help) || claims(g.help)))) err(w, 'empty group text or compliance claim');
+      if (!g.entityTypes.length || g.entityTypes.some((e) => !(entityTypes as readonly string[]).includes(e))) err(w, 'unknown entity type in group');
+    }
     const ids = new Set<string>();
     const codes = new Set<string>();
     for (const item of v.items) {
@@ -205,6 +231,8 @@ export function validateCountryPack(pack: CountryPack, today: string = new Date(
         codes.add(item.code.toLowerCase());
         if (!hasPackText(item.name)) err(w, 'missing name');
         if (!isAccountType(item.type) || !accountSubtypes[item.type].includes(item.subtype)) err(w, 'invalid account type/subtype');
+        // Gruplar tanımlıysa her hesap öğesi tam olarak bir gruba girer (öneki çakışan gruplar reddedilir).
+        if (groups.length && groups.filter((g) => item.code.startsWith(g.codePrefix)).length !== 1) err(w, 'account item must match exactly one group');
       } else if (item.kind === 'tax_rate') {
         if (!hasPackText(item.name) || !hasPackText(item.scope)) err(w, 'missing name or scope');
         if (!['vat', 'gst', 'sales_tax', 'other'].includes(item.taxKind)) err(w, 'invalid tax kind');

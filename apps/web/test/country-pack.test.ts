@@ -73,3 +73,37 @@ test('K199 the screen shows pack scope notes (US: local rates out of scope), pac
     assert.ok(cat['pack.scopeNotes'], `${locale} pack.scopeNotes`);
   }
 });
+
+test('K212 account suggestions are grouped by form; the group matching the company entity type comes first, others fold', async () => {
+  const src = await read('components/ledger/country-pack.tsx');
+  assert.match(src, /state\.accountGroups/);
+  assert.match(src, /state\.entityType/);
+  assert.match(src, /data-testid=\{`pack-group-\$\{g\.id\}`\}/);
+  assert.match(src, /data-testid="pack-group-others"/);
+  for (const locale of ['tr', 'en'] as const) {
+    const cat = catalogs[locale] as Record<string, string>;
+    for (const k of ['pack.group.yours', 'pack.group.pickType', 'pack.group.others']) assert.ok(cat[k], `${locale} ${k}`);
+  }
+});
+
+test('K212 the Delaware franchise tax calculator runs in the browser with the core function and saves nothing', async () => {
+  const src = await read('components/company/franchise-tax.tsx');
+  assert.match(src, /delawareFranchiseTax/);
+  assert.doesNotMatch(src, /\bapi\./, 'no API call: nothing is saved or sent');
+  const screen = await read('components/company/company-screen.tsx');
+  assert.match(screen, /us-de\.franchise-tax/);
+  for (const locale of ['tr', 'en'] as const) {
+    const cat = catalogs[locale] as Record<string, string>;
+    for (const code of ['no_classes', 'shares', 'par', 'issued', 'assets']) assert.ok(cat[`franchise.error.${code}`], `${locale} ${code}`);
+    assert.match(cat['franchise.notes']!, /CPA/);
+  }
+});
+
+test('K212 number input follows the locale (TR 1.234,56; EN 1,234.56)', async () => {
+  const { normalizeNumber } = await import('../lib/app/number-input.ts');
+  assert.equal(normalizeNumber('tr', '0,00001', false), '0.00001');
+  assert.equal(normalizeNumber('tr', '1.234,56', false), '1234.56');
+  assert.equal(normalizeNumber('en', '1,234.56', false), '1234.56');
+  assert.equal(normalizeNumber('tr', '10.000.000', true), '10000000');
+  assert.equal(normalizeNumber('en', '10,000,000', true), '10000000');
+});

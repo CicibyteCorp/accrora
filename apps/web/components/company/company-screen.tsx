@@ -9,6 +9,7 @@ import { t, type Locale, type MessageKey } from '@accrora/i18n';
 import { api } from '../../lib/api.ts';
 import { OverdueBadge, PageHead, TableScroll } from '../app/ui.tsx';
 import { errorText } from '../ledger/common.tsx';
+import { FranchiseTaxCard } from './franchise-tax.tsx';
 
 type ProfileValues = Record<Exclude<keyof CompanyProfile, 'foreignOwned'>, string> & { foreignOwned: boolean };
 
@@ -263,6 +264,9 @@ export function CompanyScreen({ locale, id }: { locale: Locale; id: string }) {
           </TableScroll>
         )}
       </section>
+
+      {/* Delaware'de kurulmuş şirket (takvimde franchise vergisi kuralı varsa): iki yöntemli hesaplayıcı (K212). */}
+      {calendar?.items.some((i) => i.ruleId === 'us-de.franchise-tax') && <FranchiseTaxCard locale={locale} />}
 
       {writer && (
         <CustomItemForm locale={locale} onAdd={(title, dueDate, recurrence, note) =>
