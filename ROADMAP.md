@@ -635,3 +635,24 @@ sessiz sürüm geçişi yok, mevcut kayıt değişmez. Yerel oranlar, nexus, mua
 - [ ] TR: 2023-07 sonrası KDV kararı değişiklikleri taranamadı. US: 12 eyalet; diğerleri ve yerel oranlar yok
 - [ ] Banka mutabakatı rehberi ve özellik listesi güncellenmedi
 - [ ] Gerçek hesapla canlıda ülke paketi ve banka akışı denenmedi
+
+## S1 — Şirket yönetimi: CiciByte ilk müşteri (K210, dal `cicibyte-dogfood`)
+
+Kurucunun ABD şirketi CiciByte Technology, Inc. (Delaware C Corp, USD, takvim yılı, %100 yabancı sahipli) Accrora'da tutulur; eksik kalan her alan bu bölümdeki özelliğin önceliğini belirler. Boşluk analizi 2026-12-15 (kod taraması): kurumsal ve uyum özelliklerinin hiçbiri yok; defter, USD ana para birimi, raporlar, banka CSV mutabakatı, muhasebeci rolü ve dışa aktarma var. ABD paketi yalnız şahıs işletmesi (Schedule C) için.
+
+Kurucunun seçtiği ilk dört özellik (2026-12-15, hepsi):
+- [ ] Şirket profili: tür (C Corp, LLC, Ltd. Şti. …), kuruluş ülkesi/eyaleti, kuruluş tarihi, şirket vergi kimliği (EIN/VKN; bugün yalnız fatura profilinde), sicil/dosya no, yabancı sahiplik, registered agent ve resmi adres
+- [ ] Uyum takvimi: ülke/eyalet ve şirket türüne göre son tarihler (Delaware Franchise Tax + Annual Report 1 Mart; Form 1120 + 5472 15 Nisan, uzatma 7004; registered agent yenilemesi), e-posta hatırlatmaları. Beyan göndermez (PROJECT.md §2 dışlaması korunur)
+- [ ] Belge kasası: kayıtlardan bağımsız şirket belgeleri, kategori ve son kullanma tarihi; mevcut ek güvenliği (tarama, bütünlük, sınırlar K40/K48) aynen
+- [ ] Ortaklık tablosu: yetkili/çıkarılmış hisse, nominal değer, sertifika, vesting (cliff, aylık, hızlandırma), 83(b) tarihi ve takip no; ileride SAFE
+- [ ] Delaware Franchise Tax hesaplayıcı: Authorized Shares ve Assumed Par Value Capital yöntemlerini yan yana gösterir (CiciByte örneği: ~85.165 USD'ye karşı asgari 400 USD)
+- [ ] İlişkili taraf: kişi/kurum ilişkili taraf işareti, ilgili kayıtların etiketlenmesi, yıl sonu Form 5472 dökümü (raporlanabilir işlemler)
+
+Sonra (öncelik sırası kurucuyla belirlenecek): nakit olmayan kredi bakiyeleri (Stripe kredisi), Stripe/banka entegrasyonu (M9), kuruluş gideri ve ortaktan borç sihirbazı, çift ülke vergi notları ve SMMM dışa aktarma, muhasebeci portalı (M9).
+
+Veri girişi (kurucunun 2026-12-15 onayıyla, var olan şirket hesabına):
+- [ ] Şirket profili (resmi ad, ülke US, USD, Wilmington DE adresi, hesap yılı Ocak; fatura profilinde EIN ve telefon)
+- [ ] Hesap planı eklemeleri (Stripe bakiyesi, kuruluş giderleri, ortağa borç, Common stock, katkı olarak devredilen fikri mülkiyet)
+- [ ] Stripe kredisi notu (deftere yazılmaz; 2.500 USD, bitiş 2027-10-13)
+- [ ] 500 USD Atlas ücreti: **bekliyor** (kimin ödediği doğrulanacak)
+- [ ] Sermaye açılış kaydı (9.000.000 hisse, 90 USD, fikri mülkiyet katkısı): kurucu onayı bekliyor
