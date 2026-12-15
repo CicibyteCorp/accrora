@@ -39,6 +39,7 @@ import { registerReports } from './reports.ts';
 import { registerInvoicing } from './invoicing.ts';
 import { registerTax } from './tax.ts';
 import { registerCountryPack } from './country-pack.ts';
+import { registerCompliance } from './compliance.ts';
 import { registerBank } from './bank.ts';
 import { sha256, type AttachmentStore, type QuarantineStore } from '../storage.ts';
 import { detectFileType } from '../files.ts';
@@ -797,6 +798,7 @@ export async function registerV1(app: FastifyInstance, options: V1Options): Prom
   const invoicing = await registerInvoicing(app, { db, inTenant, meta, user, ledger, ...uploads, auth });
   registerTax(app, { inTenant, meta });
   registerCountryPack(app, { inTenant, meta, packs: options.countryPacks });
+  registerCompliance(app, { inTenant, meta });
   registerOverview(app, { inTenant, settingsView: ledger.settingsView, aging: invoicing.aging, ...reports });
   registerExport(app, {
     db, exportDb: options.exportDb, inTenant, limiter: options.limiter, store: options.store, scanner: options.scanner, meta,

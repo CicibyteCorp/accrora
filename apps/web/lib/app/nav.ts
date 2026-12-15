@@ -5,7 +5,7 @@
 // sayfanın kendisi `aria-current="page"`, alt sayfası (ör. yeni kayıt, ayrıntı, düzenleme) `aria-current="true"`.
 import type { Locale, MessageKey } from '@accrora/i18n';
 
-export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security' | 'team' | 'pulse' | 'support' | 'book' | 'globe';
+export type NavIcon = 'home' | 'receipt' | 'invoice' | 'bill' | 'contacts' | 'accounts' | 'journal' | 'reports' | 'aging' | 'settings' | 'orgs' | 'security' | 'team' | 'pulse' | 'support' | 'book' | 'globe' | 'calendar';
 
 export interface NavItem {
   key: string;
@@ -26,6 +26,8 @@ export function orgIdFromPath(pathname: string): string | null {
 const ORG_PAGES: [key: string, path: string, label: MessageKey, icon: NavIcon][] = [
   ['overview', '', 'app.nav.overview', 'home'],
   ['team', '/team', 'app.nav.team', 'team'],
+  // S1 (K211): şirket profili ve uyum takvimi.
+  ['company', '/company', 'app.nav.company', 'calendar'],
   ['documents', '/documents', 'ledger.nav.documents', 'receipt'],
   ['invoices', '/invoices', 'ledger.nav.invoices', 'invoice'],
   ['bills', '/bills', 'ledger.nav.bills', 'bill'],

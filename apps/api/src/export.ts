@@ -90,6 +90,10 @@ export const EXPORTED_TABLES: readonly ExportedTable[] = [
   { table: 'public.bank_match', file: 'bank_match', key: 'tenant_id', roles: ['owner'] },
   { table: 'public.bank_match_item', file: 'bank_match_item', key: 'tenant_id', roles: ['owner'] },
   { table: 'public.bank_reconciliation', file: 'bank_reconciliation', key: 'tenant_id', roles: ['owner'] },
+  // S1 (K211): şirket profili, kullanıcının takvim öğeleri ve öğe durumları (takvimin kendisi kurallardan hesaplanır).
+  { table: 'public.company_profile', file: 'company_profile', key: 'tenant_id' },
+  { table: 'public.compliance_custom_item', file: 'compliance_custom_item', key: 'tenant_id' },
+  { table: 'public.compliance_status', file: 'compliance_status', key: 'tenant_id' },
 ];
 
 /** Kiracıya bağlı ama dışa aktarılmayan tablolar ve gerekçesi (K122). Katalog testi listeyi zorlar. */

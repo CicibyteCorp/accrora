@@ -1,6 +1,6 @@
 // /v1 API sözleşmesi: sunucu (apps/api) ve istemciler aynı şemaları kullanır.
 import { z } from 'zod';
-import { accountSubtypes, accountTypes, isCountryCode, parseExchangeRate, isSupportedDate, isValidSubtype, isValidTimeZone, SUPPORT_STATUSES, SUPPORT_TYPES, supportedCurrencies, uiLanguages } from '@accrora/core';
+import { accountSubtypes, accountTypes, entityTypes, recurrences, isCountryCode, parseExchangeRate, isSupportedDate, isValidSubtype, isValidTimeZone, SUPPORT_STATUSES, SUPPORT_TYPES, supportedCurrencies, uiLanguages } from '@accrora/core';
 
 export const roles = ['owner', 'admin', 'accountant', 'member', 'viewer'] as const;
 export const Role = z.enum(roles);
@@ -1222,3 +1222,110 @@ export const CountryPackAdoptResult = z.object({
   skipped: z.array(z.object({ id: z.string(), reason: z.enum(['account_code_exists', 'already_adopted', 'expired']) })),
 });
 export type CountryPackAdoptResult = z.infer<typeof CountryPackAdoptResult>;
+
+// ---------------------------------------------------------------- şirket profili ve uyum takvimi (K211)
+export const EntityType = z.enum(entityTypes);
+const ProfileText = (max: number) => z.string().max(max * 2)
+  .refine((v) => !UNSAFE_TEXT.test(v), { message: 'invalid characters' })
+  .transform((v) => v.trim())
+  .refine((v) => v.length <= max, { message: 'too long' })
+  .transform((v) => (v === '' ? null : v))
+  .nullable();
+/** ISO 3166-2 biçimi: "US-DE" veya yalnız ülke "TR"; ülke ve eyalet varlığı API'de denetlenir. */
+export const Jurisdiction = z.string().regex(/^[A-Z]{2}(-[A-Z0-9]{1,3})?$/);
+
+export const CompanyProfile = z.object({
+  entityType: EntityType.nullable(),
+  formationJurisdiction: z.string().nullable(),
+  formationDate: z.string().nullable(),
+  registrationNumber: z.string().nullable(),
+  taxId: z.string().nullable(),
+  foreignOwned: z.boolean(),
+  registeredAgentName: z.string().nullable(),
+  registeredAgentAddress: z.string().nullable(),
+  registeredAgentRenewalDate: z.string().nullable(),
+});
+export type CompanyProfile = z.infer<typeof CompanyProfile>;
+
+export const UpdateCompanyProfileBody = z.strictObject({
+  entityType: EntityType.nullable().optional(),
+  formationJurisdiction: Jurisdiction.nullable().optional(),
+  formationDate: IsoDate.nullable().optional(),
+  registrationNumber: ProfileText(50).optional(),
+  taxId: ProfileText(50).optional(),
+  foreignOwned: z.boolean().optional(),
+  registeredAgentName: ProfileText(200).optional(),
+  registeredAgentAddress: ProfileText(500).optional(),
+  registeredAgentRenewalDate: IsoDate.nullable().optional(),
+}).refine((v) => Object.keys(v).length > 0, 'nothing to update');
+export type UpdateCompanyProfileBody = z.input<typeof UpdateCompanyProfileBody>;
+
+export const ComplianceStatus = z.enum(['open', 'done', 'not_applicable']);
+export const Recurrence = z.enum(recurrences);
+const Bilingual = z.object({ tr: z.string(), en: z.string() });
+
+export const ComplianceItemView = z.object({
+  key: z.string(),
+  ruleId: z.string(),
+  source: z.enum(['rule', 'custom']),
+  customId: z.uuid().nullable(),
+  period: z.string(),
+  dueDate: z.string(),
+  extendedDueDate: z.string().nullable(),
+  kind: z.enum(['filing', 'renewal', 'custom']),
+  title: Bilingual,
+  note: Bilingual,
+  sourceUrl: z.string().nullable(),
+  status: ComplianceStatus,
+  overdue: z.boolean(),
+  completedOn: z.string().nullable(),
+  statusNote: z.string().nullable(),
+});
+export type ComplianceItemView = z.infer<typeof ComplianceItemView>;
+
+export const ComplianceCalendar = z.object({
+  today: z.string(),
+  from: z.string(),
+  to: z.string(),
+  support: z.object({ supported: z.boolean(), reason: z.enum(['profile_incomplete', 'country', 'entity_type']).nullable() }),
+  items: z.array(ComplianceItemView),
+});
+export type ComplianceCalendar = z.infer<typeof ComplianceCalendar>;
+
+export const ComplianceWindowQuery = z.strictObject({ from: IsoDate.optional(), to: IsoDate.optional() });
+
+export const SetComplianceStatusBody = z.strictObject({
+  key: z.string().max(100),
+  status: ComplianceStatus,
+  completedOn: IsoDate.nullable().optional(),
+  note: ProfileText(500).optional(),
+}).refine((v) => v.status !== 'done' || !!v.completedOn, { message: 'completedOn is required when done', path: ['completedOn'] });
+export type SetComplianceStatusBody = z.input<typeof SetComplianceStatusBody>;
+
+export const CustomComplianceItem = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  dueDate: z.string(),
+  recurrence: Recurrence,
+  note: z.string().nullable(),
+});
+export type CustomComplianceItem = z.infer<typeof CustomComplianceItem>;
+
+const CustomTitle = z.string().max(400)
+  .refine((v) => !UNSAFE_TEXT.test(v), { message: 'invalid characters' })
+  .transform((v) => v.trim())
+  .refine((v) => v.length >= 1 && v.length <= 200, { message: 'title must be 1-200 characters' });
+export const CreateCustomComplianceBody = z.strictObject({
+  title: CustomTitle,
+  dueDate: IsoDate,
+  recurrence: Recurrence,
+  note: ProfileText(500).optional(),
+});
+export type CreateCustomComplianceBody = z.input<typeof CreateCustomComplianceBody>;
+export const UpdateCustomComplianceBody = z.strictObject({
+  title: CustomTitle.optional(),
+  dueDate: IsoDate.optional(),
+  recurrence: Recurrence.optional(),
+  note: ProfileText(500).optional(),
+}).refine((v) => Object.keys(v).length > 0, 'nothing to update');
+export type UpdateCustomComplianceBody = z.input<typeof UpdateCustomComplianceBody>;

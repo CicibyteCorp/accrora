@@ -1,5 +1,12 @@
 import { z } from 'zod';
 import {
+  CompanyProfile,
+  ComplianceCalendar,
+  CustomComplianceItem,
+  type CreateCustomComplianceBody,
+  type SetComplianceStatusBody,
+  type UpdateCompanyProfileBody,
+  type UpdateCustomComplianceBody,
   InvitationPreview,
   OrganizationLogo,
   OrganizationOverview,
@@ -375,6 +382,18 @@ export function createClient(options: ClientOptions) {
       return AttachmentInfo.parse(json);
     },
     invoiceProfile: (id: string) => call(InvoiceProfile, 'GET', `${org(id)}/invoice-profile`),
+    // Şirket profili ve uyum takvimi (K211)
+    companyProfile: (id: string) => call(CompanyProfile, 'GET', `${org(id)}/company-profile`),
+    updateCompanyProfile: (id: string, body: UpdateCompanyProfileBody) => call(CompanyProfile, 'PUT', `${org(id)}/company-profile`, body),
+    complianceCalendar: (id: string, window: { from?: string; to?: string } = {}) => {
+      const q = new URLSearchParams(Object.entries(window).filter(([, v]) => v) as [string, string][]).toString();
+      return call(ComplianceCalendar, 'GET', `${org(id)}/compliance${q ? `?${q}` : ''}`);
+    },
+    setComplianceStatus: (id: string, body: SetComplianceStatusBody) => call(ok, 'PUT', `${org(id)}/compliance/status`, body),
+    createCustomCompliance: (id: string, body: CreateCustomComplianceBody) => call(CustomComplianceItem, 'POST', `${org(id)}/compliance/custom`, body),
+    updateCustomCompliance: (id: string, itemId: string, body: UpdateCustomComplianceBody) =>
+      call(CustomComplianceItem, 'PATCH', `${org(id)}/compliance/custom/${encodeURIComponent(itemId)}`, body),
+    archiveCustomCompliance: (id: string, itemId: string) => call(ok, 'DELETE', `${org(id)}/compliance/custom/${encodeURIComponent(itemId)}`),
     updateInvoiceProfile: (id: string, body: UpdateInvoiceProfileBody) => call(InvoiceProfile, 'PUT', `${org(id)}/invoice-profile`, body),
     // Destek ve geri bildirim (K116–K120)
     listSupportTickets: () => call(z.object({ items: z.array(SupportTicketSummary) }), 'GET', '/v1/support/tickets'),

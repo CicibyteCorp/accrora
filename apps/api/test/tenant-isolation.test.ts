@@ -144,7 +144,9 @@ describe('cross-tenant access', () => {
         // M5 banka (K201–K208): satır, eşleşme ve mutabakat kimlikleri; üye olmayana her durumda 404.
         .replace(':lineId', '00000000-0000-4000-8000-000000000003')
         .replace(':matchId', '00000000-0000-4000-8000-000000000004')
-        .replace(':reconciliationId', '00000000-0000-4000-8000-000000000005');
+        .replace(':reconciliationId', '00000000-0000-4000-8000-000000000005')
+        // S1 (K211): kullanıcının takvim öğesi.
+        .replace(':itemId', '00000000-0000-4000-8000-000000000006');
       assert.ok(!url.includes('/:'), `unreplaced parameter in ${url}`);
       const payload = route.method === 'GET' || route.method === 'DELETE'
         ? undefined

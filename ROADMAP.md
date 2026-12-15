@@ -641,14 +641,24 @@ sessiz sürüm geçişi yok, mevcut kayıt değişmez. Yerel oranlar, nexus, mua
 Kurucunun ABD şirketi CiciByte Technology, Inc. (Delaware C Corp, USD, takvim yılı, %100 yabancı sahipli) Accrora'da tutulur; eksik kalan her alan bu bölümdeki özelliğin önceliğini belirler. Boşluk analizi 2026-12-15 (kod taraması): kurumsal ve uyum özelliklerinin hiçbiri yok; defter, USD ana para birimi, raporlar, banka CSV mutabakatı, muhasebeci rolü ve dışa aktarma var. ABD paketi yalnız şahıs işletmesi (Schedule C) için.
 
 Kurucunun seçtiği ilk dört özellik (2026-12-15, hepsi):
-- [ ] Şirket profili: tür (C Corp, LLC, Ltd. Şti. …), kuruluş ülkesi/eyaleti, kuruluş tarihi, şirket vergi kimliği (EIN/VKN; bugün yalnız fatura profilinde), sicil/dosya no, yabancı sahiplik, registered agent ve resmi adres
-- [ ] Uyum takvimi: ülke/eyalet ve şirket türüne göre son tarihler (Delaware Franchise Tax + Annual Report 1 Mart; Form 1120 + 5472 15 Nisan, uzatma 7004; registered agent yenilemesi), e-posta hatırlatmaları. Beyan göndermez (PROJECT.md §2 dışlaması korunur)
+- [x] Şirket profili (K211, migrasyon 0037): tür, kuruluş yeri (US-DE), kuruluş tarihi, sicil no, vergi kimliği (ABD'de EIN biçimi), %25+ yabancı sahiplik, registered agent adı/adresi/yenileme. "Şirket ve uyum" sayfası (yan menü)
+- [x] Uyum takvimi (K211, A51–A54): kurallardan hesaplanır — ABD C Corp: Form 1120 (4. ayın 15'i, hafta sonu/federal+DC tatili kaydırması, 7004 uzatma tarihi), Form 5472 (yabancı sahiplikte), Delaware franchise vergisi raporu (1 Mart); registered agent yenilemesi; kullanıcı öğeleri (tek sefer/yıllık); tamamlandı/uygulanmaz/yeniden aç, denetim kaydı; resmî kaynak bağlantıları ve CPA uyarısı. Beyan göndermez (PROJECT.md §2). E-posta/mobil hatırlatma hatırlatma motoruna kaldı. Diğer türler (LLC, S Corp) ve TR kuralları sonra
 - [ ] Belge kasası: kayıtlardan bağımsız şirket belgeleri, kategori ve son kullanma tarihi; mevcut ek güvenliği (tarama, bütünlük, sınırlar K40/K48) aynen
 - [ ] Ortaklık tablosu: yetkili/çıkarılmış hisse, nominal değer, sertifika, vesting (cliff, aylık, hızlandırma), 83(b) tarihi ve takip no; ileride SAFE
 - [ ] Delaware Franchise Tax hesaplayıcı: Authorized Shares ve Assumed Par Value Capital yöntemlerini yan yana gösterir (CiciByte örneği: ~85.165 USD'ye karşı asgari 400 USD)
 - [ ] İlişkili taraf: kişi/kurum ilişkili taraf işareti, ilgili kayıtların etiketlenmesi, yıl sonu Form 5472 dökümü (raporlanabilir işlemler)
 
 - [ ] Hatırlatma motoru (Stripe Atlas oturumundan iletilen kurucu isteği, 2026-12-15): vergi/beyan, fatura vadeleri, yenilemeler, vesting, aylık mutabakat; 30/14/7/3/1 gün önce + gecikme; e-posta ve mobil bildirim, bildirim merkezi, gönderim günlüğü ve yeniden deneme; "tamamlandı" + kanıt dosyası; son tarih kurumun, bildirim kullanıcının saat diliminde. Uyum takviminin devamı; öncelik kurucuyla
+
+- [ ] ABD paketi düzeltmeleri (Stripe Atlas oturumunun şirket belgelerinden ve resmî kaynaklardan derlediği yanıtlar, 2026-12-15; yeniden doğrulanmadan pakete girmez):
+  - Form, şirket türüne göre seçilmeli (Schedule C / 1120 / 1120-S / 1065). C Corp'a Form 1120 satırları önerilmeli; hesaplanan satırlar (3, 11, 27–31) önerilmemeli.
+  - Bilanço hesapları için Form 1120 Schedule L satırları kullanılmalı; "bilanço için resmî kaynak yok" ifadesi kaldırılmalı.
+  - %21 kurumlar vergisi bilgisi ve Schedule K soru 7 eklenmeli.
+  - Delaware gross receipts vergisi yalnız Delaware'de faaliyet gösteren şirketlere uygulanmalı.
+- [ ] Ayarlar: son tarihler ve bildirimler için iki ayrı saat dilimi; sermaye yapısı (ortaklık tablosuyla).
+- [ ] Satış vergisi: SaaS'ın eyalette vergilenip vergilenmediği (kaynağıyla) ve ekonomik nexus takibi.
+- [ ] Türkiye paketi genişletmesi (Tek Düzen Hesap Planı, KDV oranları, kurumlar vergisi, vergi takvimi). Her öğe resmî metinden yürürlük tarihiyle doğrulanmalı.
+- [ ] Çapraz ülke uyarıları: ortağın yaşadığı ülke şirketin ülkesinden farklıysa KVK md. 3 ve 7, çifte vergilendirme anlaşması ve SMMM'ye dışa aktarma.
 
 Sonra (öncelik sırası kurucuyla belirlenecek): nakit olmayan kredi bakiyeleri (Stripe kredisi), Stripe/banka entegrasyonu (M9), kuruluş gideri ve ortaktan borç sihirbazı, çift ülke vergi notları ve SMMM dışa aktarma, muhasebeci portalı (M9).
 

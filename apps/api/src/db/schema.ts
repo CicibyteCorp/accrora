@@ -14,6 +14,7 @@ import {
   jsonb,
   numeric,
   pgTable,
+  primaryKey,
   smallint,
   text,
   timestamp,
@@ -911,3 +912,46 @@ export const bankReconciliation = pgTable('bank_reconciliation', {
   unlockedAt: timestamp('unlocked_at', { withTimezone: true }),
   unlockReason: text('unlock_reason'),
 });
+
+// ---------------- S1 şirket profili ve uyum takvimi (0037, K211) ----------------
+// Kısıtlar ve RLS elle yazılmış migrasyonda (drizzle/0037_company_compliance.sql). Takvim öğeleri saklanmaz, hesaplanır.
+
+/** Şirketin kurumsal bilgileri; kiracı başına bir satır. */
+export const companyProfile = pgTable('company_profile', {
+  tenantId: uuid('tenant_id').primaryKey().references(() => organization.id, { onDelete: 'restrict' }),
+  entityType: text('entity_type'),
+  formationJurisdiction: text('formation_jurisdiction'),
+  formationDate: date('formation_date', { mode: 'string' }),
+  registrationNumber: text('registration_number'),
+  taxId: text('tax_id'),
+  foreignOwned: boolean('foreign_owned').notNull().default(false),
+  registeredAgentName: text('registered_agent_name'),
+  registeredAgentAddress: text('registered_agent_address'),
+  registeredAgentRenewalDate: date('registered_agent_renewal_date', { mode: 'string' }),
+  updatedAt: updatedAt(),
+});
+
+/** Kullanıcının eklediği takvim öğesi (tek sefer veya yıllık); silinmez, arşivlenir. */
+export const complianceCustomItem = pgTable('compliance_custom_item', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  title: text('title').notNull(),
+  dueDate: date('due_date', { mode: 'string' }).notNull(),
+  recurrence: text('recurrence').notNull(),
+  note: text('note'),
+  archivedAt: timestamp('archived_at', { withTimezone: true }),
+  createdBy: text('created_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+/** Takvim öğesinin durumu; öğe anahtarı `<kural>:<dönem>` veya `custom.<kimlik>:<tarih>`. */
+export const complianceStatus = pgTable('compliance_status', {
+  tenantId: uuid('tenant_id').notNull().references(() => organization.id, { onDelete: 'restrict' }),
+  itemKey: text('item_key').notNull(),
+  status: text('status').notNull(),
+  completedOn: date('completed_on', { mode: 'string' }),
+  note: text('note'),
+  updatedBy: text('updated_by').references(() => authUser.id, { onDelete: 'restrict' }),
+  updatedAt: updatedAt(),
+}, (t) => [primaryKey({ name: 'compliance_status_pk', columns: [t.tenantId, t.itemKey] })]);
