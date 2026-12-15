@@ -1,5 +1,5 @@
 // Delaware franchise vergisi hesaplayıcısı (K212, A55). Kural ve örnekler Delaware Division of Corporations
-// "How to Calculate Franchise Taxes" sayfasından (corp.delaware.gov/frtaxcalc, 2026-12-16'da okundu).
+// "How to Calculate Franchise Taxes" sayfasından (corp.delaware.gov/frtaxcalc, 2026-12-15 UTC'de okundu).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { delawareFranchiseTax, FranchiseTaxInputError } from '../src/franchise-tax.ts';

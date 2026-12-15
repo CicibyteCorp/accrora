@@ -19,7 +19,7 @@ import { usPack } from '../src/country-packs/us.ts';
 import { trPack } from '../src/country-packs/tr.ts';
 
 // Paketteki en son kaynak kontrol günü (US 2026.12.2); "gelecek tarih" denetimi buna göre.
-const TODAY = '2026-12-16';
+const TODAY = '2026-12-15';
 type Mutable<T> = T extends readonly (infer U)[] ? Mutable<U>[] : T extends object ? { -readonly [K in keyof T]: Mutable<T[K]> } : T;
 // Uyumluluk iddiası kalıpları (hesap adı "Deposits and guarantees given" iddia değildir).
 const CLAIM = /uyumlu(dur|luk sağla)|uyumluluğu (garanti|sağla)|yasal uyumluluk sağlanır|\bcompliant\b|ensures? compliance|compliance is ensured|guarantees? (compliance|accuracy|correctness)/i;

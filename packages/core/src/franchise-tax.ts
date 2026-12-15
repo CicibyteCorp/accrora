@@ -1,5 +1,5 @@
 // Delaware yıllık franchise vergisi tahmini (K212, A55): iki yöntem yan yana, düşük olan seçilir. Kaynak: Delaware
-// Division of Corporations "How to Calculate Franchise Taxes" (https://corp.delaware.gov/frtaxcalc/, 2026-12-16'da okundu):
+// Division of Corporations "How to Calculate Franchise Taxes" (https://corp.delaware.gov/frtaxcalc/, 2026-12-15 UTC'de okundu):
 // - Authorized Shares: 5.000 ve altı 175 USD; 5.001–10.000 250 USD; sonraki her 10.000 hisse veya kesri +85 USD.
 // - Assumed Par Value Capital: varsayılan nominal = toplam brüt varlık / çıkarılmış hisse (6 basamak); nominali bundan
 //   düşük hisseler varsayılan nominalle, yüksek olanlar kendi nominaliyle çarpılır; toplam 1.000.000'u aşarsa sonraki

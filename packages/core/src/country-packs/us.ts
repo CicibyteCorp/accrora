@@ -371,10 +371,10 @@ const v1: CountryPackVersion = {
 };
 
 // ---------------------------------------------------------------- 2026.12.2 (K212, A56): şirket türüne göre form
-// Kaynaklar 2026-12-16'da indirilip metni okundu: Form 1120 (2025) PDF'i (sayfa 1, Schedule K soru 7, Schedule L),
+// Kaynaklar 2026-12-15 (UTC) indirilip metni okundu: Form 1120 (2025) PDF'i (sayfa 1, Schedule K soru 7, Schedule L),
 // 26 U.S.C. §11 (GovInfo, 2024 baskısı ve Pub. L. 115-97 §13001(c) yürürlük notu), IRS uluslararası bildirim cezaları
 // sayfası, Delaware Division of Corporations franchise vergisi ve yıllık rapor sayfaları.
-const CHECKED2 = '2026-12-16';
+const CHECKED2 = '2026-12-15'; // UTC (kaynaklar 15.12 UTC akşamı, TR saatiyle 16.12 gecesi okundu)
 
 const sources2 = [
   ...sources.map((s) => (s.id === 'de-dor' ? { ...s, checkedAt: CHECKED2 } : s)),
