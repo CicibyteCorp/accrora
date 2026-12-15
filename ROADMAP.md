@@ -661,7 +661,8 @@ Kurucunun seçtiği ilk dört özellik (2026-12-15, hepsi):
 - [ ] Çapraz ülke uyarıları: ortağın yaşadığı ülke şirketin ülkesinden farklıysa KVK md. 3 ve 7, çifte vergilendirme anlaşması ve SMMM'ye dışa aktarma.
 
 - [ ] S1 inceleme notları (koordinasyon, 2026-12-15; canlı 48650f8, engelleyici yok): (1) profil PUT oku-değiştir-yaz yapıyor; eşzamanlı iki güncellemede biri ötekini sessizce ezebilir, sürüm/If-Match ile korunmalı; (2) kiracı başına kullanıcı takvim öğesine üst sınır (ör. 200); (3) PATCH ile dueDate/recurrence değişince eski anahtara bağlı durum kayıtları yetim kalır; taşıma ya da bilinçli karar olarak DECISIONS'a yazılmalı.
-- [x] S1 canlıya kuruldu 2026-12-15 (48650f869cf9): doku'da birim testleri, duman + 4396 site denetimi, Playwright 171 geçti / 5 atlandı; migrate 0, API hata satırı 0. CiciByte profil verisi Chrome bağlantısı bekliyor.
+- [x] S1 canlıya kuruldu 2026-12-15 (48650f869cf9): doku'da birim testleri, duman + 4396 site denetimi, Playwright 171 geçti / 5 atlandı; migrate 0, API hata satırı 0. CiciByte profili 2026-12-16'da canlıda girildi (C Corp, US-DE, 2026-10-12, 10801201, EIN, yabancı sahiplik, Legalinc, agent yenileme 2027-10-12) ve kendi öğe: Stripe Atlas kredisi bitişi 2027-10-13. Takvim: Delaware 2027-03-01, Form 1120/5472 2027-04-15 (uzatma 2027-10-15; CP575A ile aynı), agent 2027-10-12.
+- [ ] Şirket sayfası oturum kapalıyken girişe yönlendirmiyor, "Bir hata oluştu" gösteriyor (API 401); diğer sayfalardaki 401 davranışıyla eşitlenmeli.
 
 Sonra (öncelik sırası kurucuyla belirlenecek): nakit olmayan kredi bakiyeleri (Stripe kredisi), Stripe/banka entegrasyonu (M9), kuruluş gideri ve ortaktan borç sihirbazı, çift ülke vergi notları ve SMMM dışa aktarma, muhasebeci portalı (M9).
 
