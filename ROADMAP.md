@@ -657,4 +657,4 @@ Veri girişi (kurucunun 2026-12-15 onayıyla, var olan şirket hesabına):
 - [x] Hesap planı (2026-12-15): "Teknoloji girişimi" şablonu + 1010 Stripe Business account (OUSD), 1011 Stripe Payments balance, 2500 Due to shareholder, 3000 Common stock (share_capital), 6210 Organization and startup costs (defterde gider; vergide IRC 248 CPA'ya). Kart •••• 1249 ayrı hesap değil (1010'dan harcar). Wise ve ana banka açılınca eklenecek
 - [ ] Stripe kredisi notu: Accrora'da şirket notu/kredi bakiyesi alanı yok; uyum takvimi ve nakit olmayan kredi özelliği gelince girilecek (2.500 USD, bitiş 2027-10-13)
 - [ ] 500 USD Atlas ücreti: **bekliyor** (kimin ödediği doğrulanacak)
-- [ ] Sermaye açılış kaydı (9.000.000 hisse, 90 USD, fikri mülkiyet katkısı): kurucu onayı bekliyor
+- [x] Sermaye kaydı (kurucu onayı 2026-12-15): yevmiye no 1, 2026-10-12, 1700 Intangible assets - contributed IP 90 / 3000 Common stock 90, kesinleşti; bilanço dengede (varlık 90 = özkaynak 90)
