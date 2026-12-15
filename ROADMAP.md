@@ -648,11 +648,13 @@ Kurucunun seçtiği ilk dört özellik (2026-12-15, hepsi):
 - [ ] Delaware Franchise Tax hesaplayıcı: Authorized Shares ve Assumed Par Value Capital yöntemlerini yan yana gösterir (CiciByte örneği: ~85.165 USD'ye karşı asgari 400 USD)
 - [ ] İlişkili taraf: kişi/kurum ilişkili taraf işareti, ilgili kayıtların etiketlenmesi, yıl sonu Form 5472 dökümü (raporlanabilir işlemler)
 
+- [ ] Hatırlatma motoru (Stripe Atlas oturumundan iletilen kurucu isteği, 2026-12-15): vergi/beyan, fatura vadeleri, yenilemeler, vesting, aylık mutabakat; 30/14/7/3/1 gün önce + gecikme; e-posta ve mobil bildirim, bildirim merkezi, gönderim günlüğü ve yeniden deneme; "tamamlandı" + kanıt dosyası; son tarih kurumun, bildirim kullanıcının saat diliminde. Uyum takviminin devamı; öncelik kurucuyla
+
 Sonra (öncelik sırası kurucuyla belirlenecek): nakit olmayan kredi bakiyeleri (Stripe kredisi), Stripe/banka entegrasyonu (M9), kuruluş gideri ve ortaktan borç sihirbazı, çift ülke vergi notları ve SMMM dışa aktarma, muhasebeci portalı (M9).
 
 Veri girişi (kurucunun 2026-12-15 onayıyla, var olan şirket hesabına):
-- [ ] Şirket profili (resmi ad, ülke US, USD, Wilmington DE adresi, hesap yılı Ocak; fatura profilinde EIN ve telefon)
-- [ ] Hesap planı eklemeleri (Stripe bakiyesi, kuruluş giderleri, ortağa borç, Common stock, katkı olarak devredilen fikri mülkiyet)
-- [ ] Stripe kredisi notu (deftere yazılmaz; 2.500 USD, bitiş 2027-10-13)
+- [x] Şirket profili (2026-12-15): adres 2810 N Church St STE 91955, Wilmington DE 19802; fatura profilinde yasal ad, adres, EIN, telefon. Ülke US, USD, hesap yılı Ocak zaten doğruydu
+- [x] Hesap planı (2026-12-15): "Teknoloji girişimi" şablonu + 1010 Stripe Business account (OUSD), 1011 Stripe Payments balance, 2500 Due to shareholder, 3000 Common stock (share_capital), 6210 Organization and startup costs (defterde gider; vergide IRC 248 CPA'ya). Kart •••• 1249 ayrı hesap değil (1010'dan harcar). Wise ve ana banka açılınca eklenecek
+- [ ] Stripe kredisi notu: Accrora'da şirket notu/kredi bakiyesi alanı yok; uyum takvimi ve nakit olmayan kredi özelliği gelince girilecek (2.500 USD, bitiş 2027-10-13)
 - [ ] 500 USD Atlas ücreti: **bekliyor** (kimin ödediği doğrulanacak)
 - [ ] Sermaye açılış kaydı (9.000.000 hisse, 90 USD, fikri mülkiyet katkısı): kurucu onayı bekliyor
